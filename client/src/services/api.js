@@ -102,6 +102,16 @@ export const citizenApi = {
     return api.post('/ai/transcribe', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
+  },
+  synthesizeTtsAudio: (text, lang = 'en-IN', signal) => {
+    return api.post(
+      '/ai/tts',
+      { text, lang },
+      {
+        responseType: 'blob',
+        signal,
+      }
+    );
   }
 };
 

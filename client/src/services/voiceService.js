@@ -1,8 +1,14 @@
 /**
- * Web Speech API & Telephone Audio Service for JanSahayata AI Voice Helpline
- * Handles Text-to-Speech (SpeechSynthesis), Speech-to-Text (SpeechRecognition),
- * DTMF telephone tones, beep cues, conflict prevention, and clean teardown.
+ * Voice Helpline Audio Service
+ * - Plays pre-generated static MP3 prompts (/voice/<key>_<lang>.mp3)
+ * - Calls POST /api/ai/tts for dynamic text (department name, complaint ID)
+ * - Drives real-time Web Audio AnalyserNode audio levels for VoiceOrb
+ * - Falls back to browser speechSynthesis (en-IN / hi-IN / te-IN, rate 0.92, one sentence at a time)
+ * - Supports instant barge-in and complete cleanup of timers, audio, and mic streams
  */
+
+import { citizenApi } from './api';
+import { getStaticPromptUrl } from './helplineStateMachine';
 
 const DTMF_FREQUENCIES = {
   '1': [697, 1209],
@@ -25,9 +31,28 @@ const BCP47_LOCALE_MAP = {
   te: 'te-IN',
 };
 
+function splitIntoSentences(text = '') {
+  return String(text || '')
+    .split(/(?<=[.!?।])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 class HelplineVoiceService {
   constructor() {
     this.audioCtx = null;
+    this.activeAudio = null;
+    this.activeObjectUrl = null;
+    this.activeAbortController = null;
+    this.audioSourceNode = null;
+    this.ttsAnalyser = null;
+    this.ttsRafId = null;
+
+    this.micStream = null;
+    this.micSourceNode = null;
+    this.micAnalyser = null;
+    this.micRafId = null;
+
     this.recognition = null;
     this.activeSpeakToken = 0;
     this.speakWatchdog = null;
@@ -50,18 +75,25 @@ class HelplineVoiceService {
 
   getCapabilities() {
     const hasWindow = typeof window !== 'undefined';
-    const ttsSupported = hasWindow && 'speechSynthesis' in window && typeof window.SpeechSynthesisUtterance !== 'undefined';
-    const SpeechRec = hasWindow ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
+    const ttsSupported =
+      hasWindow &&
+      'speechSynthesis' in window &&
+      typeof window.SpeechSynthesisUtterance !== 'undefined';
+    const SpeechRec = hasWindow
+      ? window.SpeechRecognition || window.webkitSpeechRecognition
+      : null;
     const sttSupported = Boolean(SpeechRec);
-    const micApiSupported = hasWindow && Boolean(navigator?.mediaDevices?.getUserMedia);
-    const audioSupported = hasWindow && Boolean(window.AudioContext || window.webkitAudioContext);
+    const micApiSupported =
+      hasWindow && Boolean(navigator?.mediaDevices?.getUserMedia);
+    const audioSupported =
+      hasWindow && Boolean(window.AudioContext || window.webkitAudioContext);
 
     return {
       ttsSupported,
       sttSupported,
       micApiSupported,
       audioSupported,
-      hasAnyVoiceFeature: ttsSupported || sttSupported,
+      hasAnyVoiceFeature: ttsSupported || sttSupported || audioSupported,
     };
   }
 
@@ -71,7 +103,8 @@ class HelplineVoiceService {
 
   ensureAudioContext() {
     if (typeof window === 'undefined') return null;
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    const AudioContextClass =
+      window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return null;
     if (!this.audioCtx || this.audioCtx.state === 'closed') {
       this.audioCtx = new AudioContextClass();
@@ -82,7 +115,7 @@ class HelplineVoiceService {
     return this.audioCtx;
   }
 
-  playDtmfTone(digit, enabled = true, durationMs = 130) {
+  playDtmfTone(digit, enabled = true, durationMs = 110) {
     if (!enabled) return;
     const freqs = DTMF_FREQUENCIES[String(digit)];
     if (!freqs) return;
@@ -92,7 +125,7 @@ class HelplineVoiceService {
     try {
       const now = ctx.currentTime;
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.setValueAtTime(0.05, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + durationMs / 1000);
       gain.connect(ctx.destination);
 
@@ -105,11 +138,11 @@ class HelplineVoiceService {
         osc.stop(now + durationMs / 1000);
       });
     } catch {
-      // Ignore audio errors when autoplay/audio context is restricted
+      // Ignore audio restriction errors
     }
   }
 
-  playBeepCue(enabled = true, frequency = 880, durationMs = 220) {
+  playBeepCue(enabled = true, frequency = 880, durationMs = 200) {
     if (!enabled) return Promise.resolve();
     const ctx = this.ensureAudioContext();
     if (!ctx) return Promise.resolve();
@@ -121,7 +154,7 @@ class HelplineVoiceService {
         const gain = ctx.createGain();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(frequency, now);
-        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.setValueAtTime(0.07, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + durationMs / 1000);
         osc.connect(gain);
         gain.connect(ctx.destination);
@@ -144,15 +177,15 @@ class HelplineVoiceService {
       notes.forEach((freq, idx) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        const start = now + idx * 0.16;
+        const start = now + idx * 0.14;
         osc.type = 'sine';
         osc.frequency.setValueAtTime(freq, start);
-        gain.gain.setValueAtTime(0.06, start);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.2);
+        gain.gain.setValueAtTime(0.05, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.18);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(start);
-        osc.stop(start + 0.21);
+        osc.stop(start + 0.19);
       });
     } catch {
       // Ignore audio restriction errors
@@ -175,12 +208,60 @@ class HelplineVoiceService {
     );
   }
 
+  stopAudioElementPlayback() {
+    if (this.ttsRafId) {
+      cancelAnimationFrame(this.ttsRafId);
+      this.ttsRafId = null;
+    }
+    if (this.audioSourceNode) {
+      try {
+        this.audioSourceNode.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      this.audioSourceNode = null;
+    }
+    if (this.ttsAnalyser) {
+      try {
+        this.ttsAnalyser.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      this.ttsAnalyser = null;
+    }
+    if (this.activeAudio) {
+      try {
+        this.activeAudio.onended = null;
+        this.activeAudio.onerror = null;
+        this.activeAudio.pause();
+        this.activeAudio.src = '';
+      } catch {
+        // Ignore cleanup errors
+      }
+      this.activeAudio = null;
+    }
+    if (this.activeObjectUrl) {
+      URL.revokeObjectURL(this.activeObjectUrl);
+      this.activeObjectUrl = null;
+    }
+  }
+
   stopSpeaking() {
     this.activeSpeakToken += 1;
+    if (this.activeAbortController) {
+      try {
+        this.activeAbortController.abort();
+      } catch {
+        // Ignore abort errors
+      }
+      this.activeAbortController = null;
+    }
     if (this.speakWatchdog) {
       clearTimeout(this.speakWatchdog);
       this.speakWatchdog = null;
     }
+    this.stopAudioElementPlayback();
+
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -190,85 +271,320 @@ class HelplineVoiceService {
     }
   }
 
-  /**
-   * Speaks assistant dialogue via SpeechSynthesis while guaranteeing no overlap with STT.
-   * Returns { spoken: boolean, reason?: string } after playback finishes or falls back.
-   */
-  speak(text, { langCode = 'en', speakerEnabled = true, onStart, onEnd } = {}) {
-    // Always stop listening before assistant speaks to avoid mic feedback loop
-    this.stopListening();
-    this.stopSpeaking();
+  startAnalyserMeter(analyser, onLevel, isTts = true) {
+    if (!analyser || typeof onLevel !== 'function') return;
+    const dataArray = new Uint8Array(analyser.frequencyBinCount);
 
-    const token = this.activeSpeakToken;
-    const { ttsSupported } = this.getCapabilities();
+    const tick = () => {
+      const active = isTts ? Boolean(this.ttsAnalyser === analyser) : Boolean(this.micAnalyser === analyser);
+      if (!active) {
+        onLevel(0);
+        return;
+      }
 
-    if (!speakerEnabled || !ttsSupported || !text) {
-      if (onEnd) onEnd({ spoken: false, reason: !speakerEnabled ? 'speaker_off' : 'tts_unsupported' });
-      return Promise.resolve({ spoken: false, reason: !speakerEnabled ? 'speaker_off' : 'tts_unsupported' });
+      analyser.getByteTimeDomainData(dataArray);
+      let sumSquares = 0;
+      for (let i = 0; i < dataArray.length; i++) {
+        const normalized = (dataArray[i] - 128) / 128;
+        sumSquares += normalized * normalized;
+      }
+      const rms = Math.sqrt(sumSquares / dataArray.length);
+      const level = Math.min(1, Math.max(0, rms * 3.8));
+      onLevel(level);
+
+      const rafId = requestAnimationFrame(tick);
+      if (isTts) {
+        this.ttsRafId = rafId;
+      } else {
+        this.micRafId = rafId;
+      }
+    };
+
+    const rafId = requestAnimationFrame(tick);
+    if (isTts) {
+      this.ttsRafId = rafId;
+    } else {
+      this.micRafId = rafId;
+    }
+  }
+
+  async playAudioBlob(blob, token, { onStart, onLevel }) {
+    if (token !== this.activeSpeakToken) {
+      return { spoken: false, reason: 'canceled' };
     }
 
-    return new Promise((resolve) => {
-      let settled = false;
-      const finish = (outcome) => {
-        if (settled) return;
-        settled = true;
-        if (this.speakWatchdog) {
-          clearTimeout(this.speakWatchdog);
-          this.speakWatchdog = null;
-        }
-        if (token === this.activeSpeakToken && onEnd) {
-          onEnd(outcome);
-        }
-        resolve(outcome);
-      };
-
+    return new Promise((resolve, reject) => {
       try {
-        const utterance = new window.SpeechSynthesisUtterance(text);
-        const bcp47 = this.getBcp47Lang(langCode);
-        utterance.lang = bcp47;
-        utterance.rate = 0.96;
-        utterance.pitch = 1.0;
+        const objectUrl = URL.createObjectURL(blob);
+        this.activeObjectUrl = objectUrl;
+        const audio = new Audio(objectUrl);
+        audio.preload = 'auto';
+        this.activeAudio = audio;
 
-        const chosenVoice = this.pickVoiceForLang(langCode);
-        if (chosenVoice) {
-          utterance.voice = chosenVoice;
+        // Wire HTMLAudioElement -> Web Audio AnalyserNode for real audio levels
+        const ctx = this.ensureAudioContext();
+        if (ctx) {
+          try {
+            const source = ctx.createMediaElementSource(audio);
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 256;
+            analyser.smoothingTimeConstant = 0.75;
+            source.connect(analyser);
+            analyser.connect(ctx.destination);
+            this.audioSourceNode = source;
+            this.ttsAnalyser = analyser;
+            this.startAnalyserMeter(analyser, onLevel, true);
+          } catch {
+            // Audio still plays cleanly even if MediaElementSource fails
+          }
         }
 
-        utterance.onstart = () => {
-          if (token === this.activeSpeakToken && onStart) {
-            onStart();
+        audio.onplay = () => {
+          if (token === this.activeSpeakToken) {
+            onStart?.();
           }
         };
 
-        utterance.onend = () => {
-          finish({ spoken: token === this.activeSpeakToken });
+        audio.onended = () => {
+          const isSame = token === this.activeSpeakToken;
+          this.stopAudioElementPlayback();
+          onLevel?.(0);
+          resolve({ spoken: isSame, mode: 'audio' });
         };
 
-        utterance.onerror = (event) => {
-          const canceled = event?.error === 'canceled' || event?.error === 'interrupted';
-          finish({
-            spoken: false,
-            reason: canceled ? 'canceled' : (event?.error || 'tts_error'),
+        audio.onerror = () => {
+          this.stopAudioElementPlayback();
+          onLevel?.(0);
+          reject(new Error('Audio element playback failed'));
+        };
+
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch((err) => {
+            this.stopAudioElementPlayback();
+            onLevel?.(0);
+            reject(err);
           });
-        };
-
-        // Safety watchdog in case Chrome stalls on a long utterance
-        const estimatedMs = Math.min(28000, Math.max(5500, text.length * 85));
-        this.speakWatchdog = setTimeout(() => {
-          finish({ spoken: true, reason: 'watchdog_timeout' });
-        }, estimatedMs);
-
-        if (onStart) onStart();
-        window.speechSynthesis.speak(utterance);
+        }
       } catch (err) {
-        finish({ spoken: false, reason: err?.message || 'tts_exception' });
+        this.stopAudioElementPlayback();
+        onLevel?.(0);
+        reject(err);
       }
     });
   }
 
+  async fetchStaticPromptBlob(staticKey, langCode, signal) {
+    const url = getStaticPromptUrl(staticKey, langCode);
+    const res = await fetch(url, { signal });
+    if (!res.ok) {
+      throw new Error(`Static audio missing (${res.status})`);
+    }
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('audio')) {
+      throw new Error('Static prompt did not return audio');
+    }
+    return await res.blob();
+  }
+
+  /**
+   * Fallback Web Speech API: picks en-IN / hi-IN / te-IN, rate 0.92, one sentence at a time.
+   */
+  speakWithSpeechSynthesis(text, { langCode = 'en', token, onStart, onLevel }) {
+    const { ttsSupported } = this.getCapabilities();
+    if (!ttsSupported || !text) {
+      return Promise.resolve({ spoken: false, reason: 'tts_unsupported' });
+    }
+
+    const sentences = splitIntoSentences(text);
+    const queue = sentences.length ? sentences : [text];
+    const bcp47 = this.getBcp47Lang(langCode);
+    const chosenVoice = this.pickVoiceForLang(langCode);
+
+    return new Promise((resolve) => {
+      let index = 0;
+
+      const speakNextSentence = () => {
+        if (token !== this.activeSpeakToken) {
+          onLevel?.(0);
+          resolve({ spoken: false, reason: 'canceled' });
+          return;
+        }
+        if (index >= queue.length) {
+          onLevel?.(0);
+          resolve({ spoken: true, mode: 'speechSynthesis' });
+          return;
+        }
+
+        const sentence = queue[index++];
+        try {
+          const utterance = new window.SpeechSynthesisUtterance(sentence);
+          utterance.lang = bcp47;
+          utterance.rate = 0.92;
+          utterance.pitch = 1.0;
+          if (chosenVoice) {
+            utterance.voice = chosenVoice;
+          }
+
+          let settled = false;
+          const finishSentence = (ok = true) => {
+            if (settled) return;
+            settled = true;
+            if (this.speakWatchdog) {
+              clearTimeout(this.speakWatchdog);
+              this.speakWatchdog = null;
+            }
+            if (!ok || token !== this.activeSpeakToken) {
+              onLevel?.(0);
+              resolve({ spoken: false, reason: 'canceled' });
+              return;
+            }
+            speakNextSentence();
+          };
+
+          utterance.onstart = () => {
+            if (token === this.activeSpeakToken) {
+              onStart?.();
+              onLevel?.(0.35);
+            }
+          };
+
+          utterance.onend = () => finishSentence(true);
+          utterance.onerror = (event) => {
+            const canceled =
+              event?.error === 'canceled' || event?.error === 'interrupted';
+            if (canceled) {
+              finishSentence(false);
+            } else {
+              // Continue next sentence or finish cleanly
+              finishSentence(true);
+            }
+          };
+
+          const estimatedMs = Math.min(18000, Math.max(4500, sentence.length * 95));
+          this.speakWatchdog = setTimeout(() => finishSentence(true), estimatedMs);
+
+          window.speechSynthesis.speak(utterance);
+        } catch {
+          onLevel?.(0);
+          resolve({ spoken: false, reason: 'tts_exception' });
+        }
+      };
+
+      onStart?.();
+      speakNextSentence();
+    });
+  }
+
+  /**
+   * Speaks dialogue:
+   * 1. Plays pre-generated static MP3 (/voice/<staticKey>_<lang>.mp3) when staticKey is provided
+   * 2. Otherwise requests POST /api/ai/tts (Gemini TTS, server-cached)
+   * 3. Falls back to SpeechSynthesis (en-IN/hi-IN/te-IN, rate 0.92, sentence-by-sentence)
+   */
+  async speak(
+    text,
+    {
+      langCode = 'en',
+      staticKey = null,
+      speakerEnabled = true,
+      onFetching,
+      onStart,
+      onLevel,
+      onEnd,
+    } = {}
+  ) {
+    this.stopListening();
+    this.stopSpeaking();
+
+    const token = this.activeSpeakToken;
+
+    if (!speakerEnabled || !text) {
+      const outcome = { spoken: false, reason: 'speaker_off' };
+      onEnd?.(outcome);
+      return outcome;
+    }
+
+    const abortController = new AbortController();
+    this.activeAbortController = abortController;
+
+    try {
+      let blob = null;
+
+      if (staticKey) {
+        try {
+          blob = await this.fetchStaticPromptBlob(
+            staticKey,
+            langCode,
+            abortController.signal
+          );
+        } catch {
+          blob = null;
+        }
+      }
+
+      if (!blob && token === this.activeSpeakToken) {
+        onFetching?.();
+        const bcp47 = this.getBcp47Lang(langCode);
+        const res = await citizenApi.synthesizeTtsAudio(
+          text,
+          bcp47,
+          abortController.signal
+        );
+        if (res?.data instanceof Blob && res.data.size > 100) {
+          blob = res.data;
+        }
+      }
+
+      if (token !== this.activeSpeakToken) {
+        const outcome = { spoken: false, reason: 'canceled' };
+        onEnd?.(outcome);
+        return outcome;
+      }
+
+      if (blob) {
+        const outcome = await this.playAudioBlob(blob, token, {
+          onStart,
+          onLevel,
+        });
+        onEnd?.(outcome);
+        return outcome;
+      }
+    } catch (err) {
+      if (err?.name === 'CanceledError' || err?.name === 'AbortError' || token !== this.activeSpeakToken) {
+        const outcome = { spoken: false, reason: 'canceled' };
+        onEnd?.(outcome);
+        return outcome;
+      }
+      // Fall through cleanly to SpeechSynthesis fallback
+    } finally {
+      if (this.activeAbortController === abortController) {
+        this.activeAbortController = null;
+      }
+    }
+
+    if (token !== this.activeSpeakToken) {
+      const outcome = { spoken: false, reason: 'canceled' };
+      onEnd?.(outcome);
+      return outcome;
+    }
+
+    const fallbackOutcome = await this.speakWithSpeechSynthesis(text, {
+      langCode,
+      token,
+      onStart,
+      onLevel,
+    });
+    onEnd?.(fallbackOutcome);
+    return fallbackOutcome;
+  }
+
   async checkMicrophonePermission() {
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      return { granted: true, note: 'mic_api_unavailable' };
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      return { granted: false, unsupported: true, message: 'Microphone access is not available in this browser. You can type your problem.' };
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -278,53 +594,104 @@ class HelplineVoiceService {
       return {
         granted: false,
         errorName: err?.name || 'NotAllowedError',
-        message:
-          err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError'
-            ? 'Microphone permission was denied. Please allow mic access or use the text input fallback below.'
-            : 'No working microphone was detected. You can type your grievance using the manual text fallback.',
+        message: 'We could not hear you. Please allow microphone access or type your problem.',
       };
+    }
+  }
+
+  stopMicAnalyser() {
+    if (this.micRafId) {
+      cancelAnimationFrame(this.micRafId);
+      this.micRafId = null;
+    }
+    if (this.micSourceNode) {
+      try {
+        this.micSourceNode.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      this.micSourceNode = null;
+    }
+    if (this.micAnalyser) {
+      try {
+        this.micAnalyser.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      this.micAnalyser = null;
+    }
+    if (this.micStream) {
+      try {
+        this.micStream.getTracks().forEach((t) => t.stop());
+      } catch {
+        // Ignore stream stop errors
+      }
+      this.micStream = null;
     }
   }
 
   async startListening({
     langCode = 'en',
     muted = false,
+    continuous = true,
     onStart,
+    onLevel,
     onInterim,
     onFinalTranscript,
     onError,
     onEnd,
   } = {}) {
     if (muted) {
-      onError?.('Microphone is muted. Unmute to speak or type your complaint below.', 'muted');
+      onError?.('Microphone is muted. Unmute to speak or type your problem.', 'muted');
       return false;
     }
 
     const SpeechRecognitionClass =
-      typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
+      typeof window !== 'undefined'
+        ? window.SpeechRecognition || window.webkitSpeechRecognition
+        : null;
 
     if (!SpeechRecognitionClass) {
       onError?.(
-        'Speech recognition is not supported in this browser. Please use the text input fallback below.',
+        'Voice recognition is not supported in this browser. Please type your problem.',
         'stt_unsupported'
       );
       return false;
     }
 
-    // Ensure TTS stops before opening mic
     this.stopSpeaking();
     this.stopListening();
 
-    const perm = await this.checkMicrophonePermission();
-    if (!perm.granted) {
-      onError?.(perm.message, 'permission_denied');
-      return false;
+    // Acquire live mic stream for real Web Audio AnalyserNode level metering
+    if (navigator?.mediaDevices?.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        this.micStream = stream;
+        const ctx = this.ensureAudioContext();
+        if (ctx && typeof onLevel === 'function') {
+          const source = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 256;
+          analyser.smoothingTimeConstant = 0.7;
+          source.connect(analyser);
+          this.micSourceNode = source;
+          this.micAnalyser = analyser;
+          this.startAnalyserMeter(analyser, onLevel, false);
+        }
+      } catch {
+        this.stopMicAnalyser();
+        onError?.(
+          'We could not hear you. Please allow microphone access or type your problem.',
+          'permission_denied'
+        );
+        return false;
+      }
     }
 
     try {
       const recognition = new SpeechRecognitionClass();
       recognition.lang = this.getBcp47Lang(langCode);
-      recognition.continuous = true;
+      recognition.continuous = continuous;
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
 
@@ -359,22 +726,22 @@ class HelplineVoiceService {
 
       recognition.onerror = (event) => {
         this.isListening = false;
+        this.stopMicAnalyser();
+        onLevel?.(0);
         const errType = event?.error || 'unknown';
         if (errType === 'aborted') {
           return;
         }
-        const messageMap = {
-          'not-allowed': 'Microphone access was blocked. Allow permission in browser settings or type below.',
-          'service-not-allowed': 'Speech recognition service is disabled in this browser. Please type your grievance below.',
-          'no-speech': 'No speech detected. Try speaking closer to the microphone or use the text box below.',
-          'audio-capture': 'No microphone device detected. Use the manual text fallback below.',
-          network: 'Speech recognition encountered a network issue. You can type your grievance below.',
-        };
-        onError?.(messageMap[errType] || `Voice recognition issue (${errType}). You can use text fallback below.`, errType);
+        onError?.(
+          'We could not hear you. Please try again or type your problem.',
+          errType
+        );
       };
 
       recognition.onend = () => {
         this.isListening = false;
+        this.stopMicAnalyser();
+        onLevel?.(0);
         if (this.recognition === recognition) {
           this.recognition = null;
         }
@@ -384,15 +751,18 @@ class HelplineVoiceService {
       this.recognition = recognition;
       recognition.start();
       return true;
-    } catch (err) {
+    } catch {
       this.isListening = false;
-      onError?.(err?.message || 'Unable to start speech recognition.', 'start_failed');
+      this.stopMicAnalyser();
+      onLevel?.(0);
+      onError?.('We could not hear you. Please try again or type your problem.', 'start_failed');
       return false;
     }
   }
 
   stopListening() {
     this.isListening = false;
+    this.stopMicAnalyser();
     if (this.recognition) {
       const rec = this.recognition;
       this.recognition = null;

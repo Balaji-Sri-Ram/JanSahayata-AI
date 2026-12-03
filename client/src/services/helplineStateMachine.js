@@ -1,30 +1,27 @@
 /**
- * AI Voice Assistance / Interactive Helpline State Machine
- * Defines conversation states, multilingual prompts (en, hi, te),
- * department keypad directory (1-9), valid key rules, and transitions.
+ * Voice Helpline State Machine
+ * Defines conversation phases (idle, greeting, department, confirm, listening, review, done),
+ * 6-step progress definitions, multilingual prompts (en, hi, te),
+ * department directory (1-9), speech matching, and keypad rules.
  */
 
-export const CALL_STATES = {
-  IDLE: 'IDLE',
-  CONNECTING: 'CONNECTING',
-  WELCOME: 'WELCOME',
-  LANGUAGE_SELECTION: 'LANGUAGE_SELECTION',
-  DEPARTMENT_SELECTION: 'DEPARTMENT_SELECTION',
-  DEPARTMENT_CONFIRMATION: 'DEPARTMENT_CONFIRMATION',
-  GRIEVANCE_INPUT: 'GRIEVANCE_INPUT',
-  GRIEVANCE_CONFIRMATION: 'GRIEVANCE_CONFIRMATION',
-  SUBMITTING: 'SUBMITTING',
-  COMPLETED: 'COMPLETED',
-  ERROR: 'ERROR',
+export const CALL_PHASES = {
+  IDLE: 'idle',
+  GREETING: 'greeting',
+  DEPARTMENT: 'department',
+  CONFIRM: 'confirm',
+  LISTENING: 'listening',
+  REVIEW: 'review',
+  DONE: 'done',
 };
 
 export const CALL_PROGRESS_STEPS = [
-  { key: 'LANGUAGE_SELECTION', label: 'Language', short: '1' },
-  { key: 'DEPARTMENT_SELECTION', label: 'Department', short: '2' },
-  { key: 'DEPARTMENT_CONFIRMATION', label: 'Confirm Dept', short: '3' },
-  { key: 'GRIEVANCE_INPUT', label: 'Speak Issue', short: '4' },
-  { key: 'GRIEVANCE_CONFIRMATION', label: 'Review', short: '5' },
-  { key: 'COMPLETED', label: 'Registered', short: '6' },
+  { key: CALL_PHASES.GREETING, stepNumber: 1, titleKey: 'vhStep1Label', fallbackLabel: 'Choose language' },
+  { key: CALL_PHASES.DEPARTMENT, stepNumber: 2, titleKey: 'vhStep2Label', fallbackLabel: 'Choose department' },
+  { key: CALL_PHASES.CONFIRM, stepNumber: 3, titleKey: 'vhStep3Label', fallbackLabel: 'Confirm department' },
+  { key: CALL_PHASES.LISTENING, stepNumber: 4, titleKey: 'vhStep4Label', fallbackLabel: 'Speak your problem' },
+  { key: CALL_PHASES.REVIEW, stepNumber: 5, titleKey: 'vhStep5Label', fallbackLabel: 'Review and confirm' },
+  { key: CALL_PHASES.DONE, stepNumber: 6, titleKey: 'vhStep6Label', fallbackLabel: 'Complaint registered' },
 ];
 
 export const HELPLINE_LANGUAGES = {
@@ -33,258 +30,282 @@ export const HELPLINE_LANGUAGES = {
   '3': { code: 'te', name: 'Telugu', native: 'తెలుగు', bcp47: 'te-IN' },
 };
 
+export const LANG_BY_CODE = {
+  en: HELPLINE_LANGUAGES['1'],
+  hi: HELPLINE_LANGUAGES['2'],
+  te: HELPLINE_LANGUAGES['3'],
+};
+
 export const HELPLINE_DEPARTMENTS = [
   {
     key: '1',
     departmentId: 'railway',
     defaultCategory: 'Passenger Facility Problem',
+    iconName: 'TrainFront',
     labels: {
       en: 'Railways',
-      hi: 'रेलवे विभाग',
-      te: 'రైల్వే శాఖ',
+      hi: 'रेलवे',
+      te: 'రైల్వే',
     },
-    confirmScope: {
-      en: 'railway services',
-      hi: 'रेलवे सेवाओं',
-      te: 'రైల్వే సేవలకు',
-    },
+    keywords: ['rail', 'railway', 'railways', 'train', 'coach', 'station', 'platform', 'ticket', 'रेल', 'रेलवे', 'ट्रेन', 'రైల్వే', 'రైలు'],
   },
   {
     key: '2',
     departmentId: 'municipality',
     defaultCategory: 'Garbage / Waste',
+    iconName: 'Building2',
     labels: {
       en: 'Municipality',
       hi: 'नगर निगम',
       te: 'మునిసిపాలిటీ',
     },
-    confirmScope: {
-      en: 'municipal civic services',
-      hi: 'नगर निगम नागरिक सेवाओं',
-      te: 'మున్సిపల్ పౌర సేవలకు',
-    },
+    keywords: ['municipal', 'municipality', 'garbage', 'waste', 'trash', 'drain', 'park', 'clean', 'नगर', 'निगम', 'कचरा', 'మునిసిపాలిటీ', 'చెత్త'],
   },
   {
     key: '3',
     departmentId: 'water_supply',
     defaultCategory: 'Water Leakage',
+    iconName: 'Droplets',
     labels: {
       en: 'Water Supply',
-      hi: 'जल आपूर्ति विभाग',
-      te: 'నీటి సరఫరా శాఖ',
+      hi: 'जल आपूर्ति',
+      te: 'నీటి సరఫరా',
     },
-    confirmScope: {
-      en: 'water supply and sewerage services',
-      hi: 'जल आपूर्ति और सीवरेज सेवाओं',
-      te: 'నీటి సరఫరా మరియు డ్రైనేజీ సేవలకు',
-    },
+    keywords: ['water', 'pipe', 'leak', 'sewage', 'tap', 'supply', 'जल', 'पानी', 'పానీ', 'నీరు', 'నీటి'],
   },
   {
     key: '4',
     departmentId: 'electricity',
     defaultCategory: 'Broken Streetlight',
+    iconName: 'Zap',
     labels: {
       en: 'Electricity',
       hi: 'विद्युत विभाग',
       te: 'విద్యుత్ శాఖ',
     },
-    confirmScope: {
-      en: 'electricity and power services',
-      hi: 'बिजली और विद्युत सेवाओं',
-      te: 'విద్యుత్ మరియు పవర్ సేవలకు',
-    },
+    keywords: ['electric', 'electricity', 'power', 'current', 'light', 'streetlight', 'wire', 'transformer', 'बिजली', 'विद्युत', 'కరెంట్', 'విద్యుత్'],
   },
   {
     key: '5',
     departmentId: 'roads_infra',
     defaultCategory: 'Pothole / Road Damage',
+    iconName: 'Construction',
     labels: {
-      en: 'Public Works Department',
-      hi: 'लोक निर्माण विभाग (PWD)',
-      te: 'ప్రజా పనుల శాఖ (PWD)',
+      en: 'Roads (PWD)',
+      hi: 'सड़क व पुल',
+      te: 'రోడ్లు (PWD)',
     },
-    confirmScope: {
-      en: 'public works, roads, and bridges',
-      hi: 'लोक निर्माण, सड़कों और पुलों',
-      te: 'రోడ్లు, వంతెనలు మరియు ప్రజా పనులకు',
-    },
+    keywords: ['road', 'roads', 'pothole', 'bridge', 'footpath', 'pwd', 'public works', 'सड़क', 'गड्ढा', 'రోడ్డు', 'గుంత'],
   },
   {
     key: '6',
     departmentId: 'health_sanitation',
     defaultCategory: 'PHC / Government Hospital Facility Issue',
+    iconName: 'HeartPulse',
     labels: {
       en: 'Healthcare',
-      hi: 'स्वास्थ्य सेवाएं',
-      te: 'ఆరోగ్య శాఖ',
+      hi: 'स्वास्थ्य',
+      te: 'ఆరోగ్యం',
     },
-    confirmScope: {
-      en: 'public healthcare and sanitation services',
-      hi: 'सार्वजनिक स्वास्थ्य और स्वच्छता सेवाओं',
-      te: 'ప్రజా ఆరోగ్యం మరియు పారిశుధ్య సేవలకు',
-    },
+    keywords: ['health', 'healthcare', 'hospital', 'clinic', 'doctor', 'sanitation', 'medicine', 'स्वास्थ्य', 'अस्पताल', 'ఆరోగ్యం', 'ఆసుపత్రి'],
   },
   {
     key: '7',
     departmentId: 'education',
     defaultCategory: 'Government School Building Damage',
+    iconName: 'GraduationCap',
     labels: {
       en: 'Education',
-      hi: 'शिक्षा विभाग',
-      te: 'విద్యా శాఖ',
+      hi: 'शिक्षा',
+      te: 'విద్య',
     },
-    confirmScope: {
-      en: 'government education and school services',
-      hi: 'सरकारी शिक्षा और विद्यालय सेवाओं',
-      te: 'ప్రభుత్వ విద్య మరియు పాఠశాల సేవలకు',
-    },
+    keywords: ['education', 'school', 'college', 'teacher', 'student', 'शिक्षा', 'स्कूल', 'విద్య', 'పాఠశాల'],
   },
   {
     key: '8',
     departmentId: 'police',
     defaultCategory: 'Public Safety Hazard',
+    iconName: 'ShieldAlert',
     labels: {
-      en: 'Police Department',
-      hi: 'पुलिस विभाग',
-      te: 'పోలీసు శాఖ',
+      en: 'Police',
+      hi: 'पुलिस',
+      te: 'పోలీసు',
     },
-    confirmScope: {
-      en: 'police and public safety services',
-      hi: 'पुलिस और जन सुरक्षा सेवाओं',
-      te: 'పోలీసు మరియు ప్రజా భద్రతా సేవలకు',
-    },
+    keywords: ['police', 'safety', 'theft', 'crime', 'traffic', 'security', 'पुलिस', 'పోలీసు'],
   },
   {
     key: '9',
     departmentId: 'other_services',
     defaultCategory: 'General Civic Facility Issue',
+    iconName: 'Landmark',
     labels: {
-      en: 'Other Government Services',
-      hi: 'अन्य सरकारी सेवाएं',
-      te: 'ఇతర ప్రభుత్వ సేవలు',
+      en: 'Other Services',
+      hi: 'अन्य सेवाएं',
+      te: 'ఇతర సేవలు',
     },
-    confirmScope: {
-      en: 'other government services',
-      hi: 'अन्य सरकारी सेवाओं',
-      te: 'ఇతర ప్రభుత్వ సేవలకు',
-    },
+    keywords: ['other', 'general', 'others', 'अन्य', 'ఇతర'],
   },
 ];
 
 export const getHelplineDepartmentByKey = (key) =>
   HELPLINE_DEPARTMENTS.find((d) => d.key === String(key)) || null;
 
+/**
+ * Matches spoken transcript or number word against the 9 helpline departments.
+ */
+export function matchDepartmentFromSpeech(transcript = '') {
+  const text = String(transcript || '').trim().toLowerCase();
+  if (!text) return null;
+
+  const digitMatch = text.match(/\b([1-9])\b/);
+  if (digitMatch) {
+    return getHelplineDepartmentByKey(digitMatch[1]);
+  }
+
+  const wordDigitMap = {
+    one: '1',
+    two: '2',
+    three: '3',
+    four: '4',
+    five: '5',
+    six: '6',
+    seven: '7',
+    eight: '8',
+    nine: '9',
+    एक: '1',
+    दो: '2',
+    तीन: '3',
+    चार: '4',
+    पांच: '5',
+    छह: '6',
+    सात: '7',
+    आठ: '8',
+    नौ: '9',
+    ఒకటి: '1',
+    రెండు: '2',
+    మూడు: '3',
+    నాలుగు: '4',
+    ఐదు: '5',
+    ఆరు: '6',
+    ఏడు: '7',
+    ఎనిమిది: '8',
+    తొమ్మిది: '9',
+  };
+
+  for (const [word, key] of Object.entries(wordDigitMap)) {
+    if (text.includes(word)) {
+      return getHelplineDepartmentByKey(key);
+    }
+  }
+
+  for (const dept of HELPLINE_DEPARTMENTS) {
+    for (const kw of dept.keywords) {
+      if (text.includes(kw)) {
+        return dept;
+      }
+    }
+  }
+
+  return null;
+}
+
+export const STATIC_VOICE_KEYS = {
+  WELCOME: 'welcome',
+  DEPARTMENT_MENU: 'department_menu',
+  SPEAK_PROBLEM: 'speak_problem',
+  CONFIRM_PROBLEM: 'confirm_problem',
+  THANK_YOU: 'thank_you',
+  INVALID: 'invalid',
+  HELP: 'help',
+};
+
+export function getStaticPromptUrl(staticKey, langCode = 'en') {
+  const safeLang = ['en', 'hi', 'te'].includes(langCode) ? langCode : 'en';
+  return `/voice/${staticKey}_${safeLang}.mp3`;
+}
+
 export const DIALOGUES = {
   welcome: {
-    en: 'Namaste! Welcome to JanSahayata AI Assistance. I am your virtual government assistance representative. I can help you register your grievances and connect you with the appropriate department. Please follow my instructions.',
-    hi: 'नमस्ते! जनसहायता एआई हेल्पलाइन में आपका स्वागत है। मैं आपकी आभासी सरकारी सहायता प्रतिनिधि हूं। मैं आपकी शिकायत दर्ज करने और आपको सही विभाग से जोड़ने में मदद कर सकती हूं। कृपया मेरे निर्देशों का पालन करें।',
-    te: 'నమస్తే! జనసహాయత AI హెల్ప్‌లైన్‌కు స్వాగతం. నేను మీ వర్చువల్ ప్రభుత్వ సహాయ ప్రతినిధిని. మీ ఫిర్యాదులను నమోదు చేయడానికి మరియు సంబంధిత శాఖకు చేరవేయడానికి నేను సహాయం చేస్తాను. దయచేసి నా సూచనలను అనుసరించండి.',
-  },
-  languageSelection: {
-    en: 'Please select your preferred language. Press 1 for English, 2 for Hindi, and 3 for Telugu.',
-    hi: 'Please select your preferred language. Press 1 for English, 2 for Hindi, and 3 for Telugu.',
-    te: 'Please select your preferred language. Press 1 for English, 2 for Hindi, and 3 for Telugu.',
+    en: 'Namaste. Welcome to JanSahayata Voice Helpline. Choose your language: press 1 for English, 2 for Hindi, or 3 for Telugu.',
+    hi: 'नमस्ते। जनसहायता वॉइस हेल्पलाइन में आपका स्वागत है। अपनी भाषा चुनें: अंग्रेज़ी के लिए 1, हिंदी के लिए 2, या तेलुगु के लिए 3 दबाएं।',
+    te: 'నమస్తే. జనసహాయత వాయిస్ హెల్ప్‌లైన్‌కు స్వాగతం. మీ భాషను ఎంచుకోండి: ఇంగ్లీష్ కోసం 1, హిందీ కోసం 2, లేదా తెలుగు కోసం 3 నొక్కండి.',
   },
   departmentSelection: {
-    en: 'Please select the department related to your problem. Press 1 for Railways, 2 for Municipality, 3 for Water Supply, 4 for Electricity, 5 for Public Works Department, 6 for Healthcare, 7 for Education, 8 for Police Department, and 9 for Other Government Services.',
-    hi: 'कृपया अपनी समस्या से संबंधित विभाग चुनें। रेलवे के लिए 1, नगर निगम के लिए 2, जल आपूर्ति के लिए 3, बिजली के लिए 4, लोक निर्माण विभाग के लिए 5, स्वास्थ्य सेवाओं के लिए 6, शिक्षा के लिए 7, पुलिस विभाग के लिए 8, और अन्य सरकारी सेवाओं के लिए 9 दबाएं।',
-    te: 'దయచేసి మీ సమస్యకు సంబంధించిన శాఖను ఎంచుకోండి. రైల్వే కోసం 1, మునిసిపాలిటీ కోసం 2, నీటి సరఫరా కోసం 3, విద్యుత్ కోసం 4, ప్రజా పనుల శాఖ కోసం 5, ఆరోగ్య సేవల కోసం 6, విద్య కోసం 7, పోలీసు శాఖ కోసం 8, మరియు ఇతర ప్రభుత్వ సేవల కోసం 9 నొక్కండి.',
+    en: 'Which department is your problem about? Say it, or press a number.',
+    hi: 'आपकी समस्या किस विभाग से जुड़ी है? बोलें, या नंबर दबाएं।',
+    te: 'మీ సమస్య ఏ విభాగానికి సంబంధించినది? చెప్పండి, లేదా నంబర్ నొక్కండి.',
   },
-  departmentConfirmation: (dept, lang) => {
+  departmentConfirmation: (dept, lang = 'en') => {
     const name = dept.labels[lang] || dept.labels.en;
-    const scope = dept.confirmScope[lang] || dept.confirmScope.en;
     if (lang === 'hi') {
-      return `आपने ${name} चुना है। क्या आपकी शिकायत ${scope} से संबंधित है? जारी रखने के लिए 1 दबाएं या दूसरा विभाग चुनने के लिए 2 दबाएं।`;
+      return `आपने ${name} चुना है। पुष्टि के लिए 1, या बदलने के लिए 2 दबाएं।`;
     }
     if (lang === 'te') {
-      return `మీరు ${name} ఎంచుకున్నారు. మీ ఫిర్యాదు ${scope} సంబంధించినదా? కొనసాగడానికి 1 నొక్కండి లేదా మరో శాఖను ఎంచుకోవడానికి 2 నొక్కండి.`;
+      return `మీరు ${name} ఎంచుకున్నారు. నిర్ధారించడానికి 1, లేదా మార్చడానికి 2 నొక్కండి.`;
     }
-    return `You have selected ${name}. Is your complaint related to ${scope}? Press 1 to continue or 2 to select another department.`;
+    return `You chose ${name}. Press 1 to confirm, or 2 to change.`;
   },
   grievanceInput: {
-    en: 'Please briefly explain your problem after the beep. You can describe your issue in your preferred supported language.',
-    hi: 'कृपया बीप के बाद संक्षेप में अपनी समस्या बताएं। आप अपनी पसंदीदा समर्थित भाषा में अपनी समस्या का वर्णन कर सकते हैं।',
-    te: 'దయచేసి బీప్ శబ్దం తర్వాత మీ సమస్యను క్లుప్తంగా వివరించండి. మీరు ఎంచుకున్న భాషలో మీ సమస్యను చెప్పవచ్చు.',
+    en: 'Please speak your problem clearly after the beep.',
+    hi: 'कृपया बीप के बाद अपनी समस्या साफ-साफ बोलें।',
+    te: 'దయచేసి బీప్ తర్వాత మీ సమస్యను స్పష్టంగా చెప్పండి.',
   },
   grievanceConfirmation: {
-    en: 'Thank you. I have understood your complaint. Please review the details before proceeding. Press 1 to confirm and submit, 2 to record complaint again, or 3 to change department.',
-    hi: 'धन्यवाद। मैंने आपकी शिकायत समझ ली है। आगे बढ़ने से पहले विवरण जांच लें। पुष्टि कर सबमिट करने के लिए 1, शिकायत दोबारा रिकॉर्ड करने के लिए 2, या विभाग बदलने के लिए 3 दबाएं।',
-    te: 'ధన్యవాదాలు. మీ ఫిర్యాదు నాకు అర్థమైంది. కొనసాగే ముందు వివరాలను పరిశీలించండి. నిర్ధారించి సమర్పించడానికి 1, మళ్ళీ రికార్డ్ చేయడానికి 2, లేదా శాఖను మార్చడానికి 3 నొక్కండి.',
+    en: 'Thank you. Please check what I understood on your screen, then choose Confirm or Edit.',
+    hi: 'धन्यवाद। कृपया स्क्रीन पर विवरण जांचें, फिर पुष्टि करें या बदलें चुनें।',
+    te: 'ధన్యవాదాలు. దయచేసి స్క్రీన్‌పై వివరాలు చూసి, నిర్ధారించండి లేదా మార్చండి ఎంచుకోండి.',
   },
-  submittedSuccess: (complaintId, lang) => {
+  submittedSuccess: (complaintId, lang = 'en') => {
     const spacedId = String(complaintId || '').split('').join(' ');
     if (lang === 'hi') {
-      return `आपकी शिकायत सफलतापूर्वक दर्ज हो गई है। आपका शिकायत संदर्भ नंबर ${spacedId} है। आप इस नंबर से जनसहायता पर अपनी शिकायत ट्रैक कर सकते हैं।`;
+      return `धन्यवाद। आपकी शिकायत दर्ज हो गई है। आपकी शिकायत संख्या ${spacedId} है।`;
     }
     if (lang === 'te') {
-      return `మీ ఫిర్యాదు విజయవంతంగా నమోదైంది. మీ ఫిర్యాదు రిఫరెన్స్ నంబర్ ${spacedId}. జనసహాయతలో మీ ఫిర్యాదును ట్రాక్ చేయడానికి ఈ నంబర్‌ను ఉపయోగించవచ్చు.`;
+      return `ధన్యవాదాలు. మీ ఫిర్యాదు నమోదైంది. మీ ఫిర్యాదు సంఖ్య ${spacedId}.`;
     }
-    return `Your grievance has been successfully registered. Your grievance reference number is ${spacedId}. You can use this reference number to track your complaint through JanSahayata.`;
+    return `Thank you. Your complaint is registered. Your complaint ID is ${spacedId}.`;
   },
   invalidInput: {
-    en: 'Invalid selection for this step. Please press a highlighted valid key, or press 0 to repeat instructions.',
-    hi: 'इस चरण के लिए यह विकल्प मान्य नहीं है। कृपया मान्य कुंजी दबाएं या निर्देश दोबारा सुनने के लिए 0 दबाएं।',
-    te: 'ఈ దశకు ఇది సరైన ఎంపిక కాదు. దయచేసి చెల్లుబాటు అయ్యే బటన్‌ను నొక్కండి లేదా సూచనలను మళ్ళీ వినడానికి 0 నొక్కండి.',
+    en: 'That key does not work here. Please try another key, or press 0 to hear this step again.',
+    hi: 'यह कुंजी यहां काम नहीं करती। कृपया सही कुंजी दबाएं, या दोबारा सुनने के लिए 0 दबाएं।',
+    te: 'ఈ బటన్ ఇక్కడ పనిచేయదు. దయచేసి సరైన బటన్ నొక్కండి, లేదా మళ్ళీ వినడానికి 0 నొక్కండి.',
   },
   humanAssistance: {
-    en: 'Connecting you to citizen assistance details: Our toll-free CPGRAMS national helpline desk is 1800-11-4000, available 24 by 7. Press 0 to repeat your current AI helpline step.',
-    hi: 'नागरिक सहायता जानकारी: हमारा टोल-फ्री सीपीग्राम्स हेल्पलाइन नंबर 1800-11-4000 चौबीसों घंटे उपलब्ध है। वर्तमान चरण दोबारा सुनने के लिए 0 दबाएं।',
-    te: 'పౌర సహాయ వివరాలు: మా టోల్-ఫ్రీ CPGRAMS హెల్ప్‌లైన్ నంబర్ 1800-11-4000 24 గంటలూ అందుబాటులో ఉంది. ప్రస్తుత దశను మళ్ళీ వినడానికి 0 నొక్కండి.',
+    en: 'For human assistance, call toll-free 1800 11 4000. Press 0 to hear this step again.',
+    hi: 'मानव सहायता के लिए टोल-फ्री नंबर 1800 11 4000 पर कॉल करें। दोबारा सुनने के लिए 0 दबाएं।',
+    te: 'ప్రతినిధి సహాయం కోసం టోల్-ఫ్రీ నంబర్ 1800 11 4000 కు కాల్ చేయండి. మళ్ళీ వినడానికి 0 నొక్కండి.',
   },
 };
 
-export const STEP_INSTRUCTIONS = {
-  [CALL_STATES.IDLE]: 'Click "Start Call" to connect to JanSahayata 24x7 AI Voice Assistance.',
-  [CALL_STATES.CONNECTING]: 'Establishing secure interactive helpline session and checking audio devices...',
-  [CALL_STATES.WELCOME]: 'Listening to the welcome greeting. Please wait or press 0 to replay.',
-  [CALL_STATES.LANGUAGE_SELECTION]: 'Press 1 for English, 2 for Hindi, or 3 for Telugu.',
-  [CALL_STATES.DEPARTMENT_SELECTION]: 'Press 1–9 on the keypad (or keyboard) to choose the relevant government department.',
-  [CALL_STATES.DEPARTMENT_CONFIRMATION]: 'Press 1 to confirm and proceed, or Press 2 (or *) to pick another department.',
-  [CALL_STATES.GRIEVANCE_INPUT]: 'Speak clearly after the beep, or use the manual text box below. Press * to go back.',
-  [CALL_STATES.GRIEVANCE_CONFIRMATION]: 'Review your grievance details and fetch or enter your GPS location. Press 1 to Submit, 2 to Record Again, or 3 to Change Department.',
-  [CALL_STATES.SUBMITTING]: 'Registering your grievance in JanSahayata portal. Please wait...',
-  [CALL_STATES.COMPLETED]: 'Grievance registered! Copy your Reference ID or click Track Complaint below.',
-  [CALL_STATES.ERROR]: 'An issue occurred. Check details below and retry or restart your call.',
-};
-
-/**
- * Defines which keypad buttons are active and meaningful for each state.
- */
-export function getValidKeysForState(state) {
-  switch (state) {
-    case CALL_STATES.LANGUAGE_SELECTION:
+export function getValidKeysForPhase(phase) {
+  switch (phase) {
+    case CALL_PHASES.GREETING:
       return ['1', '2', '3', '0', '#'];
-    case CALL_STATES.DEPARTMENT_SELECTION:
+    case CALL_PHASES.DEPARTMENT:
       return ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '*', '#'];
-    case CALL_STATES.DEPARTMENT_CONFIRMATION:
+    case CALL_PHASES.CONFIRM:
       return ['1', '2', '0', '*', '#'];
-    case CALL_STATES.GRIEVANCE_INPUT:
+    case CALL_PHASES.LISTENING:
       return ['0', '*', '#'];
-    case CALL_STATES.GRIEVANCE_CONFIRMATION:
+    case CALL_PHASES.REVIEW:
       return ['1', '2', '3', '0', '*', '#'];
-    case CALL_STATES.WELCOME:
+    case CALL_PHASES.DONE:
       return ['0', '#'];
-    case CALL_STATES.COMPLETED:
-      return ['0', '#'];
-    case CALL_STATES.ERROR:
-      return ['1', '0', '*', '#'];
     default:
       return [];
   }
 }
 
-export function getPreviousState(currentState) {
-  switch (currentState) {
-    case CALL_STATES.DEPARTMENT_SELECTION:
-      return CALL_STATES.LANGUAGE_SELECTION;
-    case CALL_STATES.DEPARTMENT_CONFIRMATION:
-      return CALL_STATES.DEPARTMENT_SELECTION;
-    case CALL_STATES.GRIEVANCE_INPUT:
-      return CALL_STATES.DEPARTMENT_CONFIRMATION;
-    case CALL_STATES.GRIEVANCE_CONFIRMATION:
-      return CALL_STATES.GRIEVANCE_INPUT;
-    case CALL_STATES.ERROR:
-      return CALL_STATES.GRIEVANCE_CONFIRMATION;
+export function getPreviousPhase(phase) {
+  switch (phase) {
+    case CALL_PHASES.DEPARTMENT:
+      return CALL_PHASES.GREETING;
+    case CALL_PHASES.CONFIRM:
+      return CALL_PHASES.DEPARTMENT;
+    case CALL_PHASES.LISTENING:
+      return CALL_PHASES.CONFIRM;
+    case CALL_PHASES.REVIEW:
+      return CALL_PHASES.LISTENING;
     default:
       return null;
   }
