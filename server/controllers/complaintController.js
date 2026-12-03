@@ -38,29 +38,50 @@ export const createComplaint = async (req, res) => {
       citizenPhone
     } = req.body;
 
-    if (!description || !category) {
+    // Process file attachments
+    const images = req.files?.images?.map(f => getFileUrl(req, f)) || [];
+    const videos = req.files?.video?.map(f => getFileUrl(req, f)) || [];
+    const audio = req.files?.audio?.map(f => getFileUrl(req, f)) || [];
+    const audioDiskPath = req.files?.audio?.[0]?.path || null;
+    const audioMimeType = req.files?.audio?.[0]?.mimetype || null;
+
+    let finalDescription = description?.trim() || '';
+
+    // If description is empty but an audio recording was provided, transcribe via Whisper automatically
+    if (!finalDescription && audioDiskPath) {
+      try {
+        const transcription = await aiService.transcribeAudio(audioDiskPath, audioMimeType);
+        if (transcription?.text) {
+          finalDescription = transcription.text;
+        }
+      } catch (err) {
+        console.warn('[createComplaint] Automatic Whisper audio transcription failed:', err.message);
+      }
+    }
+
+    if (!finalDescription && !category) {
       return res.status(400).json({
         success: false,
-        message: 'Description and category are required'
+        message: 'Description (or voice note recording) and category are required'
       });
+    }
+
+    if (!finalDescription) {
+      finalDescription = `Voice grievance report regarding ${category} filed by citizen.`;
     }
 
     const dept = getDepartmentById(departmentId);
     // Generate dynamic complaint ID in JNS-YYYY-XXXXXX format
     const complaintId = await Complaint.generateComplaintId('JNS');
 
-    // Process file attachments
-    const images = req.files?.images?.map(f => getFileUrl(req, f)) || [];
-    const videos = req.files?.video?.map(f => getFileUrl(req, f)) || [];
-    const audio = req.files?.audio?.map(f => getFileUrl(req, f)) || [];
-
     // Run AI pipeline
     const aiPipelineResult = await aiService.processGrievancePipeline({
-      description,
+      description: finalDescription,
       category,
       location: locationAddress,
       imageFilenames: images,
-      audioFilename: audio[0] || null
+      audioFilename: audio[0] || null,
+      audioFilePath: audioDiskPath
     });
 
     const finalProblemStatement = (generatedProblemStatement && generatedProblemStatement.trim() !== '')
@@ -197,6 +218,147 @@ export const getComplaintsByCitizen = async (req, res) => {
       success: false,
       message: error.message || 'Failed to fetch citizen complaints'
     });
+  }
+};
+
+// Helper: locate complaint by complaintId or ObjectId and validate ownership + pre-Accepted status
+const findEditableComplaintForCitizen = async (id, user) => {
+  const query = id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-')
+    ? { complaintId: id }
+    : { _id: id };
+
+  const complaint = await Complaint.findOne(query);
+  if (!complaint) {
+    return { status: 404, message: 'Complaint not found' };
+  }
+
+  const isOwner = Boolean(
+    user &&
+    (
+      String(complaint.citizenId) === String(user._id) ||
+      (user.email && complaint.citizenDetails?.email && user.email.toLowerCase() === complaint.citizenDetails.email.toLowerCase())
+    )
+  );
+  if (!isOwner) {
+    return { status: 403, message: 'You are not authorized to modify this complaint' };
+  }
+
+  if (!['Submitted', 'Under Review'].includes(complaint.status)) {
+    return {
+      status: 400,
+      message: 'This complaint can no longer be edited or deleted once it reaches Accepted or later stages.'
+    };
+  }
+
+  return { complaint };
+};
+
+// PUT /api/complaints/:id
+export const updateComplaintByCitizen = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { description, category, urgency, locationAddress } = req.body;
+
+    const { complaint, status: errStatus, message: errMsg } = await findEditableComplaintForCitizen(id, req.user);
+    if (!complaint) {
+      return res.status(errStatus).json({ success: false, message: errMsg });
+    }
+
+    const cleanDescription = description?.trim();
+    if (!cleanDescription) {
+      return res.status(400).json({ success: false, message: 'Problem description is required' });
+    }
+
+    const validUrgencies = ['Low', 'Medium', 'High', 'Critical'];
+    const cleanUrgency = validUrgencies.includes(urgency) ? urgency : complaint.urgency;
+    const cleanCategory = category?.trim() || complaint.category;
+    const cleanAddress = locationAddress?.trim() || complaint.location?.address || 'Civic Premises';
+
+    complaint.description = cleanDescription;
+    complaint.category = cleanCategory;
+    complaint.urgency = cleanUrgency;
+    complaint.location = {
+      ...complaint.location,
+      address: cleanAddress
+    };
+
+    try {
+      const aiResult = await aiService.analyzeWithLLM({
+        description: cleanDescription,
+        category: cleanCategory,
+        location: cleanAddress
+      });
+      if (aiResult?.structuredProblemStatement) {
+        complaint.generatedProblemStatement = aiResult.structuredProblemStatement;
+        complaint.aiGeneratedDescription = aiResult.structuredProblemStatement;
+      }
+    } catch (aiErr) {
+      console.warn('[updateComplaintByCitizen] AI refresh fallback:', aiErr.message);
+      complaint.generatedProblemStatement = cleanDescription;
+      complaint.aiGeneratedDescription = cleanDescription;
+    }
+
+    complaint.progressUpdates.push({
+      status: complaint.status,
+      message: 'Citizen updated complaint details prior to department acceptance.',
+      officer: {
+        name: req.user?.name || complaint.citizenDetails?.name || 'Citizen',
+        department: complaint.department?.name || 'Citizen Self-Service',
+        role: 'Citizen Update'
+      },
+      timestamp: new Date()
+    });
+
+    const saved = await complaint.save();
+
+    await AuditLog.logAction({
+      action: 'COMPLAINT_UPDATED',
+      performedBy: req.user || { name: complaint.citizenDetails?.name || 'Citizen', role: 'CITIZEN' },
+      targetType: 'Complaint',
+      targetId: saved.complaintId,
+      details: `Citizen edited complaint ${saved.complaintId} while in "${saved.status}" stage.`,
+      ipAddress: req.ip
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Complaint updated successfully',
+      data: saved
+    });
+  } catch (error) {
+    console.error('[updateComplaintByCitizen Error]', error);
+    return res.status(500).json({ success: false, message: error.message || 'Failed to update complaint' });
+  }
+};
+
+// DELETE /api/complaints/:id
+export const deleteComplaintByCitizen = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { complaint, status: errStatus, message: errMsg } = await findEditableComplaintForCitizen(id, req.user);
+    if (!complaint) {
+      return res.status(errStatus).json({ success: false, message: errMsg });
+    }
+
+    const deletedComplaintId = complaint.complaintId;
+    await Complaint.deleteOne({ _id: complaint._id });
+
+    await AuditLog.logAction({
+      action: 'COMPLAINT_DELETED',
+      performedBy: req.user || { name: complaint.citizenDetails?.name || 'Citizen', role: 'CITIZEN' },
+      targetType: 'Complaint',
+      targetId: deletedComplaintId,
+      details: `Citizen deleted complaint ${deletedComplaintId} while in "${complaint.status}" stage.`,
+      ipAddress: req.ip
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Complaint ${deletedComplaintId} deleted successfully`
+    });
+  } catch (error) {
+    console.error('[deleteComplaintByCitizen Error]', error);
+    return res.status(500).json({ success: false, message: error.message || 'Failed to delete complaint' });
   }
 };
 
@@ -377,6 +539,79 @@ export const previewAiAnalysis = async (req, res) => {
   } catch (error) {
     console.error('[previewAiAnalysis Error]', error);
     return res.status(500).json({ success: false, message: error.message || 'Failed to generate AI preview' });
+  }
+};
+
+// POST /api/ai/transcribe
+export const transcribeAudio = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: 'No audio recording provided. Please speak into the microphone.'
+      });
+    }
+
+    const audioPath = req.file.path;
+    const mimeType = req.file.mimetype;
+
+    // 1. Accurately transcribe and translate audio using OpenAI Whisper
+    const result = await aiService.transcribeAudio(audioPath, mimeType);
+    const spokenText = (result.text || '').trim();
+
+    let structuredStatement = spokenText;
+    let summary = spokenText;
+    let category = 'Other';
+    let urgency = 'Medium';
+    let department = null;
+    let extractedDetails = null;
+
+    // 2. Convert raw transcribed speech into an accurate, structured problem statement
+    if (spokenText) {
+      try {
+        const textForAnalysis = result.translatedText || spokenText;
+        const analysis = await aiService.analyzeWithLLM({
+          description: textForAnalysis,
+          category: req.body?.category || 'Other',
+          location: req.body?.location || ''
+        });
+
+        if (analysis) {
+          structuredStatement = analysis.structuredProblemStatement || spokenText;
+          summary = analysis.summary || spokenText;
+          category = analysis.suggestedCategory || 'Other';
+          urgency = analysis.suggestedUrgency || 'Medium';
+          department = analysis.suggestedDepartment || null;
+          extractedDetails = analysis.extractedDetails || null;
+        }
+      } catch (err) {
+        console.warn('[transcribeAudio] AI problem statement structuring warning:', err.message);
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        text: spokenText,
+        rawText: spokenText,
+        translatedText: result.translatedText || spokenText,
+        structuredProblemStatement: structuredStatement,
+        summary,
+        suggestedCategory: category,
+        suggestedUrgency: urgency,
+        suggestedDepartment: department,
+        extractedDetails,
+        language: result.language || 'auto',
+        model: result.model || 'OpenAI Whisper',
+        provider: result.provider || 'OpenAI Whisper'
+      }
+    });
+  } catch (error) {
+    console.error('[transcribeAudio Error]', error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Failed to transcribe audio with Whisper'
+    });
   }
 };
 

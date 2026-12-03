@@ -72,6 +72,15 @@ const UserSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  // Security: Failed Login Attempts & Account Lockout
+  failedLoginAttempts: {
+    type: Number,
+    default: 0
+  },
+  lockUntil: {
+    type: Date,
+    default: null
+  },
   // Citizen Email Change (Dual OTP flow)
   currentEmailOtp: {
     type: String,

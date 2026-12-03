@@ -40,6 +40,7 @@ import { useAuth } from '../../context/AuthContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
 import AdminEmailRequestsTab from './AdminEmailRequestsTab';
+import AdminHotspotMap from './AdminHotspotMap';
 
 // ─── Register Employee Modal (Spacious Modern Government Card) ────────────────
 function CreateEmployeeModal({ onClose, onCreated }) {
@@ -1128,6 +1129,14 @@ export default function AdminDashboard() {
 
             <div className="flex items-center gap-2 flex-wrap shrink-0">
               <button
+                onClick={() => setSearchParams({ tab: 'hotspots' })}
+                className="gov-btn-secondary bg-white/10 border-white/20 text-white hover:bg-white/20 text-xs py-2 px-3.5 flex items-center gap-1.5 font-bold transition-all"
+                title="Inspect Grievance Hotspot & Area Clustering Map"
+              >
+                <MapPin className="w-3.5 h-3.5 text-amber-300" />
+                <span>Hotspot Map</span>
+              </button>
+              <button
                 onClick={handleRefreshData}
                 disabled={isRefreshing || loading}
                 className="gov-btn-secondary bg-white/10 border-white/20 text-white hover:bg-white/20 text-xs py-2 px-3.5 flex items-center gap-1.5 font-bold transition-all"
@@ -2131,6 +2140,13 @@ export default function AdminDashboard() {
 
           <AdminEmailRequestsTab onActionComplete={fetchDashboardData} />
         </div>
+      )}
+
+      {/* ───────────────────────────────────────────────────────────────────────
+          VIEW 6: GRIEVANCE HOTSPOT & AREA CLUSTERING MAP (?tab=hotspots)
+      ──────────────────────────────────────────────────────────────────────── */}
+      {activeTab === 'hotspots' && (
+        <AdminHotspotMap />
       )}
 
     </div>

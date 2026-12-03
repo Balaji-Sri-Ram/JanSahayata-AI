@@ -10,7 +10,7 @@ export const connectDB = async () => {
     try {
       await User.updateMany(
         { role: 'SUPER_ADMIN' },
-        { $set: { name: 'Phaniswar' } }
+        { $set: { name: 'Phaniswar', employeeId: 'DIR-ADM-0001' } }
       );
 
       // 1. K. Kiran Sai Karthik -> Railway Department

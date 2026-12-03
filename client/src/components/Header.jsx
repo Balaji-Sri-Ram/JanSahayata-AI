@@ -151,6 +151,7 @@ export default function Header() {
   const adminNavLinks = [
     { name: t('adminNavOverview'), path: '/admin/dashboard' },
     { name: t('adminNavComplaints'), path: '/admin/dashboard?tab=complaints' },
+    { name: 'Hotspot Map', path: '/admin/dashboard?tab=hotspots' },
     { name: 'Registered Citizens', path: '/admin/dashboard?tab=citizens' },
     { name: t('adminNavEmployees'), path: '/admin/dashboard?tab=employees' },
     { name: t('adminNavEmailRequests'), path: '/admin/dashboard?tab=email-requests' },
@@ -166,6 +167,7 @@ export default function Header() {
   const citizenNavLinks = [
     { name: t('home'), path: '/' },
     { name: t('fileComplaint'), path: '/report' },
+    { name: t('voiceHelpline'), path: '/voice-helpline' },
     { name: t('trackStatus'), path: '/track' },
     { name: t('myComplaints'), path: '/my-complaints' },
     { name: t('citizenCharter'), path: '/help' },

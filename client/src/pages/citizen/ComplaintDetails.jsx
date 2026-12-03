@@ -1,30 +1,45 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import { 
   CheckCircle2, 
   AlertTriangle, 
-  Clock, 
   MapPin, 
-  Calendar, 
   Shield, 
-  Building2, 
   ArrowLeft,
-  FileCheck,
-  Send,
   Loader2,
   AlertCircle,
-  Camera,
-  Layers,
   CheckCheck,
-  User
+  User,
+  Pencil,
+  Trash2,
+  X
 } from 'lucide-react';
 import { citizenApi } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
 import Timeline from '../../components/Timeline';
 
+const FALLBACK_CATEGORIES = [
+  'Pothole / Road Damage',
+  'Garbage / Waste',
+  'Water Leakage',
+  'Broken Streetlight',
+  'Drainage Problem',
+  'Railway Infrastructure Damage',
+  'Station Cleanliness',
+  'Track / Railway Area Issue',
+  'Passenger Facility Problem',
+  'Coach Cleanliness & Bio-Toilet',
+  'Other'
+];
+
 export default function ComplaintDetails() {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const toast = useToast();
   const [complaint, setComplaint] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -39,9 +54,55 @@ export default function ComplaintDetails() {
   const [disputeMedia, setDisputeMedia] = useState([]);
   const [disputing, setDisputing] = useState(false);
 
+  // Pre-Accepted Edit & Delete States
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editDescription, setEditDescription] = useState('');
+  const [editCategory, setEditCategory] = useState('');
+  const [editUrgency, setEditUrgency] = useState('Medium');
+  const [editAddress, setEditAddress] = useState('');
+  const [categoryOptions, setCategoryOptions] = useState(FALLBACK_CATEGORIES);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
   useEffect(() => {
     fetchComplaintDetails();
   }, [id]);
+
+  // Lock background page scroll and support Escape key while any modal is open
+  const isAnyModalOpen = showEditModal || showDeleteModal || showVerifyModal || showDisputeModal;
+  useEffect(() => {
+    if (!isAnyModalOpen) return;
+
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevBodyPaddingRight = document.body.style.paddingRight;
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    if (scrollbarWidth > 0) {
+      document.body.style.paddingRight = `${scrollbarWidth}px`;
+    }
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (showEditModal && !savingEdit) setShowEditModal(false);
+        if (showDeleteModal && !deleting) setShowDeleteModal(false);
+        if (showVerifyModal && !verifying) setShowVerifyModal(false);
+        if (showDisputeModal && !disputing) setShowDisputeModal(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.body.style.paddingRight = prevBodyPaddingRight;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isAnyModalOpen, showEditModal, showDeleteModal, showVerifyModal, showDisputeModal, savingEdit, deleting, verifying, disputing]);
 
   const fetchComplaintDetails = async () => {
     try {
@@ -102,6 +163,72 @@ export default function ComplaintDetails() {
     }
   };
 
+  const openEditModal = async () => {
+    if (!complaint) return;
+    setEditDescription(complaint.description || '');
+    setEditCategory(complaint.category || 'Other');
+    setEditUrgency(complaint.urgency || 'Medium');
+    setEditAddress(complaint.location?.address || '');
+    setShowEditModal(true);
+
+    try {
+      const res = await citizenApi.getDepartments();
+      const deptList = res.data?.data;
+      if (Array.isArray(deptList)) {
+        const matched = deptList.find((d) => d.id === complaint.department?.id);
+        const cats = matched?.categories?.length ? [...matched.categories] : [...FALLBACK_CATEGORIES];
+        if (complaint.category && !cats.includes(complaint.category)) {
+          cats.unshift(complaint.category);
+        }
+        setCategoryOptions(cats);
+      }
+    } catch {
+      // Keep fallback categories if department lookup fails
+    }
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (!editDescription.trim()) {
+      toast.error('Please enter a problem description.');
+      return;
+    }
+
+    try {
+      setSavingEdit(true);
+      const res = await citizenApi.updateComplaint(id, {
+        description: editDescription.trim(),
+        category: editCategory,
+        urgency: editUrgency,
+        locationAddress: editAddress.trim()
+      });
+      if (res.data?.success) {
+        setComplaint(res.data.data);
+        setShowEditModal(false);
+        toast.success('Grievance details updated successfully.');
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update complaint.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteComplaint = async () => {
+    try {
+      setDeleting(true);
+      const res = await citizenApi.deleteComplaint(id);
+      if (res.data?.success) {
+        toast.success(res.data.message || 'Complaint deleted successfully.');
+        navigate('/my-complaints', { replace: true });
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to delete complaint.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-[50vh] flex flex-col items-center justify-center py-12">
@@ -155,6 +282,16 @@ export default function ComplaintDetails() {
   };
 
   const currentStageIdx = getStageIndex(complaint.status);
+  const isPreAcceptedStage = ['Submitted', 'Under Review'].includes(complaint.status);
+  const isOwnerCitizen = Boolean(
+    user &&
+    user.role === 'CITIZEN' &&
+    (
+      String(complaint.citizenId) === String(user._id || user.id) ||
+      (user.email && complaint.citizenDetails?.email && user.email.toLowerCase() === complaint.citizenDetails.email.toLowerCase())
+    )
+  );
+  const canModifyBeforeAccepted = isOwnerCitizen && isPreAcceptedStage;
   const formattedCreatedDate = new Date(complaint.createdAt).toLocaleString('en-IN', {
     day: 'numeric',
     month: 'short',
@@ -166,8 +303,8 @@ export default function ComplaintDetails() {
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-16">
       
-      {/* Back Button */}
-      <div>
+      {/* Top Bar: Back Link Left + Clean Text-Type Edit/Delete with Icons Right (Before Accepted Stage Only) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/my-complaints"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
@@ -175,6 +312,32 @@ export default function ComplaintDetails() {
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to Complaints</span>
         </Link>
+
+        {canModifyBeforeAccepted && (
+          <div className="inline-flex items-center gap-3.5 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={openEditModal}
+              className="inline-flex items-center gap-1.5 text-blue-700 hover:text-blue-900 hover:underline underline-offset-4 transition-colors cursor-pointer bg-transparent border-0 p-0"
+              title="Edit complaint details before department acceptance"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Edit</span>
+            </button>
+
+            <span className="h-3.5 w-px bg-slate-300" aria-hidden="true" />
+
+            <button
+              type="button"
+              onClick={() => setShowDeleteModal(true)}
+              className="inline-flex items-center gap-1.5 text-red-600 hover:text-red-800 hover:underline underline-offset-4 transition-colors cursor-pointer bg-transparent border-0 p-0"
+              title="Delete complaint before department acceptance"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Main Grievance Header Card */}
@@ -473,8 +636,14 @@ export default function ComplaintDetails() {
 
       {/* Confirmation Modal */}
       {showVerifyModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
+        <div
+          className="fixed inset-0 z-[100] overscroll-contain bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !verifying && setShowVerifyModal(false)}
+        >
+          <div
+            className="bg-white rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 className="text-base font-bold text-slate-900">
               Confirm Satisfactory Resolution
             </h3>
@@ -519,8 +688,14 @@ export default function ComplaintDetails() {
 
       {/* Dispute Modal */}
       {showDisputeModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
+        <div
+          className="fixed inset-0 z-[100] overscroll-contain bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !disputing && setShowDisputeModal(false)}
+        >
+          <div
+            className="bg-white rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center gap-2 text-red-700">
               <AlertTriangle className="w-5 h-5" />
               <h3 className="text-base font-bold text-slate-900">
@@ -563,6 +738,188 @@ export default function ComplaintDetails() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Grievance Modal (Pre-Accepted Only) */}
+      {showEditModal && (
+        <div
+          className="fixed inset-0 z-[100] overscroll-contain bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !savingEdit && setShowEditModal(false)}
+        >
+          <div
+            className="bg-white rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Pencil className="w-4 h-4 text-blue-700" />
+                  <span>Edit Grievance Details</span>
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Available prior to department acceptance for <strong>{complaint.complaintId}</strong>.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !savingEdit && setShowEditModal(false)}
+                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-lg cursor-pointer transition-colors"
+                aria-label="Close edit modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="space-y-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Problem Category
+                  </label>
+                  <select
+                    value={editCategory}
+                    onChange={(e) => setEditCategory(e.target.value)}
+                    className="gov-select text-xs py-2"
+                  >
+                    {categoryOptions.map((cat) => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Priority / Urgency
+                  </label>
+                  <select
+                    value={editUrgency}
+                    onChange={(e) => setEditUrgency(e.target.value)}
+                    className="gov-select text-xs py-2"
+                  >
+                    {['Low', 'Medium', 'High', 'Critical'].map((level) => (
+                      <option key={level} value={level}>{level}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Incident Location
+                </label>
+                <input
+                  type="text"
+                  value={editAddress}
+                  onChange={(e) => setEditAddress(e.target.value)}
+                  placeholder="Enter exact address or landmark"
+                  className="gov-input text-xs py-2"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Problem Description <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  rows={4}
+                  required
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  placeholder="Describe the issue clearly..."
+                  className="gov-input text-xs"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={savingEdit}
+                  onClick={() => setShowEditModal(false)}
+                  className="gov-btn-secondary text-xs cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="gov-btn-primary text-xs cursor-pointer"
+                >
+                  {savingEdit ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Saving Changes...</span>
+                    </>
+                  ) : (
+                    <span>Save Changes</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal (Pre-Accepted Only) */}
+      {showDeleteModal && (
+        <div
+          className="fixed inset-0 z-[100] overscroll-contain bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !deleting && setShowDeleteModal(false)}
+        >
+          <div
+            className="bg-white rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-red-700">
+                <div className="w-9 h-9 rounded-full bg-red-50 border border-red-200 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-4 h-4 text-red-600" />
+                </div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Delete Grievance?
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setShowDeleteModal(false)}
+                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-1.5 rounded-lg cursor-pointer transition-colors"
+                aria-label="Close delete confirmation"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Are you sure you want to permanently delete grievance <strong className="font-mono text-slate-900">{complaint.complaintId}</strong>? This action cannot be undone.
+            </p>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setShowDeleteModal(false)}
+                className="gov-btn-secondary text-xs cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleDeleteComplaint}
+                className="gov-btn-danger text-xs cursor-pointer"
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <span>Delete Complaint</span>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}
