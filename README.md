@@ -130,19 +130,23 @@ An AI-powered, multi-department Civic & Railway Grievance Redressal Platform bui
 ```text
 CAPSTONE/
 ├── client/                               # React 18 + Vite Frontend
+│   ├── public/                           # Static geoJSON boundaries & map assets
 │   ├── src/
 │   │   ├── components/                   # Shared UI Components
-│   │   │   ├── AudioRecorder.jsx         # Browser audio recorder with waveform
+│   │   │   ├── helpline/                 # AI Voice Helpline keypad, transcript & status
+│   │   │   ├── AudioRecorder.jsx         # Browser audio recorder with Whisper STT
 │   │   │   ├── ChangePasswordModal.jsx   # Password change modal
 │   │   │   ├── CitizenEmailChangeModal.jsx # Citizen email update with OTP
 │   │   │   ├── EmblemLogo.jsx            # State Emblem of India
 │   │   │   ├── FirstTimePasswordResetModal.jsx # Officer first-time login modal
 │   │   │   ├── Footer.jsx                # Government portal footer
+│   │   │   ├── ForgotPasswordModal.jsx   # OTP-based forgot password recovery modal
 │   │   │   ├── Header.jsx                # Main navigation & language selector
 │   │   │   ├── ImageUploadPreview.jsx    # Photo/video drag-and-drop preview
 │   │   │   ├── IndianFlag.jsx            # Indian tricolor SVG component
 │   │   │   ├── LanguageDropdown.jsx      # 22-language switcher
 │   │   │   ├── OfficerEmailChangeModal.jsx # Officer email request modal
+│   │   │   ├── OtpInput.jsx              # Multi-digit OTP input component
 │   │   │   ├── ProtectedRoute.jsx        # Role-based route guard
 │   │   │   ├── StatusBadge.jsx           # Grievance status badge
 │   │   │   ├── Timeline.jsx              # Status progression timeline
@@ -152,16 +156,21 @@ CAPSTONE/
 │   │   │   ├── LanguageContext.jsx       # 22 Indian languages dictionary
 │   │   │   └── ToastContext.jsx          # Global toast notification provider
 │   │   ├── pages/
-│   │   │   ├── admin/                    # Admin Dashboard & Email Requests
+│   │   │   ├── admin/                    # Admin Dashboard, Hotspot Map & GeoData
 │   │   │   ├── auth/                     # Citizen & Staff Login / Register
-│   │   │   ├── citizen/                  # Home, Report Problem, My Complaints
+│   │   │   ├── citizen/                  # Home, Report, Voice Helpline, My Complaints
 │   │   │   ├── railway/                  # Railway Specific Dashboard
 │   │   │   └── staff/                    # Department Staff Inbox & Detail
 │   │   ├── services/
-│   │   │   └── api.js                    # Axios API configuration & intercepts
+│   │   │   ├── api.js                    # Axios API configuration & intercepts
+│   │   │   ├── helplineStateMachine.js   # Interactive IVR helpline flow controller
+│   │   │   └── voiceService.js           # Speech synthesis & voice recognition helpers
+│   │   ├── utils/
+│   │   │   └── locationUtils.js          # Geolocation & territory resolution helpers
 │   │   ├── App.jsx                       # Master route tree
 │   │   ├── index.css                     # Global styles & Tailwind directives
 │   │   └── main.jsx                      # React application entry point
+│   ├── .env.example                      # Template for frontend environment variables
 │   ├── tailwind.config.js
 │   └── vite.config.js
 │
@@ -190,7 +199,8 @@ CAPSTONE/
 │   │   └── staffRoutes.js                # Staff grievance processing routes
 │   ├── services/
 │   │   ├── ai/
-│   │   │   └── aiService.js              # Gemini/OpenRouter & YOLO vision bridge
+│   │   │   ├── aiService.js              # Gemini/OpenRouter & YOLO vision bridge
+│   │   │   └── whisper_transcribe.py     # Local Python Whisper STT worker
 │   │   ├── emailService.js               # Nodemailer Gmail SMTP OTP service
 │   │   └── messagingService.js           # Multi-channel notification bridge
 │   ├── uploads/                          # Stored media (images, videos, audio)
@@ -255,6 +265,7 @@ npm run dev
 ### 3. Start Frontend Client
 ```bash
 cd client
+cp .env.example .env   # Optional: configure VITE_API_URL or VITE_GOOGLE_MAPS_API_KEY
 npm install
 
 # Start Vite development server
