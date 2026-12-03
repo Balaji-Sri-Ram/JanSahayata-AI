@@ -11,7 +11,8 @@ import {
   ShieldCheck,
   FileCheck,
   UserCheck,
-  Mail
+  Mail,
+  PhoneCall
 } from 'lucide-react';
 import { citizenApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -98,6 +99,13 @@ export default function CitizenDashboard() {
           >
             <Search className="w-3.5 h-3.5" />
             <span>Track by ID</span>
+          </Link>
+          <Link
+            to="/voice-helpline"
+            className="gov-btn-primary text-xs py-2 px-3"
+          >
+            <PhoneCall className="w-3.5 h-3.5 text-amber-300" />
+            <span>AI Voice Helpline</span>
           </Link>
         </div>
       </div>

@@ -51,6 +51,11 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/voice-helpline" className="hover:text-amber-300 transition-colors flex items-center gap-1">
+                  <span>AI Voice Assistance Helpline</span>
+                </Link>
+              </li>
+              <li>
                 <Link to="/track" className="hover:text-amber-300 transition-colors flex items-center gap-1">
                   <span>Track Grievance Status</span>
                 </Link>
@@ -143,20 +148,20 @@ export default function Footer() {
       <div className="bg-[#02070f] py-4 px-4 sm:px-6 lg:px-8 border-t border-slate-900 text-[11px] text-slate-400">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-3 text-center md:text-left">
           
-          <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-3 gap-y-1">
-            <Link to="/help" className="hover:text-white transition-colors">Website Policies</Link>
+          <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-3 gap-y-2 leading-[1.8] text-[11px]">
+            <Link to="/help?tab=website-policies" className="hover:text-white transition-colors">Website Policies</Link>
             <span>|</span>
-            <Link to="/help" className="hover:text-white transition-colors">Terms & Conditions</Link>
+            <Link to="/help?tab=terms" className="hover:text-white transition-colors">Terms & Conditions</Link>
             <span>|</span>
-            <Link to="/help" className="hover:text-white transition-colors">Privacy Policy</Link>
+            <Link to="/help?tab=privacy" className="hover:text-white transition-colors">Privacy Policy</Link>
             <span>|</span>
-            <Link to="/help" className="hover:text-white transition-colors">Hyperlink Policy</Link>
+            <Link to="/help?tab=hyperlink" className="hover:text-white transition-colors">Hyperlink Policy</Link>
             <span>|</span>
-            <Link to="/help" className="hover:text-white transition-colors">Copyright Policy</Link>
+            <Link to="/help?tab=copyright" className="hover:text-white transition-colors">Copyright Policy</Link>
             <span>|</span>
-            <Link to="/help" className="hover:text-white transition-colors">Citizen Charter</Link>
+            <Link to="/help?tab=citizen-charter" className="hover:text-white transition-colors">Citizen Charter</Link>
             <span>|</span>
-            <Link to="/help" className="hover:text-white transition-colors">Help</Link>
+            <Link to="/help?tab=help" className="hover:text-white transition-colors">Help</Link>
           </div>
 
           <div className="text-slate-500 text-[10px]">

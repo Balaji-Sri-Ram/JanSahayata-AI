@@ -4,7 +4,9 @@ import {
   AlertCircle, 
   AlertTriangle, 
   Info, 
-  X 
+  X,
+  LogOut,
+  LogIn
 } from 'lucide-react';
 
 const ToastContext = createContext(null);
@@ -21,10 +23,11 @@ export function ToastProvider({ children }) {
     const id = Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
     const type = options.type || 'info';
     const duration = options.duration !== undefined ? options.duration : (type === 'error' ? 5000 : 4200);
-    const title = options.title || (
+    const title = options.title !== undefined ? options.title : (
       type === 'success' ? 'Success' :
       type === 'error' ? 'Notice' :
-      type === 'warning' ? 'Attention Required' : 'Information'
+      type === 'warning' ? 'Attention Required' :
+      type === 'logout' ? null : 'Information'
     );
 
     const newToast = {
@@ -45,6 +48,8 @@ export function ToastProvider({ children }) {
   toast.error = useCallback((msg, opts) => addToast(msg, { ...opts, type: 'error' }), [addToast]);
   toast.warning = useCallback((msg, opts) => addToast(msg, { ...opts, type: 'warning' }), [addToast]);
   toast.info = useCallback((msg, opts) => addToast(msg, { ...opts, type: 'info' }), [addToast]);
+  toast.logout = useCallback((msg = 'Logged out successfully.', opts) => addToast(msg, { ...opts, type: 'logout', title: null }), [addToast]);
+  toast.login = useCallback((msg = 'Logged in successfully.', opts) => addToast(msg, { ...opts, type: 'success', title: opts?.title !== undefined ? opts.title : 'Welcome' }), [addToast]);
 
   toastRef.current = toast;
 
@@ -146,6 +151,12 @@ function ToastItem({ toast, onRemove }) {
       iconBg: 'bg-blue-100 text-[#0b2545] border border-blue-200',
       progressBar: 'bg-[#0b2545]',
       Icon: Info,
+    },
+    logout: {
+      cardClass: 'bg-rose-50/95 border-rose-300 text-rose-900 shadow-rose-500/10',
+      iconBg: 'bg-rose-100 text-rose-700 border border-rose-200',
+      progressBar: 'bg-rose-600',
+      Icon: LogOut,
     },
   };
 

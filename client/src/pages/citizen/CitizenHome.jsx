@@ -224,6 +224,14 @@ export default function CitizenHome() {
               </Link>
 
               <Link
+                to="/voice-helpline"
+                className="gov-btn-secondary px-4 py-3 text-sm flex items-center justify-center gap-2 font-semibold border-[#0b2545]/30 text-[#0b2545]"
+              >
+                <Phone className="w-4 h-4 text-[#e86100]" />
+                <span>{t('voiceHelpline')}</span>
+              </Link>
+
+              <Link
                 to="/help"
                 className="gov-btn-secondary px-4 py-3 text-sm flex items-center justify-center gap-2 font-medium"
               >

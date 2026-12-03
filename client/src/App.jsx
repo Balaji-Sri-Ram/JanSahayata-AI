@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
 import Header from './components/Header';
@@ -22,6 +22,7 @@ import MyComplaints from './pages/citizen/MyComplaints';
 import ComplaintDetails from './pages/citizen/ComplaintDetails';
 import TrackComplaint from './pages/citizen/TrackComplaint';
 import HelpPage from './pages/citizen/HelpPage';
+import VoiceHelpline from './pages/citizen/VoiceHelpline';
 
 // Staff / Government Employee Pages
 import StaffDashboard from './pages/staff/StaffDashboard';
@@ -54,6 +55,12 @@ function NotFound() {
 export default function App() {
   const { user, loading, isSuperAdmin, isEmployee } = useAuth();
   const { currentLang } = useLanguage();
+  const location = useLocation();
+
+  // Check if viewing a standalone policy document (terms, privacy, website-policies, etc.)
+  const searchParams = new URLSearchParams(location.search);
+  const tabParam = searchParams.get('tab');
+  const isPolicyDocPage = location.pathname === '/help' && Boolean(tabParam) && tabParam !== 'help';
 
   if (loading) {
     return (
@@ -69,11 +76,11 @@ export default function App() {
   }
 
   return (
-    <div key={`app-${currentLang}`} className="min-h-screen flex flex-col bg-slate-100 text-slate-900 font-sans">
+    <div key={`app-${currentLang}`} className={`min-h-screen flex flex-col font-sans ${isPolicyDocPage ? 'bg-slate-900 text-white overflow-hidden' : 'bg-slate-100 text-slate-900'}`}>
       <ScrollRestoration />
       {user?.mustResetPassword && <FirstTimePasswordResetModal />}
-      <Header key={`header-${currentLang}`} />
-      <main key={`main-${currentLang}`} className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
+      {!isPolicyDocPage && <Header key={`header-${currentLang}`} />}
+      <main key={`main-${currentLang}`} className={isPolicyDocPage ? "flex-1 w-full h-screen overflow-hidden p-0 m-0 max-w-none" : "flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6"}>
         <Routes>
           {/* Public Routes */}
           <Route
@@ -92,6 +99,10 @@ export default function App() {
           <Route path="/register" element={<CitizenRegister />} />
           <Route path="/staff/login" element={<StaffLogin />} />
           <Route path="/help" element={<HelpPage />} />
+          <Route path="/policies" element={<Navigate to="/help?tab=website-policies" replace />} />
+          <Route path="/terms" element={<Navigate to="/help?tab=terms" replace />} />
+          <Route path="/privacy" element={<Navigate to="/help?tab=privacy" replace />} />
+          <Route path="/citizen-charter" element={<Navigate to="/help?tab=citizen-charter" replace />} />
           <Route path="/track" element={<TrackComplaint />} />
 
           {/* Public Complaint Tracking (works without auth) */}
@@ -100,6 +111,8 @@ export default function App() {
           {/* Public Complaint Filing (No login required) */}
           <Route path="/report" element={<ReportProblem />} />
           <Route path="/report-problem" element={<Navigate to="/report" replace />} />
+          <Route path="/voice-helpline" element={<VoiceHelpline />} />
+          <Route path="/ai-helpline" element={<Navigate to="/voice-helpline" replace />} />
 
           {/* Citizen Protected Routes */}
           <Route
@@ -171,8 +184,8 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
-      <Footer key={`footer-${currentLang}`} />
-      <ScrollToTop />
+      {!isPolicyDocPage && <Footer key={`footer-${currentLang}`} />}
+      {!isPolicyDocPage && <ScrollToTop />}
     </div>
   );
 }

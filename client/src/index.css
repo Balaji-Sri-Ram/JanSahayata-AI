@@ -191,5 +191,112 @@ span.skiptranslate {
   }
 }
 
+/* ======================================================== */
+/* OFFICIAL GOVERNMENT GAZETTE DOCUMENT PRINT / PDF STYLES  */
+/* Ensures only the official paper sheet is printed/saved   */
+/* ======================================================== */
+@media print {
+  /* Complete suppression of all website chrome */
+  header,
+  footer,
+  nav,
+  aside,
+  .no-print,
+  .print-hide,
+  [role="banner"],
+  [role="navigation"],
+  [role="contentinfo"] {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0px !important;
+    max-height: 0px !important;
+    margin: 0px !important;
+    padding: 0px !important;
+  }
+
+  /* Reset viewport and document background for crisp paper PDF */
+  html,
+  body {
+    background-color: #ffffff !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: auto !important;
+    overflow: visible !important;
+  }
+
+  #root,
+  main {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-shadow: none !important;
+  }
+
+  /* The official gazette paper sheet takes over the print page */
+  .official-gazette-sheet {
+    display: block !important;
+    visibility: visible !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    transform: none !important;
+  }
+
+  .official-gazette-sheet * {
+    visibility: visible !important;
+    color: #000000 !important;
+  }
+
+  /* Keep authentic emblems, flag, and official stamps in full colour in PDF */
+  .official-gazette-sheet img,
+  .official-gazette-sheet svg {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  @page {
+    size: A4 portrait;
+    margin: 12mm 15mm 12mm 15mm;
+  }
+}
+
+/* Custom sleek PDF container scrollbar */
+.pdf-box-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 #e2e8f0;
+}
+.pdf-box-scrollbar::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+.pdf-box-scrollbar::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+.pdf-box-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #94a3b8;
+  border-radius: 6px;
+  border: 2px solid #f1f5f9;
+}
+.pdf-box-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #64748b;
+}
+
+
+
+
+
+
 
 
