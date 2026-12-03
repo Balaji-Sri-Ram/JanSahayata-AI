@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { authApi } from '../../services/api';
 import EmblemLogo from '../../components/EmblemLogo';
+import OtpInput from '../../components/OtpInput';
 import { 
   User, 
   Mail, 
@@ -15,7 +16,9 @@ import {
   CheckCircle2, 
   KeyRound, 
   RefreshCw,
-  ShieldCheck
+  ShieldCheck,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
 export default function CitizenRegister() {
@@ -30,6 +33,8 @@ export default function CitizenRegister() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -358,10 +363,10 @@ export default function CitizenRegister() {
                 Create Password <span className="text-red-500">*</span>
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+                <Lock className="w-4 h-4 absolute left-3 top-3 text-slate-400 pointer-events-none" />
                 <input
                   id="password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
                   onChange={(e) => {
@@ -369,8 +374,17 @@ export default function CitizenRegister() {
                     validateField('password', e.target.value);
                   }}
                   placeholder="At least 8 characters (with a number)"
-                  className={`gov-input pl-9 text-xs py-2 ${fieldErrors.password ? 'border-red-500 bg-red-50/20' : ''}`}
+                  className={`gov-input pl-9 pr-10 text-xs py-2 ${fieldErrors.password ? 'border-red-500 bg-red-50/20' : ''}`}
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 focus:outline-none cursor-pointer p-0.5 rounded transition-colors"
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
               {fieldErrors.password && (
                 <p className="text-[11px] text-red-600 font-medium mt-1">{fieldErrors.password}</p>
@@ -382,10 +396,10 @@ export default function CitizenRegister() {
                 Confirm Password <span className="text-red-500">*</span>
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+                <Lock className="w-4 h-4 absolute left-3 top-3 text-slate-400 pointer-events-none" />
                 <input
                   id="confirmPassword"
-                  type="password"
+                  type={showConfirmPassword ? 'text' : 'password'}
                   required
                   value={confirmPassword}
                   onChange={(e) => {
@@ -393,8 +407,17 @@ export default function CitizenRegister() {
                     validateField('confirmPassword', e.target.value);
                   }}
                   placeholder="Re-type password"
-                  className={`gov-input pl-9 text-xs py-2 ${fieldErrors.confirmPassword ? 'border-red-500 bg-red-50/20' : ''}`}
+                  className={`gov-input pl-9 pr-10 text-xs py-2 ${fieldErrors.confirmPassword ? 'border-red-500 bg-red-50/20' : ''}`}
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 focus:outline-none cursor-pointer p-0.5 rounded transition-colors"
+                  title={showConfirmPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
               {fieldErrors.confirmPassword && (
                 <p className="text-[11px] text-red-600 font-medium mt-1">{fieldErrors.confirmPassword}</p>
@@ -437,23 +460,17 @@ export default function CitizenRegister() {
             </div>
 
             <div>
-              <label htmlFor="otpCode" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1 text-center">
+              <label htmlFor="otpCode" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2 text-center">
                 Enter 6-Digit Verification Code <span className="text-red-500">*</span>
               </label>
-              <div className="relative max-w-xs mx-auto">
-                <KeyRound className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-                <input
-                  id="otpCode"
-                  type="text"
-                  maxLength={6}
-                  required
-                  autoFocus
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                  placeholder="000000"
-                  className="gov-input pl-9 text-center font-mono text-lg font-bold tracking-[0.3em] py-2"
-                />
-              </div>
+              <OtpInput
+                value={otp}
+                onChange={setOtp}
+                length={6}
+                autoFocus
+                isError={Boolean(error && error.toLowerCase().includes('otp'))}
+                className="my-2"
+              />
             </div>
 
             <button

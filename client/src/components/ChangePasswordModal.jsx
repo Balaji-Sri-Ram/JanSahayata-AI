@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { authApi } from '../services/api';
 import EmblemLogo from './EmblemLogo';
+import OtpInput from './OtpInput';
 import { 
   Lock, 
   KeyRound, 
@@ -263,22 +264,17 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
 
               {/* 6-Digit OTP */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-2 text-center">
                   Enter 6-Digit Verification Code <span className="text-red-500">*</span>
                 </label>
-                <div className="relative">
-                  <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
-                  <input
-                    type="text"
-                    maxLength={6}
-                    required
-                    autoFocus
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                    placeholder="000000"
-                    className="gov-input pl-9 font-mono font-bold tracking-widest text-center text-sm py-2 w-full"
-                  />
-                </div>
+                <OtpInput
+                  value={otp}
+                  onChange={setOtp}
+                  length={6}
+                  autoFocus
+                  isError={Boolean(error && error.toLowerCase().includes('otp'))}
+                  className="my-1"
+                />
               </div>
 
               {/* New Password */}

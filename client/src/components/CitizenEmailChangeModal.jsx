@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { authApi } from '../services/api';
 import EmblemLogo from './EmblemLogo';
+import OtpInput from './OtpInput';
 import {
   Mail,
   ShieldCheck,
@@ -431,21 +432,17 @@ export default function CitizenEmailChangeModal({ isOpen, onClose }) {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2 text-center">
                       Enter 6-Digit Current Email Code <span className="text-red-500">*</span>
                     </label>
-                    <div className="relative">
-                      <KeyRound className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
-                      <input
-                        type="text"
-                        maxLength={6}
-                        required
-                        value={currentOtp}
-                        onChange={(e) => setCurrentOtp(e.target.value.replace(/\D/g, ''))}
-                        placeholder="000000"
-                        className="gov-input pl-9 font-mono font-bold tracking-widest text-center text-sm py-2"
-                      />
-                    </div>
+                    <OtpInput
+                      value={currentOtp}
+                      onChange={setCurrentOtp}
+                      length={6}
+                      autoFocus
+                      isError={Boolean(error && error.toLowerCase().includes('otp'))}
+                      className="my-2"
+                    />
                   </div>
 
                   <button
@@ -548,22 +545,17 @@ export default function CitizenEmailChangeModal({ isOpen, onClose }) {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1 text-center">
+                    <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2 text-center">
                       Enter 6-Digit New Email OTP <span className="text-red-500">*</span>
                     </label>
-                    <div className="relative max-w-xs mx-auto">
-                      <KeyRound className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
-                      <input
-                        type="text"
-                        maxLength={6}
-                        required
-                        autoFocus
-                        value={newEmailOtp}
-                        onChange={(e) => setNewEmailOtp(e.target.value.replace(/\D/g, ''))}
-                        placeholder="000000"
-                        className="gov-input pl-9 font-mono font-bold tracking-widest text-center text-sm py-2"
-                      />
-                    </div>
+                    <OtpInput
+                      value={newEmailOtp}
+                      onChange={setNewEmailOtp}
+                      length={6}
+                      autoFocus
+                      isError={Boolean(error && error.toLowerCase().includes('otp'))}
+                      className="my-2"
+                    />
                   </div>
 
                   <button
@@ -688,21 +680,17 @@ export default function CitizenEmailChangeModal({ isOpen, onClose }) {
 
                 {lostOtpSent && (
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2 text-center">
                       Enter 6-Digit Code Received at New Email <span className="text-red-500">*</span>
                     </label>
-                    <div className="relative">
-                      <KeyRound className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
-                      <input
-                        type="text"
-                        maxLength={6}
-                        required
-                        value={lostNewEmailOtp}
-                        onChange={(e) => setLostNewEmailOtp(e.target.value.replace(/\D/g, ''))}
-                        placeholder="000000"
-                        className="gov-input pl-9 font-mono font-bold tracking-widest text-center text-sm py-2"
-                      />
-                    </div>
+                    <OtpInput
+                      value={lostNewEmailOtp}
+                      onChange={setLostNewEmailOtp}
+                      length={6}
+                      autoFocus
+                      isError={Boolean(error && error.toLowerCase().includes('otp'))}
+                      className="my-2"
+                    />
                   </div>
                 )}
 

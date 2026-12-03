@@ -36,8 +36,13 @@ export const AuthProvider = ({ children }) => {
       });
       if (response.data?.success && response.data.user) {
         const userData = response.data.user;
-        if (userData.role === 'SUPER_ADMIN' && (!userData.name || userData.name === 'Dr. Alok Verma, IAS')) {
-          userData.name = 'Phaniswar';
+        if (userData.role === 'SUPER_ADMIN') {
+          if (!userData.name || userData.name === 'Dr. Alok Verma, IAS') {
+            userData.name = 'Phaniswar';
+          }
+          if (!userData.employeeId) {
+            userData.employeeId = 'DIR-ADM-0001';
+          }
         }
         setUser(userData);
         setToken(storedToken);
@@ -65,8 +70,13 @@ export const AuthProvider = ({ children }) => {
     const res = await axios.post(`${API_BASE_URL}/auth/login`, { email, password });
     if (res.data?.success) {
       const userData = res.data.user;
-      if (userData?.role === 'SUPER_ADMIN' && (!userData.name || userData.name === 'Dr. Alok Verma, IAS')) {
-        userData.name = 'Phaniswar';
+      if (userData?.role === 'SUPER_ADMIN') {
+        if (!userData.name || userData.name === 'Dr. Alok Verma, IAS') {
+          userData.name = 'Phaniswar';
+        }
+        if (!userData.employeeId) {
+          userData.employeeId = 'DIR-ADM-0001';
+        }
       }
       setToken(res.data.token);
       setUser(userData);
@@ -81,8 +91,13 @@ export const AuthProvider = ({ children }) => {
     const res = await axios.post(`${API_BASE_URL}/auth/staff-login`, { email, password });
     if (res.data?.success) {
       const userData = res.data.user;
-      if (userData?.role === 'SUPER_ADMIN' && (!userData.name || userData.name === 'Dr. Alok Verma, IAS')) {
-        userData.name = 'Phaniswar';
+      if (userData?.role === 'SUPER_ADMIN') {
+        if (!userData.name || userData.name === 'Dr. Alok Verma, IAS') {
+          userData.name = 'Phaniswar';
+        }
+        if (!userData.employeeId) {
+          userData.employeeId = 'DIR-ADM-0001';
+        }
       }
       setToken(res.data.token);
       setUser(userData);
@@ -97,8 +112,13 @@ export const AuthProvider = ({ children }) => {
     const res = await axios.post(`${API_BASE_URL}/auth/register`, userData);
     if (res.data?.success) {
       const userData = res.data.user;
-      if (userData?.role === 'SUPER_ADMIN' && (!userData.name || userData.name === 'Dr. Alok Verma, IAS')) {
-        userData.name = 'Phaniswar';
+      if (userData?.role === 'SUPER_ADMIN') {
+        if (!userData.name || userData.name === 'Dr. Alok Verma, IAS') {
+          userData.name = 'Phaniswar';
+        }
+        if (!userData.employeeId) {
+          userData.employeeId = 'DIR-ADM-0001';
+        }
       }
       setToken(res.data.token);
       setUser(userData);
