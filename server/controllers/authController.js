@@ -280,7 +280,7 @@ export const loginStaff = async (req, res) => {
     if (!isMatch) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid credentials or incorrect password.'
+        message: 'Invalid official email/ID or password.'
       });
     }
 
@@ -533,6 +533,8 @@ export const changePasswordWithOtp = async (req, res) => {
     user.resetPasswordOtp = null;
     user.resetPasswordOtpExpires = null;
     user.mustResetPassword = false;
+    user.failedLoginAttempts = 0; // Clear failed login attempts & unlock
+    user.lockUntil = null;
     await user.save();
 
     await AuditLog.logAction({
@@ -568,6 +570,301 @@ export const changePasswordWithOtp = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: error.message || 'Failed to update password.'
+    });
+  }
+};
+
+/**
+ * POST /api/auth/forgot-password/send-otp (Public: Send 6-Digit Password Reset OTP)
+ */
+export const forgotPasswordSendOtp = async (req, res) => {
+  try {
+    const { identifier } = req.body;
+    if (!identifier || !identifier.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide your registered email, mobile number, or Employee ID.'
+      });
+    }
+
+    const cleanId = identifier.trim();
+    const normalizedEmail = cleanId.toLowerCase();
+    const upperId = cleanId.toUpperCase();
+
+    const candidateEmails = [normalizedEmail];
+    if (normalizedEmail === 'cizten@gmail.com') candidateEmails.push('citizen@gmail.com');
+    if (normalizedEmail === 'citizen@gmail.com') candidateEmails.push('cizten@gmail.com');
+
+    const superAdminEnvEmail = process.env.SUPER_ADMIN_EMAIL ? process.env.SUPER_ADMIN_EMAIL.trim().toLowerCase() : null;
+
+    const queryConditions = [
+      { email: { $in: candidateEmails } },
+      { phone: cleanId },
+      { employeeId: upperId }
+    ];
+
+    if (superAdminEnvEmail && (normalizedEmail === superAdminEnvEmail || normalizedEmail === 'admin@jansahayata.gov.in')) {
+      queryConditions.push({ role: 'SUPER_ADMIN' });
+    }
+
+    const user = await User.findOne({ $or: queryConditions });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'No account found matching this identifier. Please verify and try again.'
+      });
+    }
+
+    if (user.status === 'Disabled') {
+      return res.status(403).json({
+        success: false,
+        message: 'Your account has been deactivated. Please contact support or administrator.'
+      });
+    }
+
+    // Generate 6-digit OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
+    user.resetPasswordOtp = otp;
+    user.resetPasswordOtpExpires = expiresAt;
+    await user.save();
+
+    // Mask user email
+    const emailParts = user.email.split('@');
+    const namePart = emailParts[0];
+    const domainPart = emailParts[1];
+    const maskedName = namePart.length <= 2
+      ? namePart[0] + '***'
+      : namePart[0] + '***' + namePart.slice(-1);
+    const maskedEmail = `${maskedName}@${domainPart}`;
+    const destinationLabel = `registered email (${maskedEmail})`;
+
+    await sendOtpVerificationEmail({
+      name: user.name,
+      email: user.email,
+      otp,
+      reason: 'Password Reset & Account Recovery'
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `A 6-digit password reset verification code has been dispatched to ${destinationLabel}.`,
+      destinationLabel,
+      maskedEmail,
+      expiresInMinutes: 10
+    });
+  } catch (error) {
+    console.error('[forgotPasswordSendOtp Error]', error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Failed to dispatch password reset code.'
+    });
+  }
+};
+
+/**
+ * POST /api/auth/forgot-password/verify-otp (Public: Verify 6-Digit Password Reset OTP - Stage 2)
+ */
+export const forgotPasswordVerifyOtp = async (req, res) => {
+  try {
+    const { identifier, otp } = req.body;
+
+    if (!identifier || !otp) {
+      return res.status(400).json({
+        success: false,
+        message: 'Identifier and 6-digit verification code are required.'
+      });
+    }
+
+    const cleanId = identifier.trim();
+    const normalizedEmail = cleanId.toLowerCase();
+    const upperId = cleanId.toUpperCase();
+
+    const candidateEmails = [normalizedEmail];
+    if (normalizedEmail === 'cizten@gmail.com') candidateEmails.push('citizen@gmail.com');
+    if (normalizedEmail === 'citizen@gmail.com') candidateEmails.push('cizten@gmail.com');
+
+    const superAdminEnvEmail = process.env.SUPER_ADMIN_EMAIL ? process.env.SUPER_ADMIN_EMAIL.trim().toLowerCase() : null;
+
+    const queryConditions = [
+      { email: { $in: candidateEmails } },
+      { phone: cleanId },
+      { employeeId: upperId }
+    ];
+
+    if (superAdminEnvEmail && (normalizedEmail === superAdminEnvEmail || normalizedEmail === 'admin@jansahayata.gov.in')) {
+      queryConditions.push({ role: 'SUPER_ADMIN' });
+    }
+
+    const user = await User.findOne({ $or: queryConditions });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'No user account found matching this identifier.'
+      });
+    }
+
+    if (!user.resetPasswordOtp || !user.resetPasswordOtpExpires) {
+      return res.status(400).json({
+        success: false,
+        message: 'No active OTP verification session found. Please request a new code.'
+      });
+    }
+
+    if (new Date() > new Date(user.resetPasswordOtpExpires)) {
+      user.resetPasswordOtp = null;
+      user.resetPasswordOtpExpires = null;
+      await user.save();
+      return res.status(400).json({
+        success: false,
+        message: 'Verification OTP has expired (10 min validity). Please request a new code.'
+      });
+    }
+
+    if (user.resetPasswordOtp.trim() !== String(otp).trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid OTP code. Please enter the correct 6-digit code sent to your email.'
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'OTP verified successfully. You may now set your new password.'
+    });
+  } catch (error) {
+    console.error('[forgotPasswordVerifyOtp Error]', error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Failed to verify reset code.'
+    });
+  }
+};
+
+/**
+ * POST /api/auth/forgot-password/reset (Public: Verify OTP & Reset Password)
+ */
+export const forgotPasswordReset = async (req, res) => {
+  try {
+    const { identifier, otp, newPassword, confirmPassword } = req.body;
+
+    if (!identifier || !otp || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: 'Identifier, verification code, and new password are required.'
+      });
+    }
+
+    if (confirmPassword && newPassword !== confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        message: 'New passwords do not match. Please retype carefully.'
+      });
+    }
+
+    if (newPassword.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: 'New password must be at least 8 characters long.'
+      });
+    }
+
+    if (!/\d/.test(newPassword)) {
+      return res.status(400).json({
+        success: false,
+        message: 'New password must contain at least one numeric digit (0-9).'
+      });
+    }
+
+    const cleanId = identifier.trim();
+    const normalizedEmail = cleanId.toLowerCase();
+    const upperId = cleanId.toUpperCase();
+
+    const candidateEmails = [normalizedEmail];
+    if (normalizedEmail === 'cizten@gmail.com') candidateEmails.push('citizen@gmail.com');
+    if (normalizedEmail === 'citizen@gmail.com') candidateEmails.push('cizten@gmail.com');
+
+    const superAdminEnvEmail = process.env.SUPER_ADMIN_EMAIL ? process.env.SUPER_ADMIN_EMAIL.trim().toLowerCase() : null;
+
+    const queryConditions = [
+      { email: { $in: candidateEmails } },
+      { phone: cleanId },
+      { employeeId: upperId }
+    ];
+
+    if (superAdminEnvEmail && (normalizedEmail === superAdminEnvEmail || normalizedEmail === 'admin@jansahayata.gov.in')) {
+      queryConditions.push({ role: 'SUPER_ADMIN' });
+    }
+
+    const user = await User.findOne({ $or: queryConditions });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User account not found.'
+      });
+    }
+
+    if (!user.resetPasswordOtp || !user.resetPasswordOtpExpires) {
+      return res.status(400).json({
+        success: false,
+        message: 'No active OTP verification code found. Please request a new code.'
+      });
+    }
+
+    if (new Date() > new Date(user.resetPasswordOtpExpires)) {
+      user.resetPasswordOtp = null;
+      user.resetPasswordOtpExpires = null;
+      await user.save();
+      return res.status(400).json({
+        success: false,
+        message: 'Verification OTP has expired (10 min validity). Please request a new code.'
+      });
+    }
+
+    if (user.resetPasswordOtp.trim() !== String(otp).trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid OTP code. Please check the code sent to your registered email and try again.'
+      });
+    }
+
+    // Hash and update password
+    user.passwordHash = await User.hashPassword(newPassword);
+    user.resetPasswordOtp = null;
+    user.resetPasswordOtpExpires = null;
+    user.mustResetPassword = false;
+    user.failedLoginAttempts = 0; // Clear failed login attempts & unlock
+    user.lockUntil = null;
+    await user.save();
+
+    await AuditLog.logAction({
+      action: 'PASSWORD_RESET_FORGOT',
+      performedBy: { userId: user._id, name: user.name, email: user.email, role: user.role },
+      targetType: 'User',
+      targetId: user._id,
+      details: `${user.role} ${user.name} successfully reset forgotten password via verified OTP`,
+      ipAddress: req.ip
+    });
+
+    sendPasswordChangedConfirmation({
+      name: user.name,
+      email: user.email,
+      role: user.role
+    }).catch(err => console.error('[sendPasswordChangedConfirmation Error]', err));
+
+    return res.status(200).json({
+      success: true,
+      message: 'Password successfully reset! You can now sign in with your new password.'
+    });
+  } catch (error) {
+    console.error('[forgotPasswordReset Error]', error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Failed to reset password.'
     });
   }
 };
