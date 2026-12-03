@@ -389,7 +389,13 @@ export default function ReportProblem() {
 
   const handleNextToStep2 = () => {
     if (!description.trim() || description.trim().length < 15) {
-      toast.warning('Please describe the problem in more detail (at least 15 characters).', {
+      if (audioFile) {
+        toast.info('Please click "Transcribe with Whisper AI" on your voice recording above to convert your voice into text before proceeding.', {
+          title: 'Voice Transcription Needed'
+        });
+        return;
+      }
+      toast.warning('Please describe the problem in more detail (at least 15 characters). You can also record voice using the Whisper tool below.', {
         title: 'Description Required'
       });
       descriptionRef.current?.focus();
@@ -574,15 +580,34 @@ export default function ReportProblem() {
             </p>
           </div>
 
-          {/* Voice Note Recording Component */}
+          {/* Voice Note Recording Component with Whisper STT */}
           <div className="pt-2 border-t border-slate-100">
             <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-              Voice Note (Optional Voice Input)
+              Voice Note (Speech-to-Text Input with OpenAI Whisper)
             </label>
             <AudioRecorder
               onAudioRecorded={(file) => setAudioFile(file)}
-              onTranscriptionAvailable={(text) => {
-                setDescription((prev) => (prev ? `${prev}\n${text}` : text));
+              onAudioRemoved={() => setAudioFile(null)}
+              onTranscriptionAvailable={(text, meta) => {
+                setDescription((prev) => {
+                  toast.success('Voice complaint converted into structured problem statement!', {
+                    title: 'Whisper Problem Statement'
+                  });
+                  return text;
+                });
+
+                if (meta?.category && meta.category !== 'Other') {
+                  const availableCategories = CATEGORIES_BY_DEPT[departmentId] || [];
+                  if (availableCategories.includes(meta.category)) {
+                    setCategory(meta.category);
+                  }
+                }
+                if (meta?.urgency) {
+                  setUrgency(meta.urgency);
+                }
+                if (meta?.department?.id) {
+                  setDepartmentId(meta.department.id);
+                }
               }}
             />
           </div>

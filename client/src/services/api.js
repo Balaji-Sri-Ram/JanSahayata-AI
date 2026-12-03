@@ -45,6 +45,9 @@ export const authApi = {
   firstTimeResetPassword: (data) => api.post('/auth/first-time-reset-password', data),
   sendPasswordOtp: (payload = {}) => api.post('/auth/send-password-otp', payload),
   changePasswordWithOtp: (data) => api.post('/auth/change-password-with-otp', data),
+  forgotPasswordSendOtp: (data) => api.post('/auth/forgot-password/send-otp', data),
+  forgotPasswordVerifyOtp: (data) => api.post('/auth/forgot-password/verify-otp', data),
+  forgotPasswordReset: (data) => api.post('/auth/forgot-password/reset', data),
 
   // Citizen Self-Service Email Change (Dual OTP & Admin Request)
   sendCurrentEmailOtp: () => api.post('/auth/citizen-email-change/send-current-otp'),
@@ -70,6 +73,12 @@ export const citizenApi = {
   getComplaintDetails: (id) => {
     return api.get(`/complaints/${id}`);
   },
+  updateComplaint: (id, payload) => {
+    return api.put(`/complaints/${id}`, payload);
+  },
+  deleteComplaint: (id) => {
+    return api.delete(`/complaints/${id}`);
+  },
   verifyResolution: (id, feedback = 'Resolved satisfactorily') => {
     return api.post(`/complaints/${id}/verify-resolution`, { feedback });
   },
@@ -86,6 +95,13 @@ export const citizenApi = {
   },
   sendComplaintTrackingEmail: (id, email) => {
     return api.post(`/complaints/${id}/send-tracking-email`, { email });
+  },
+  transcribeAudio: (audioFile) => {
+    const formData = new FormData();
+    formData.append('audio', audioFile);
+    return api.post('/ai/transcribe', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
   }
 };
 
