@@ -38,6 +38,8 @@ server/uploads/videos/*
 !server/uploads/videos/.gitkeep
 server/uploads/audio/*
 !server/uploads/audio/.gitkeep
+server/uploads/tts/*
+!server/uploads/tts/.gitkeep
 
 # Datasets (large media & annotations)
 Datasets/

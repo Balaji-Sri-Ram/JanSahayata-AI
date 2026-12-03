@@ -11,6 +11,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { spawn } from 'child_process';
 import { DEPARTMENTS, getDepartmentById } from '../../config/departments.js';
+import { synthesizeTts } from './ttsService.js';
 
 // Resolve directory paths for ES modules
 const __filename = fileURLToPath(import.meta.url);
@@ -636,6 +637,13 @@ Return STRICTLY a JSON object with this exact schema:
    */
   async speechToText(audioPath, mimeType = 'audio/webm') {
     return await this.transcribeAudio(audioPath, mimeType);
+  },
+
+  /**
+   * Text-to-Speech via Gemini TTS with server-side hash caching
+   */
+  async textToSpeech({ text, lang = 'en-IN' }) {
+    return await synthesizeTts({ text, lang });
   },
 
   /**
