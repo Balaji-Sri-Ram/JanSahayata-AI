@@ -51,16 +51,18 @@ An AI-powered, multi-department Civic & Railway Grievance Redressal Platform bui
 ## Key Features
 
 ### 1. Citizen Portal
-- **Multi-Modal Grievance Reporting (`/report-problem`)**:
+- **Multi-Modal Grievance Reporting (`/report`)**:
   - **Text Description**: Raw input formalized automatically by AI.
-  - **Browser Voice Recorder**: Real-time microphone audio capture with waveform visualizer, playback, and re-recording.
+  - **Browser Voice Recorder & Whisper STT**: Real-time microphone audio capture with waveform visualizer, playback, re-recording, and OpenAI Whisper speech-to-text transcription (`/api/ai/transcribe`).
+  - **AI Voice Assistance Helpline (`/voice-helpline`)**: Interactive telephone keypad, live call status panel, transcript viewer, and guided voice grievance intake state machine.
   - **Image & Video Evidence**: Drag-and-drop file upload with simulated YOLO computer vision bounding box detection.
   - **One-Click Geolocation**: HTML5 GPS capture for auto-tagging incident coordinates and nearest landmarks.
   - **AI Formulation Card**: Gemini-powered automatic formalization converting informal complaints into structured official grievance statements.
   - **Category & Urgency Classification**: Auto-selection with manual override across 10+ civic & railway categories and urgency tiers (Low, Medium, High, Critical).
   - **Unique Grievance Tracking**: Formats official reference IDs (e.g., `RLY-2026-000001`, `MUN-2026-000002`).
-- **Grievance Tracking & Citizen Verification (`/my-complaints`, `/complaint/:id`)**:
+- **Grievance Tracking, Editing & Verification (`/my-complaints`, `/complaint/:id`)**:
   - Filter by Active, In Progress, Resolved, Disputed, and Escalated statuses.
+  - Edit or withdraw/delete pending citizen complaints directly from the complaint detail view.
   - Interactive multi-stage timeline showing officer assignment, inspection notes, and timestamped actions.
   - **Resolution Verification Loop**: When marked *Resolved* by an officer, the citizen must inspect and verify:
     - **Accept**: Closes the grievance.
@@ -77,6 +79,7 @@ An AI-powered, multi-department Civic & Railway Grievance Redressal Platform bui
 
 ### 3. Super Admin Portal (`/admin/dashboard`)
 - **System Overview**: High-level platform statistics, departmental distribution metrics, and unresolved grievance escalations.
+- **Hotspot Clustering Map (`/admin/dashboard?tab=hotspots`)**: Interactive India-wide and state/district boundary hotspot visualization using geospatial clustering (Leaflet / optional Google Maps).
 - **Staff & Officer Management**: Register, activate, or deactivate department officers and assign jurisdictional categories.
 - **Official Email Change Approvals**: Review and approve/reject official email address change requests submitted by officers.
 - **Audit Logging**: Comprehensive chronological trail of system-wide actions for transparency.
@@ -87,9 +90,10 @@ An AI-powered, multi-department Civic & Railway Grievance Redressal Platform bui
 
 ### 5. Security & Official Communications
 - **Role-Based Authentication (RBAC)**: Distinct permissions for Citizens, Department Staff, and Super Admins powered by JSON Web Tokens (JWT).
+- **Account Lockout Protection**: Automatic tracking of failed login attempts (`failedLoginAttempts`, `lockUntil`) to mitigate brute-force attacks.
 - **Government OTP Verification**:
   - Multi-channel OTP verification (Email via Gmail SMTP, SMS, and WhatsApp simulation).
-  - Mandatory OTP validation for citizen registration and password changes.
+  - Mandatory OTP validation for citizen registration, password changes, and forgot-password recovery (`/api/auth/forgot-password/*`).
   - First-time login mandatory password reset workflow for department officers.
 
 ---
@@ -117,7 +121,7 @@ An AI-powered, multi-department Civic & Railway Grievance Redressal Platform bui
 ### AI & Machine Learning Services
 - **Generative AI / LLM**: Google Gemini API (`gemini-1.5-flash`) with OpenRouter fallback and a heuristic rule-based engine.
 - **Computer Vision**: YOLOv8 dataset integration (`Datasets/Pothole Dataset`) with bounding box preview.
-- **Speech-to-Text**: Voice recording interface ready for Whisper transcription API bridge.
+- **Speech-to-Text**: Local Python Whisper transcription bridge (`server/services/ai/whisper_transcribe.py`) wired to `/api/ai/transcribe`.
 
 ---
 
