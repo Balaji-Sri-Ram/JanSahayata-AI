@@ -191,6 +191,51 @@ export const DEPARTMENTS = {
       Medium: 48,
       Low: 72
     }
+  },
+  police: {
+    id: 'police',
+    code: 'POL',
+    name: 'Police Department',
+    authority: 'State Police & Public Safety Directorate',
+    description: 'Handles civic safety concerns, traffic hazards, public nuisance, lost property reporting, and neighborhood security grievances.',
+    icon: 'Shield',
+    categories: [
+      'Public Safety Hazard',
+      'Traffic Signal / Congestion Issue',
+      'Street Harassment / Nuisance',
+      'Noise Violation',
+      'Missing / Lost Property Report',
+      'Other'
+    ],
+    urgencyLevels: ['Low', 'Medium', 'High', 'Critical'],
+    slaHours: {
+      Critical: 2,
+      High: 6,
+      Medium: 24,
+      Low: 48
+    }
+  },
+  other_services: {
+    id: 'other_services',
+    code: 'OTH',
+    name: 'Other Government Services',
+    authority: 'Centralized Citizen Facilitation Desk',
+    description: 'Handles general public administration grievances, ration/PDS services, pension queries, revenue certificates, and inter-departmental requests.',
+    icon: 'Layers',
+    categories: [
+      'Public Distribution / Ration Card Issue',
+      'Citizen Certificate / Document Delay',
+      'Pension / Welfare Scheme Delay',
+      'General Civic Facility Issue',
+      'Other'
+    ],
+    urgencyLevels: ['Low', 'Medium', 'High', 'Critical'],
+    slaHours: {
+      Critical: 12,
+      High: 24,
+      Medium: 48,
+      Low: 72
+    }
   }
 };
 
