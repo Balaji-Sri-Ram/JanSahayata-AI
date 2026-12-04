@@ -15,7 +15,8 @@ import {
   MapPin as MarkerIcon,
   Map as MapIcon,
   Layers,
-  Download
+  Download,
+  AlertCircle
 } from 'lucide-react';
 import { adminApi } from '../../services/api';
 import {
@@ -395,6 +396,7 @@ export default function AdminHotspotMap() {
   // ── State Management (Real Database Complaints Only) ──
   const [liveGrievances, setLiveGrievances] = useState([]);
   const [loadingLive, setLoadingLive] = useState(true);
+  const [fetchError, setFetchError] = useState(null);
   const [selectedRadius, setSelectedRadius] = useState(2.0);
   const [selectedDepartment, setSelectedDepartment] = useState('All');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -502,6 +504,7 @@ export default function AdminHotspotMap() {
   const fetchLiveComplaints = useCallback(async () => {
     setLoadingLive(true);
     setIsRefreshing(true);
+    setFetchError(null);
     try {
       const res = await adminApi.getAllComplaints({ limit: 200 });
       if (res.data?.success && Array.isArray(res.data.data)) {
@@ -533,10 +536,12 @@ export default function AdminHotspotMap() {
         setLiveGrievances(normalized);
       } else {
         setLiveGrievances([]);
+        setFetchError('Unable to load grievance records from the server.');
       }
     } catch (err) {
       console.warn('[HotspotMap] Could not fetch live database grievances:', err);
       setLiveGrievances([]);
+      setFetchError('Failed to fetch grievance data. Please check your connection and try again.');
     } finally {
       setLoadingLive(false);
       setIsRefreshing(false);
@@ -2238,7 +2243,9 @@ export default function AdminHotspotMap() {
               <button
                 type="button"
                 onClick={() => navigateAdministrativeView('national', 'all', 'all')}
-                className={`px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                aria-label="Whole India view"
+                aria-pressed={adminLevel === 'national'}
+                className={`px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 ${
                   adminLevel === 'national'
                     ? 'bg-amber-400 text-slate-950 shadow-md ring-2 ring-amber-300/30'
                     : 'text-slate-200 hover:text-white hover:bg-white/10'
@@ -2256,7 +2263,9 @@ export default function AdminHotspotMap() {
                   const defaultSt = selectedState !== 'all' ? selectedState : (sortedStates[0]?.id || 'punjab');
                   navigateAdministrativeView('state', defaultSt, 'all');
                 }}
-                className={`px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                aria-label="State level view"
+                aria-pressed={adminLevel === 'state'}
+                className={`px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 ${
                   adminLevel === 'state'
                     ? 'bg-amber-400 text-slate-950 shadow-md ring-2 ring-amber-300/30'
                     : 'text-slate-200 hover:text-white hover:bg-white/10'
@@ -2276,7 +2285,9 @@ export default function AdminHotspotMap() {
                   const defaultDist = selectedDistrict !== 'all' ? selectedDistrict : (stObj?.districts[0]?.id || 'all');
                   navigateAdministrativeView('district', defaultSt, defaultDist);
                 }}
-                className={`px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                aria-label="District level view"
+                aria-pressed={adminLevel === 'district'}
+                className={`px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 ${
                   adminLevel === 'district'
                     ? 'bg-amber-400 text-slate-950 shadow-md ring-2 ring-amber-300/30'
                     : 'text-slate-200 hover:text-white hover:bg-white/10'
@@ -2465,7 +2476,9 @@ export default function AdminHotspotMap() {
                 <button
                   type="button"
                   onClick={() => setViewMode('markers')}
-                  className={`px-2 py-0.5 rounded-md font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                  aria-label="Show markers layer"
+                  aria-pressed={viewMode === 'markers'}
+                  className={`px-2 py-0.5 rounded-md font-bold transition-all flex items-center gap-1 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 ${
                     viewMode === 'markers'
                       ? 'bg-amber-400 text-slate-950'
                       : 'text-slate-200 hover:text-white'
@@ -2477,7 +2490,9 @@ export default function AdminHotspotMap() {
                 <button
                   type="button"
                   onClick={() => setViewMode('heatmap')}
-                  className={`px-2 py-0.5 rounded-md font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                  aria-label="Show heatmap layer"
+                  aria-pressed={viewMode === 'heatmap'}
+                  className={`px-2 py-0.5 rounded-md font-bold transition-all flex items-center gap-1 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 ${
                     viewMode === 'heatmap'
                       ? 'bg-amber-400 text-slate-950'
                       : 'text-slate-200 hover:text-white'
@@ -2493,7 +2508,9 @@ export default function AdminHotspotMap() {
                 <button
                   type="button"
                   onClick={() => setMapType('roadmap')}
-                  className={`px-2 py-0.5 rounded-md font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                  aria-label="Switch to roadmap view"
+                  aria-pressed={mapType === 'roadmap'}
+                  className={`px-2 py-0.5 rounded-md font-bold transition-all flex items-center gap-1 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 ${
                     mapType === 'roadmap'
                       ? 'bg-amber-400 text-slate-950'
                       : 'text-slate-200 hover:text-white'
@@ -2505,7 +2522,9 @@ export default function AdminHotspotMap() {
                 <button
                   type="button"
                   onClick={() => setMapType('satellite')}
-                  className={`px-2 py-0.5 rounded-md font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                  aria-label="Switch to satellite view"
+                  aria-pressed={mapType === 'satellite'}
+                  className={`px-2 py-0.5 rounded-md font-bold transition-all flex items-center gap-1 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 ${
                     mapType === 'satellite'
                       ? 'bg-amber-400 text-slate-950'
                       : 'text-slate-200 hover:text-white'
@@ -2570,34 +2589,72 @@ export default function AdminHotspotMap() {
               </div>
             )}
 
-            {/* Loading Overlay */}
+            {/* Loading Skeleton Overlay */}
             {loadingLive && (
-              <div className="absolute inset-0 z-[500] bg-white/70 backdrop-blur-xs flex items-center justify-center">
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-700 bg-white px-4 py-2 rounded-xl shadow-md border border-slate-200">
+              <div className="absolute inset-0 z-[500] bg-white/80 backdrop-blur-xs flex flex-col items-center justify-center gap-3 p-6" role="status" aria-label="Loading map data">
+                <div className="w-full max-w-xs space-y-2.5 animate-pulse">
+                  <div className="h-3 bg-slate-200 rounded-full w-3/4 mx-auto" />
+                  <div className="h-3 bg-slate-200 rounded-full w-1/2 mx-auto" />
+                </div>
+                <div className="flex items-center gap-2 text-xs font-bold text-[#0b2545] bg-white px-4 py-2 rounded-xl shadow-md border border-slate-200">
                   <span>Loading live database grievances...</span>
                 </div>
               </div>
             )}
 
+            {/* Error State Overlay */}
+            {!loadingLive && fetchError && (
+              <div className="absolute inset-0 z-[500] bg-white/90 backdrop-blur-xs flex items-center justify-center p-4" role="alert">
+                <div className="bg-white border border-red-200 rounded-xl p-5 shadow-xl max-w-sm text-center space-y-3">
+                  <AlertCircle className="w-7 h-7 text-red-600 mx-auto" />
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Unable to load hotspot data</h3>
+                    <p className="text-xs text-slate-500 mt-1">{fetchError}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={fetchLiveComplaints}
+                    aria-label="Retry loading hotspot data"
+                    className="px-4 py-1.5 rounded-lg bg-[#0b2545] hover:bg-[#163b6b] text-amber-400 text-xs font-bold transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  >
+                    Retry
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Empty State Overlay */}
-            {!loadingLive && filteredGrievances.length === 0 && (
+            {!loadingLive && !fetchError && filteredGrievances.length === 0 && (
               <div className="absolute inset-0 z-[400] flex items-center justify-center pointer-events-none p-4">
                 <div className="bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl p-5 shadow-xl max-w-sm text-center pointer-events-auto">
                   <h3 className="text-sm font-bold text-slate-900 mb-1">
-                    No Complaints in {adminLevel === 'national' ? 'Current Filters' : activeStateObj?.name || 'Selected Area'}
+                    No complaints match these filters
                   </h3>
                   <p className="text-xs text-slate-500 leading-relaxed mb-3">
-                    There are no recorded grievances with coordinates in this territory.
+                    {adminLevel === 'national'
+                      ? 'Try adjusting or clearing your active filters.'
+                      : `There are no recorded grievances matching current filters in ${activeStateObj?.name || 'this territory'}.`}
                   </p>
-                  {adminLevel !== 'national' && (
-                    <button
-                      type="button"
-                      onClick={() => navigateAdministrativeView('national', 'all', 'all')}
-                      className="gov-btn-primary text-xs py-1.5 px-3 font-bold"
-                    >
-                      Return to Whole India View
-                    </button>
-                  )}
+                  <div className="flex items-center justify-center gap-2">
+                    {activeFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearFilters}
+                        className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400"
+                      >
+                        Clear filters
+                      </button>
+                    )}
+                    {adminLevel !== 'national' && (
+                      <button
+                        type="button"
+                        onClick={() => navigateAdministrativeView('national', 'all', 'all')}
+                        className="gov-btn-primary text-xs py-1.5 px-3 font-bold focus:outline-none focus:ring-2 focus:ring-amber-400"
+                      >
+                        Return to Whole India View
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -2687,9 +2744,42 @@ export default function AdminHotspotMap() {
               </div>
 
               <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
-                {activeStatesList.length === 0 ? (
-                  <div className="p-5 text-center text-slate-400 text-xs">
-                    No complaints match these filters.
+                {loadingLive ? (
+                  <div className="space-y-2.5 animate-pulse" aria-label="Loading states">
+                    {[1, 2, 3, 4].map((n) => (
+                      <div key={n} className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+                        <div className="flex justify-between">
+                          <div className="h-3.5 bg-slate-200 rounded w-1/3" />
+                          <div className="h-3.5 bg-slate-200 rounded w-16" />
+                        </div>
+                        <div className="h-2 bg-slate-200 rounded w-full" />
+                        <div className="h-2.5 bg-slate-200 rounded w-1/2" />
+                      </div>
+                    ))}
+                  </div>
+                ) : fetchError ? (
+                  <div className="p-5 text-center space-y-2">
+                    <p className="text-xs text-red-600 font-semibold">{fetchError}</p>
+                    <button
+                      type="button"
+                      onClick={fetchLiveComplaints}
+                      className="px-3 py-1 rounded-lg bg-[#0b2545] text-amber-400 text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : activeStatesList.length === 0 ? (
+                  <div className="p-5 text-center text-slate-500 text-xs space-y-2">
+                    <p className="font-semibold">No complaints match these filters</p>
+                    {activeFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearFilters}
+                        className="px-3 py-1 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400"
+                      >
+                        Clear filters
+                      </button>
+                    )}
                   </div>
                 ) : (
                   activeStatesList.map((st) => {
