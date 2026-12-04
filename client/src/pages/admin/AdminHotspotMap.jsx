@@ -14,7 +14,8 @@ import {
   Flame,
   MapPin as MarkerIcon,
   Map as MapIcon,
-  Layers
+  Layers,
+  Download
 } from 'lucide-react';
 import { adminApi } from '../../services/api';
 import {
@@ -37,6 +38,7 @@ import { SHOWCASE_INDIAN_GRIEVANCES } from './showcaseIndiaData';
 import GEOBOUNDARIES_ALL_STATES from './geoBoundariesAllStates.json';
 import FilterBar from './FilterBar';
 import MapLegend from './MapLegend';
+import StateCard from './StateCard';
 
 // Radius options in kilometers
 const RADIUS_OPTIONS = [
@@ -399,6 +401,7 @@ export default function AdminHotspotMap() {
   const [selectedUrgency, setSelectedUrgency] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [selectedDateRange, setSelectedDateRange] = useState('all');
+  const [stateSortBy, setStateSortBy] = useState('complaints'); // 'complaints' | 'critical' | 'az'
   const [activeZoneId, setActiveZoneId] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isShowcaseActive, setIsShowcaseActive] = useState(false);
@@ -615,26 +618,72 @@ export default function AdminHotspotMap() {
     setSelectedDateRange('all');
   }, []);
 
-  // ── Pre-compute State Grievance Counts from Filtered Dataset ──
-  const stateGrievanceCounts = useMemo(() => {
-    const counts = {};
+  // ── Pre-compute State Grievance Counts & Rich Stats from Filtered Dataset ──
+  const stateStatsMap = useMemo(() => {
+    const map = {};
     attributeFilteredList.forEach((g) => {
-      if (g.stateId && isValidCoordinate(g.latitude, g.longitude)) {
-        counts[g.stateId] = (counts[g.stateId] || 0) + 1;
+      if (!g.stateId || !isValidCoordinate(g.latitude, g.longitude)) return;
+      if (!map[g.stateId]) {
+        map[g.stateId] = {
+          count: 0,
+          districts: new Set(),
+          categories: {},
+          criticalCount: 0,
+          criticalHighCount: 0
+        };
+      }
+      const entry = map[g.stateId];
+      entry.count += 1;
+      if (g.districtId) entry.districts.add(g.districtId);
+      const cat = g.category || 'General';
+      entry.categories[cat] = (entry.categories[cat] || 0) + 1;
+      if (g.priority === 'Critical') {
+        entry.criticalCount += 1;
+        entry.criticalHighCount += 1;
+      } else if (g.priority === 'High') {
+        entry.criticalHighCount += 1;
       }
     });
-    return counts;
+
+    Object.values(map).forEach((entry) => {
+      const topCat = Object.entries(entry.categories).sort((a, b) => b[1] - a[1])[0]?.[0] || 'General';
+      entry.topCategory = topCat;
+      entry.districtsCovered = entry.districts.size;
+    });
+    return map;
   }, [attributeFilteredList]);
+
+  const stateGrievanceCounts = useMemo(() => {
+    const counts = {};
+    Object.entries(stateStatsMap).forEach(([id, entry]) => {
+      counts[id] = entry.count;
+    });
+    return counts;
+  }, [stateStatsMap]);
 
   // List of states sorted: states with active grievances first
   const sortedStates = useMemo(() => {
     return [...INDIAN_STATES].sort((a, b) => {
-      const countA = stateGrievanceCounts[a.id] || 0;
-      const countB = stateGrievanceCounts[b.id] || 0;
+      const statA = stateStatsMap[a.id];
+      const statB = stateStatsMap[b.id];
+      const countA = statA?.count || 0;
+      const countB = statB?.count || 0;
+
+      if (stateSortBy === 'az') {
+        if ((countA > 0) !== (countB > 0)) return countB > 0 ? 1 : -1;
+        return a.name.localeCompare(b.name);
+      }
+      if (stateSortBy === 'critical') {
+        const critA = statA?.criticalHighCount || 0;
+        const critB = statB?.criticalHighCount || 0;
+        if (critA !== critB) return critB - critA;
+        if (countA !== countB) return countB - countA;
+        return a.name.localeCompare(b.name);
+      }
       if (countA !== countB) return countB - countA;
       return a.name.localeCompare(b.name);
     });
-  }, [stateGrievanceCounts]);
+  }, [stateStatsMap, stateSortBy]);
 
   // States with at least 1 filed complaint (for clean Whole-India beacons)
   const activeStatesList = useMemo(() => {
@@ -743,6 +792,68 @@ export default function AdminHotspotMap() {
 
   // Total pinned stats
   const totalWithGps = filteredGrievances.length;
+
+  const unmappedCount = useMemo(() => {
+    return attributeFilteredList.filter((g) => {
+      if (isValidCoordinate(g.latitude, g.longitude)) return false;
+      if (adminLevel !== 'national' && selectedState !== 'all' && g.stateId !== selectedState) {
+        return false;
+      }
+      if (adminLevel === 'district' && selectedDistrict !== 'all' && g.districtId !== selectedDistrict) {
+        return false;
+      }
+      return true;
+    }).length;
+  }, [attributeFilteredList, adminLevel, selectedState, selectedDistrict]);
+
+  const handleExportCsv = useCallback(() => {
+    const headers = [
+      'Grievance ID',
+      'State',
+      'District',
+      'Department',
+      'Category',
+      'Urgency',
+      'Status',
+      'Citizen',
+      'Address',
+      'Latitude',
+      'Longitude',
+      'Created At'
+    ];
+    const escapeCell = (val) => {
+      const str = String(val ?? '').replace(/"/g, '""');
+      return `"${str}"`;
+    };
+    const rows = filteredGrievances.map((g) =>
+      [
+        g.grievance_id,
+        g.stateName || g.stateId || '',
+        g.districtName || g.districtId || '',
+        g.department || '',
+        g.category || '',
+        g.priority || 'Medium',
+        g.status || 'Submitted',
+        g.citizen_name || '',
+        g.address || '',
+        g.latitude,
+        g.longitude,
+        g.created_at || ''
+      ]
+        .map(escapeCell)
+        .join(',')
+    );
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `jansahayata-hotspots-${adminLevel}-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, [filteredGrievances, adminLevel]);
 
   const clearGoogleAnimTimers = useCallback(() => {
     if (googleAnimTimersRef.current.length > 0) {
@@ -2508,84 +2619,93 @@ export default function AdminHotspotMap() {
           `}</style>
 
           {/* Minimal Summary Metric Card */}
-          <div className="bg-[#0b2545] text-white rounded-xl px-4 py-3 border border-[#163b6b] shadow-sm flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex items-baseline gap-1.5 shrink-0">
-                <span className="text-xl font-black tracking-tight text-white">
-                  {adminLevel === 'national' ? totalWithGps : filteredGrievances.length}
-                </span>
-                <span className="text-xs font-semibold text-slate-300">Pinned</span>
+          <div className="bg-[#0b2545] text-white rounded-xl px-4 py-3 border border-[#163b6b] shadow-sm space-y-1.5 shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-baseline gap-1.5 shrink-0">
+                  <span className="text-xl font-black tracking-tight text-white">
+                    {adminLevel === 'national' ? totalWithGps : filteredGrievances.length}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-300">Complaints Mapped</span>
+                </div>
+                <span className="h-4 w-px bg-white/20 shrink-0" />
+                <div className="flex items-baseline gap-1.5 min-w-0">
+                  <span className="text-xl font-black tracking-tight text-amber-400">
+                    {adminLevel === 'national' ? activeStatesList.length : clusters.length}
+                  </span>
+                  <span className="text-xs font-semibold text-amber-200/90 truncate">
+                    {adminLevel === 'national'
+                      ? `State${activeStatesList.length === 1 ? '' : 's'}`
+                      : `Hotspot${clusters.length === 1 ? '' : 's'}`}
+                  </span>
+                </div>
               </div>
-              <span className="h-4 w-px bg-white/20 shrink-0" />
-              <div className="flex items-baseline gap-1.5 min-w-0">
-                <span className="text-xl font-black tracking-tight text-amber-400">
-                  {adminLevel === 'national' ? activeStatesList.length : clusters.length}
-                </span>
-                <span className="text-xs font-semibold text-amber-200/90 truncate">
-                  {adminLevel === 'national'
-                    ? `State${activeStatesList.length === 1 ? '' : 's'}`
-                    : `Hotspot${clusters.length === 1 ? '' : 's'}`}
-                </span>
-              </div>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                disabled={filteredGrievances.length === 0}
+                aria-label="Export filtered complaints to CSV"
+                className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-bold text-[11px] flex items-center gap-1 transition-colors shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-300"
+              >
+                <Download className="w-3 h-3" />
+                <span>Export CSV</span>
+              </button>
             </div>
-            <span className="text-[10px] bg-white/10 border border-white/15 px-2.5 py-1 rounded-full font-bold text-slate-100 shrink-0 truncate max-w-[130px]">
-              {adminLevel === 'national'
-                ? 'National View'
-                : adminLevel === 'district'
-                ? availableDistricts.find((d) => d.id === selectedDistrict)?.name || activeStateObj?.name || 'District'
-                : activeStateObj?.name || 'State View'}
-            </span>
+            <div className="flex items-center justify-between text-[10px] text-slate-300">
+              <span>
+                {unmappedCount > 0
+                  ? `${unmappedCount} complaint${unmappedCount === 1 ? '' : 's'} without location (not on map)`
+                  : 'All matching complaints have GPS coordinates'}
+              </span>
+              <span className="bg-white/10 border border-white/15 px-2 py-0.5 rounded-full font-bold text-slate-100 shrink-0 truncate max-w-[130px]">
+                {adminLevel === 'national'
+                  ? 'National View'
+                  : adminLevel === 'district'
+                  ? availableDistricts.find((d) => d.id === selectedDistrict)?.name || activeStateObj?.name || 'District'
+                  : activeStateObj?.name || 'State View'}
+              </span>
+            </div>
           </div>
 
           {/* ── View A: Nationwide States List (Active in Whole India view) ── */}
           {adminLevel === 'national' ? (
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col flex-1 min-h-0 overflow-hidden">
-              <div className="p-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs shrink-0">
-                <span className="font-bold text-slate-800">
+              <div className="p-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 text-xs shrink-0">
+                <span className="font-bold text-slate-800 truncate">
                   States with Filed Complaints
                 </span>
-                <span className="text-[10px] text-slate-500 font-semibold">
-                  Click to Zoom & Highlight
-                </span>
+                <select
+                  aria-label="Sort states"
+                  value={stateSortBy}
+                  onChange={(e) => setStateSortBy(e.target.value)}
+                  className="bg-white border border-slate-200 rounded-md px-2 py-1 text-[11px] font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-400 cursor-pointer shrink-0"
+                >
+                  <option value="complaints">Most complaints</option>
+                  <option value="critical">Most critical</option>
+                  <option value="az">A–Z</option>
+                </select>
               </div>
 
               <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
                 {activeStatesList.length === 0 ? (
                   <div className="p-5 text-center text-slate-400 text-xs">
-                    No active complaints recorded in any state.
+                    No complaints match these filters.
                   </div>
                 ) : (
                   activeStatesList.map((st) => {
-                    const count = stateGrievanceCounts[st.id] || 0;
+                    const stat = stateStatsMap[st.id] || {};
                     return (
-                      <div
+                      <StateCard
                         key={st.id}
-                        onClick={() => navigateAdministrativeView('state', st.id, 'all')}
-                        className="p-3 rounded-xl border border-slate-200 hover:border-red-400 hover:shadow-md bg-white transition-all cursor-pointer text-left group"
-                      >
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <div className="flex items-center gap-2">
-                            <div className="w-5 h-5 rounded-full bg-red-100 flex items-center justify-center shrink-0 border border-red-200 shadow-xs">
-                              <MapPin className="w-3.5 h-3.5 text-red-600 fill-red-600" />
-                            </div>
-                            <h3 className="font-extrabold text-xs text-slate-900 group-hover:text-red-700 transition-colors">
-                              {st.name}
-                            </h3>
-                          </div>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-50 text-red-700 border border-red-200">
-                            {count} Complaint{count > 1 ? 's' : ''}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2">
-                          <span className="text-[10px] text-slate-400">
-                            {st.districts?.length || 0} Districts Covered
-                          </span>
-                          <span className="text-[11px] font-bold text-red-600 group-hover:underline flex items-center gap-1">
-                            Explore State Hotspots &rarr;
-                          </span>
-                        </div>
-                      </div>
+                        state={st}
+                        count={stat.count || 0}
+                        totalMapped={totalWithGps}
+                        districtsCovered={stat.districtsCovered || 0}
+                        totalDistricts={st.districts?.length || 0}
+                        topCategory={stat.topCategory || 'General'}
+                        criticalHighCount={stat.criticalHighCount || 0}
+                        onSelect={(stateId) => navigateAdministrativeView('state', stateId, 'all')}
+                      />
                     );
                   })
                 )}
