@@ -1031,16 +1031,14 @@ export default function AdminHotspotMap() {
       setSelectedState(stateId);
       setSelectedDistrict(districtId);
 
-      // 1. National Level: Smoothly return to tight Whole India starting map
+      // 1. National Level: Simple, clean zoom out to Whole India without multi-step blink
       if (level === 'national') {
         const indiaCam = computeBoundsCenterAndZoom(INDIA_TIGHT_BOUNDS, mapContainerRef.current, 16, 5.4);
         if (mapProvider === 'leaflet' && leafletMapRef.current && window.L) {
-          leafletMapRef.current.flyTo([indiaCam.lat, indiaCam.lng], indiaCam.zoom, { duration: 0.55 });
+          leafletMapRef.current.setView([indiaCam.lat, indiaCam.lng], indiaCam.zoom, { animate: true });
         } else if (mapProvider === 'google' && googleMapRef.current && window.google?.maps) {
-          traverseAndZoomGoogleMap(googleMapRef.current, indiaCam.lat, indiaCam.lng, indiaCam.zoom, {
-            animateTraverse: true,
-            isStateEntry: false
-          });
+          googleMapRef.current.setZoom(indiaCam.zoom);
+          googleMapRef.current.setCenter({ lat: indiaCam.lat, lng: indiaCam.lng });
         }
         return;
       }
@@ -1334,10 +1332,8 @@ export default function AdminHotspotMap() {
         autoResetArmedRef.current = false;
         enteredStateZoomRef.current = null;
         const indiaCam = computeBoundsCenterAndZoom(INDIA_TIGHT_BOUNDS, container, 16, 5.4);
-        traverseAndZoomGoogleMap(map, indiaCam.lat, indiaCam.lng, indiaCam.zoom, {
-          animateTraverse: true,
-          isStateEntry: false
-        });
+        map.setZoom(indiaCam.zoom);
+        map.setCenter({ lat: indiaCam.lat, lng: indiaCam.lng });
       }
     }
 
@@ -1764,7 +1760,7 @@ export default function AdminHotspotMap() {
         autoResetArmedRef.current = false;
         enteredStateZoomRef.current = null;
         const indiaCam = computeBoundsCenterAndZoom(INDIA_TIGHT_BOUNDS, container, 16, 5.4);
-        map.flyTo([indiaCam.lat, indiaCam.lng], indiaCam.zoom, { duration: 0.55 });
+        map.setView([indiaCam.lat, indiaCam.lng], indiaCam.zoom, { animate: true });
       }
     }
 
