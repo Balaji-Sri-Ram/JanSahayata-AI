@@ -325,7 +325,7 @@ const LANGUAGE_SPEECH_ALIASES = [
     key: '2',
     terms: [
       '2', 'two', 'too', 'second',
-      'do', 'dho', 'दो',
+      'do', 'dho', 'dhoh', 'though', 'dough', 'tho', 'दो',
       'rendu', 'rendo', 'రెండు',
       'hindi', 'hindee', 'हिन्दी', 'हिंदी', 'హిందీ',
     ],
@@ -335,9 +335,24 @@ const LANGUAGE_SPEECH_ALIASES = [
     terms: [
       '3', 'three', 'tree', 'third',
       'teen', 'theen', 'तीन',
-      'muudu', 'moodu', 'mudu', 'mudo', 'మూడు',
+      'muudu', 'moodu', 'mudu', 'mudo', 'modu', 'modo', 'mood', 'మూడు',
       'telugu', 'telgu', 'तेलुगु', 'తెలుగు',
     ],
+  },
+];
+
+export const WELCOME_LANGUAGE_SEGMENTS = [
+  {
+    langCode: 'en',
+    text: 'Namaste. Welcome to JanSahayata Voice Helpline. Say or press 1 for English.',
+  },
+  {
+    langCode: 'hi',
+    text: 'हिंदी के लिए दो बोलें या दबाएं।',
+  },
+  {
+    langCode: 'te',
+    text: 'తెలుగు కోసం మూడు చెప్పండి లేదా నొక్కండి.',
   },
 ];
 
