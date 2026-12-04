@@ -528,6 +528,7 @@ export default function AdminHotspotMap() {
   const [stateSortBy, setStateSortBy] = useState('count');
   const [activeZoneId, setActiveZoneId] = useState(null);
   const [mapZoomVersion, setMapZoomVersion] = useState(0);
+  const [showUnmappedList, setShowUnmappedList] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isShowcaseActive, setIsShowcaseActive] = useState(false);
   const [autoResetToast, setAutoResetToast] = useState(false);
@@ -875,9 +876,9 @@ export default function AdminHotspotMap() {
   }, [activeStateObj, availableDistricts, districtGrievanceCounts]);
 
   // ── Filter by 3-Tier Administrative Geography & Valid GPS Coordinates ──
-  const { filteredGrievances, unlocatedCount } = useMemo(() => {
+  const { filteredGrievances, unlocatedComplaints } = useMemo(() => {
     const mapped = [];
-    let unlocated = 0;
+    const unlocated = [];
 
     attributeFilteredRawList.forEach((g) => {
       if (adminLevel !== 'national' && selectedState !== 'all' && g.stateId !== selectedState) {
@@ -887,14 +888,16 @@ export default function AdminHotspotMap() {
         return;
       }
       if (!isValidCoordinate(g.latitude, g.longitude)) {
-        unlocated += 1;
+        unlocated.push(g);
         return;
       }
       mapped.push(g);
     });
 
-    return { filteredGrievances: mapped, unlocatedCount: unlocated };
+    return { filteredGrievances: mapped, unlocatedComplaints: unlocated };
   }, [attributeFilteredRawList, adminLevel, selectedState, selectedDistrict]);
+
+  const unlocatedCount = unlocatedComplaints.length;
 
   // Assign stable 1..N complaintNumber matching the side-panel list order
   const numberedGrievances = useMemo(() => {
@@ -931,6 +934,28 @@ export default function AdminHotspotMap() {
 
   // Total pinned stats
   const totalWithGps = filteredGrievances.length;
+
+  // Largest-remainder (Hamilton) rounding so state shares sum to exactly 100%
+  const stateShareMap = useMemo(() => {
+    if (totalWithGps <= 0 || activeStatesList.length === 0) return {};
+    const entries = activeStatesList.map((st) => {
+      const count = stateGrievanceCounts[st.id] || 0;
+      const exact = (count / totalWithGps) * 100;
+      const floorVal = Math.floor(exact);
+      return { id: st.id, floorVal, remainder: exact - floorVal };
+    });
+    let remaining = 100 - entries.reduce((sum, e) => sum + e.floorVal, 0);
+    const byRemainder = [...entries].sort((a, b) => b.remainder - a.remainder);
+    for (let i = 0; i < byRemainder.length && remaining > 0; i++) {
+      byRemainder[i].floorVal += 1;
+      remaining -= 1;
+    }
+    const result = {};
+    entries.forEach((e) => {
+      result[e.id] = e.floorVal;
+    });
+    return result;
+  }, [activeStatesList, stateGrievanceCounts, totalWithGps]);
 
   const clearGoogleAnimTimers = useCallback(() => {
     if (googleAnimTimersRef.current.length > 0) {
@@ -2416,7 +2441,7 @@ export default function AdminHotspotMap() {
                 </button>
               ) : (
                 <span className="text-slate-500">
-                  <span className="font-bold text-slate-800">{activeStatesList.length}</span> States with Complaints
+                  <span className="font-bold text-slate-800">{activeStatesList.length}</span> State{activeStatesList.length === 1 ? '' : 's'} with Complaints
                 </span>
               )}
             </div>
@@ -2543,8 +2568,36 @@ export default function AdminHotspotMap() {
               </span>
             </div>
             {unlocatedCount > 0 && (
-              <div className="text-[11px] text-amber-200/90 font-medium">
-                {unlocatedCount} complaint{unlocatedCount === 1 ? ' has' : 's have'} no location and {unlocatedCount === 1 ? 'is' : 'are'} not on the map
+              <div className="pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setShowUnmappedList((prev) => !prev)}
+                  aria-expanded={showUnmappedList}
+                  className="text-[11px] text-amber-200 hover:text-amber-100 font-medium underline underline-offset-2 cursor-pointer text-left focus:outline-none focus:ring-2 focus:ring-amber-400 rounded"
+                >
+                  {unlocatedCount} complaint{unlocatedCount === 1 ? ' has' : 's have'} no location and {unlocatedCount === 1 ? 'is' : 'are'} not on the map ({showUnmappedList ? 'hide' : 'view list'})
+                </button>
+                {showUnmappedList && (
+                  <div className="mt-2 max-h-40 overflow-y-auto bg-slate-950/60 border border-white/15 rounded-lg p-2 space-y-1.5">
+                    {unlocatedComplaints.map((c) => (
+                      <div
+                        key={c.grievance_id}
+                        className="flex items-center justify-between gap-2 text-[10px] bg-white/5 rounded px-2 py-1"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-mono font-bold text-amber-300">{c.grievance_id}</span>
+                          <span className="text-slate-300 ml-1.5 truncate">· {c.category}</span>
+                        </div>
+                        <Link
+                          to={`/complaint/${c._id || c.grievance_id}`}
+                          className="text-amber-300 hover:text-amber-200 font-bold shrink-0 hover:underline"
+                        >
+                          View &rarr;
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -2637,7 +2690,8 @@ export default function AdminHotspotMap() {
                         key={st.id}
                         state={st}
                         count={stStats.count}
-                        totalMappedCount={totalWithGps}
+                        sharePercent={stateShareMap[st.id] ?? 0}
+                        isFiltered={activeFilterCount > 0}
                         coveredDistricts={stStats.coveredDistricts}
                         totalDistricts={st.districts?.length || 0}
                         topCategory={stStats.topCategory}

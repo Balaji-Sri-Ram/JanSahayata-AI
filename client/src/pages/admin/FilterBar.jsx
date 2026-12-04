@@ -1,5 +1,5 @@
 import React from 'react';
-import { Filter, RotateCcw } from 'lucide-react';
+import { Filter, RotateCcw, X } from 'lucide-react';
 
 const DATE_RANGE_OPTIONS = [
   { value: 'all', label: 'All Time' },
@@ -29,6 +29,34 @@ export default function FilterBar({
   const selectClass =
     'w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 cursor-pointer transition-colors hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400';
 
+  const activeChips = [
+    selectedDepartment !== 'All' && {
+      key: 'department',
+      label: `Dept: ${selectedDepartment}`,
+      onRemove: () => onDepartmentChange('All'),
+    },
+    selectedCategory !== 'All' && {
+      key: 'category',
+      label: `Category: ${selectedCategory}`,
+      onRemove: () => onCategoryChange('All'),
+    },
+    selectedUrgency !== 'All' && {
+      key: 'urgency',
+      label: `Urgency: ${selectedUrgency}`,
+      onRemove: () => onUrgencyChange('All'),
+    },
+    selectedStatus !== 'All' && {
+      key: 'status',
+      label: `Status: ${selectedStatus}`,
+      onRemove: () => onStatusChange('All'),
+    },
+    selectedDateRange !== 'all' && {
+      key: 'date',
+      label: `Date: ${DATE_RANGE_OPTIONS.find((o) => o.value === selectedDateRange)?.label || selectedDateRange}`,
+      onRemove: () => onDateRangeChange('all'),
+    },
+  ].filter(Boolean);
+
   return (
     <section
       aria-label="Complaint hotspot filters"
@@ -40,7 +68,7 @@ export default function FilterBar({
             <Filter className="w-3.5 h-3.5" aria-hidden="true" />
           </div>
           <div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs font-bold text-slate-900">Filter Hotspots</span>
               {activeFilterCount > 0 && (
                 <span
@@ -50,6 +78,18 @@ export default function FilterBar({
                   {activeFilterCount} active
                 </span>
               )}
+              {activeChips.map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={chip.onRemove}
+                  aria-label={`Remove ${chip.label} filter`}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-amber-400"
+                >
+                  <span>{chip.label}</span>
+                  <X className="w-2.5 h-2.5 text-slate-500" aria-hidden="true" />
+                </button>
+              ))}
             </div>
             <p className="text-[10px] text-slate-500">
               Updates map data, stats, and state list together
