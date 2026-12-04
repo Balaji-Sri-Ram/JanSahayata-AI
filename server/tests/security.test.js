@@ -209,6 +209,7 @@ describe('JanSahayata Security Test Suite', () => {
         .post('/api/auth/login')
         .send({ email: 'lockout@example.com', password: 'WrongPassword!' });
       expect(failRes.status).toBe(401);
+      expect(failRes.body.remainingAttempts).toBe(4 - i);
     }
 
     // 6th attempt even with correct password is locked (423)
@@ -216,6 +217,17 @@ describe('JanSahayata Security Test Suite', () => {
       .post('/api/auth/login')
       .send({ email: 'lockout@example.com', password: 'CorrectPassword1!' });
     expect(lockedRes.status).toBe(423);
+
+    // After lockout expires, 1 wrong password gives 4 remaining attempts (does not re-lock immediately)
+    await User.updateOne(
+      { email: 'lockout@example.com' },
+      { $set: { lockUntil: new Date(Date.now() - 1000) } }
+    );
+    const afterExpiryRes = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'lockout@example.com', password: 'WrongPassword!' });
+    expect(afterExpiryRes.status).toBe(401);
+    expect(afterExpiryRes.body.remainingAttempts).toBe(4);
   });
 
   it('5. OTP is rejected after 5 wrong attempts and after expiry', async () => {

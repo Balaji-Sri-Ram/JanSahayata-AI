@@ -225,14 +225,19 @@ export const loginCitizen = async (req, res) => {
       });
     }
 
-    if (user.lockUntil && user.lockUntil > new Date()) {
-      return res.status(423).json({
-        success: false,
-        message: 'Account temporarily locked due to multiple failed login attempts. Please try again in 15 minutes.',
-        remainingAttempts: 0,
-        maxAttempts: MAX_LOGIN_ATTEMPTS,
-        lockedUntil: user.lockUntil
-      });
+    if (user.lockUntil) {
+      if (user.lockUntil > new Date()) {
+        return res.status(423).json({
+          success: false,
+          message: 'Account temporarily locked due to multiple failed login attempts. Please try again in 15 minutes.',
+          remainingAttempts: 0,
+          maxAttempts: MAX_LOGIN_ATTEMPTS,
+          lockedUntil: user.lockUntil
+        });
+      }
+      // Previous lockout expired — reset attempt counter for a fresh window
+      user.failedLoginAttempts = 0;
+      user.lockUntil = null;
     }
 
     const isMatch = await user.comparePassword(password);
@@ -340,14 +345,19 @@ export const loginStaff = async (req, res) => {
       });
     }
 
-    if (user.lockUntil && user.lockUntil > new Date()) {
-      return res.status(423).json({
-        success: false,
-        message: 'Account temporarily locked due to multiple failed login attempts. Please try again in 15 minutes.',
-        remainingAttempts: 0,
-        maxAttempts: MAX_LOGIN_ATTEMPTS,
-        lockedUntil: user.lockUntil
-      });
+    if (user.lockUntil) {
+      if (user.lockUntil > new Date()) {
+        return res.status(423).json({
+          success: false,
+          message: 'Account temporarily locked due to multiple failed login attempts. Please try again in 15 minutes.',
+          remainingAttempts: 0,
+          maxAttempts: MAX_LOGIN_ATTEMPTS,
+          lockedUntil: user.lockUntil
+        });
+      }
+      // Previous lockout expired — reset attempt counter for a fresh window
+      user.failedLoginAttempts = 0;
+      user.lockUntil = null;
     }
 
     const isMatch = await user.comparePassword(password);

@@ -93,6 +93,19 @@ This file tracks all security audit findings, implemented fixes, verification re
 
 ---
 
+## Entry 3 — 2026-12-04: Reset Expired Lockout Counter on New Login Window
+
+### 1. What Changed
+- **Expired Lockout Reset (`server/controllers/authController.js`):**
+  - When `user.lockUntil` has expired (`lockUntil <= now`), `failedLoginAttempts` and `lockUntil` are now reset to `0` / `null` before checking the password in `loginCitizen` and `loginStaff`. Previously, an expired lockout retained `failedLoginAttempts = 5`, causing a single wrong password after expiry to immediately re-lock the account.
+- **Test Coverage (`server/tests/security.test.js`):**
+  - Updated Test 4 to verify `remainingAttempts` decrements (`4, 3, 2, 1, 0`) and resets to `4` on the first wrong attempt after lockout expiry.
+
+### 2. Verification
+- `cd server && npm test`: **7/7** Jest tests passed.
+
+---
+
 ## Template for Future Entries
 
 ```markdown
