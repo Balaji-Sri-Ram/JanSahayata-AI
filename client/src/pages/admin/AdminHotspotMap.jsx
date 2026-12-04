@@ -21,7 +21,9 @@ import { adminApi } from '../../services/api';
 import {
   clusterGrievances,
   isValidCoordinate,
-  CLUSTER_COLORS
+  CLUSTER_COLORS,
+  clusterByPixelDistance,
+  getUrgencyStyle
 } from './hotspotClustering';
 import {
   INDIA_NATIONAL_BOUNDS,
@@ -31,6 +33,135 @@ import {
 } from './indiaGeoData';
 import { SHOWCASE_INDIAN_GRIEVANCES } from './showcaseIndiaData';
 import GEOBOUNDARIES_ALL_STATES from './geoBoundariesAllStates.json';
+
+const MAX_CLUSTER_ZOOM = 17;
+const PIXEL_CLUSTER_THRESHOLD = 45;
+
+// Web Mercator world projection fallback (used if google.maps.Projection is not yet ready)
+function latLngToWorldPoint(lat, lng) {
+  const siny = Math.min(Math.max(Math.sin((lat * Math.PI) / 180), -0.9999), 0.9999);
+  return {
+    x: 256 * (0.5 + lng / 360),
+    y: 256 * (0.5 - Math.log((1 + siny) / (1 - siny)) / (4 * Math.PI)),
+  };
+}
+
+function buildSingleComplaintPopupHtml(item, complaintNumber, color) {
+  const prioBg = item.priority === 'Critical' ? '#fee2e2' : item.priority === 'High' ? '#fef3c7' : '#e0f2fe';
+  const prioFg = item.priority === 'Critical' ? '#991b1b' : item.priority === 'High' ? '#92400e' : '#0369a1';
+  const targetId = item._id || item.grievance_id;
+
+  return `
+    <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 250px; max-width: 290px; padding: 4px; color: #0f172a;">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0;">
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span style="background: ${color}; color: #fff; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800;">
+            ${complaintNumber}
+          </span>
+          <span style="font-family: monospace; font-size: 12px; font-weight: 800; color: #1e40af;">
+            ${item.grievance_id}
+          </span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 4px;">
+          <span style="font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: ${prioBg}; color: ${prioFg};">
+            ${item.priority || 'Normal'}
+          </span>
+          <span style="font-size: 9px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0;">
+            ${item.status || 'Submitted'}
+          </span>
+        </div>
+      </div>
+
+      <div style="font-size: 12px; font-weight: 700; color: #1e293b; margin-bottom: 2px;">
+        ${item.category || 'Civic Issue'}
+      </div>
+      <div style="font-size: 11px; color: #64748b; margin-bottom: 6px;">
+        Citizen: <strong style="color: #334155;">${item.citizen_name || 'Anonymous'}</strong>
+      </div>
+
+      <div style="font-size: 11px; color: #475569; background: #f8fafc; padding: 6px 8px; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 8px; line-height: 1.35;">
+        <div style="font-weight: 600; color: #0f172a; margin-bottom: 1px;">
+          ${item.landmark ? '📍 Near ' + item.landmark : '📍 Location'}
+        </div>
+        <div style="color: #64748b; font-size: 10px;">
+          ${item.address || 'GPS Registered Location'}
+        </div>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; align-items: center; padding-top: 4px; border-top: 1px solid #f1f5f9;">
+        <a
+          href="/complaint/${targetId}"
+          onclick="if(window.__antigravity_view_complaint){event.preventDefault(); window.__antigravity_view_complaint('${targetId}');}"
+          style="color: #2563eb; font-size: 11px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 3px; cursor: pointer;"
+        >
+          View Complaint &rarr;
+        </a>
+      </div>
+    </div>
+  `;
+}
+
+function buildClusterListPopupHtml(group) {
+  const rows = group.items
+    .map((item) => {
+      const style = getUrgencyStyle(item.priority);
+      const prioBg = item.priority === 'Critical' ? '#fee2e2' : item.priority === 'High' ? '#fef3c7' : '#e0f2fe';
+      const prioFg = item.priority === 'Critical' ? '#991b1b' : item.priority === 'High' ? '#92400e' : '#0369a1';
+      const targetId = item._id || item.grievance_id;
+
+      return `
+        <div style="padding: 8px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; margin-bottom: 6px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px;">
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span style="background: ${style.color}; color: #fff; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; flex-shrink: 0;">
+                ${item.complaintNumber}
+              </span>
+              <span style="font-family: monospace; font-size: 11px; font-weight: 800; color: #1e40af;">
+                ${item.grievance_id}
+              </span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 4px;">
+              <span style="font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: ${prioBg}; color: ${prioFg};">
+                ${item.priority || 'Normal'}
+              </span>
+              <span style="font-size: 9px; font-weight: 600; padding: 1px 5px; border-radius: 4px; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0;">
+                ${item.status || 'Submitted'}
+              </span>
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+            <span style="font-size: 11px; font-weight: 700; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+              ${item.category || 'Civic Issue'}
+            </span>
+            <a
+              href="/complaint/${targetId}"
+              onclick="if(window.__antigravity_view_complaint){event.preventDefault(); window.__antigravity_view_complaint('${targetId}');}"
+              style="color: #2563eb; font-size: 10px; font-weight: 700; text-decoration: none; white-space: nowrap; cursor: pointer;"
+            >
+              View Complaint &rarr;
+            </a>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  return `
+    <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 265px; max-width: 310px; padding: 2px; color: #0f172a;">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0;">
+        <span style="font-size: 12px; font-weight: 800; color: #0b2545;">
+          ${group.count} Complaints at Same Location
+        </span>
+        <span style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: ${group.color}; color: #fff;">
+          ${group.highestUrgency}
+        </span>
+      </div>
+      <div style="max-height: 240px; overflow-y: auto; padding-right: 2px;">
+        ${rows}
+      </div>
+    </div>
+  `;
+}
 
 // Radius options in kilometers
 const RADIUS_OPTIONS = [
@@ -396,6 +527,7 @@ export default function AdminHotspotMap() {
   const [selectedDateRange, setSelectedDateRange] = useState('all');
   const [stateSortBy, setStateSortBy] = useState('count');
   const [activeZoneId, setActiveZoneId] = useState(null);
+  const [mapZoomVersion, setMapZoomVersion] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isShowcaseActive, setIsShowcaseActive] = useState(false);
   const [autoResetToast, setAutoResetToast] = useState(false);
@@ -439,6 +571,16 @@ export default function AdminHotspotMap() {
   const navigateAdminRef = useRef(null);
   const autoResetToastTimerRef = useRef(null);
   const googleAnimTimersRef = useRef([]);
+  const zoomClusterDebounceRef = useRef(null);
+
+  const scheduleClusterRecompute = useCallback(() => {
+    if (zoomClusterDebounceRef.current) {
+      clearTimeout(zoomClusterDebounceRef.current);
+    }
+    zoomClusterDebounceRef.current = setTimeout(() => {
+      setMapZoomVersion((v) => v + 1);
+    }, 120);
+  }, []);
 
   // Sleek, slim 3D Red Location Pin SVG Marker for States with registered complaints (compact, reduced thickness)
   const RED_MAP_PIN_SVG = `
@@ -753,6 +895,14 @@ export default function AdminHotspotMap() {
 
     return { filteredGrievances: mapped, unlocatedCount: unlocated };
   }, [attributeFilteredRawList, adminLevel, selectedState, selectedDistrict]);
+
+  // Assign stable 1..N complaintNumber matching the side-panel list order
+  const numberedGrievances = useMemo(() => {
+    return filteredGrievances.map((item, index) => ({
+      ...item,
+      complaintNumber: index + 1,
+    }));
+  }, [filteredGrievances]);
 
   // ── Compute Spatial Clusters (Haversine Logic) ──
   const clusters = useMemo(() => {
@@ -1127,6 +1277,9 @@ export default function AdminHotspotMap() {
 
       // Smoothly lighten outer shadow while zooming out, and restore normal India map once ~half country is visible
       googleMapRef.current.addListener('zoom_changed', () => {
+        if (adminLevelRef.current !== 'national') {
+          scheduleClusterRecompute();
+        }
         const currentZoom = googleMapRef.current?.getZoom();
         if (typeof currentZoom !== 'number' || adminLevelRef.current === 'national') return;
 
@@ -1319,94 +1472,157 @@ export default function AdminHotspotMap() {
       }
     }
 
-    // Render all filed complaints in this state as map points WITH NUMBERING at exact locations
-    filteredGrievances.forEach((item, index) => {
-      const complaintNumber = index + 1;
-      const color = item.priority === 'Critical' ? '#ef4444' : item.priority === 'High' ? '#f59e0b' : '#2563eb';
+    // Render all filed complaints in this state using pixel-distance clustering at current zoom
+    const currentZoom = map.getZoom() || 8;
+    const scale = Math.pow(2, currentZoom);
+    const mapProj = map.getProjection?.();
+    const projectGooglePx = (lat, lng) => {
+      const worldPt = mapProj
+        ? mapProj.fromLatLngToPoint(new window.google.maps.LatLng(lat, lng))
+        : latLngToWorldPoint(lat, lng);
+      if (!worldPt) return null;
+      return { x: worldPt.x * scale, y: worldPt.y * scale };
+    };
 
-      const marker = new window.google.maps.Marker({
-        position: { lat: item.latitude, lng: item.longitude },
-        map,
-        label: {
-          text: String(complaintNumber),
-          color: '#FFFFFF',
-          fontWeight: 'bold',
-          fontSize: '11px'
-        },
-        icon: {
+    const groups = clusterByPixelDistance(numberedGrievances, projectGooglePx, PIXEL_CLUSTER_THRESHOLD);
+
+    groups.forEach((group) => {
+      if (!group.isCluster) {
+        const item = group.items[0];
+        const complaintNumber = item.complaintNumber;
+        const color = group.color;
+
+        const marker = new window.google.maps.Marker({
+          position: { lat: item.latitude, lng: item.longitude },
+          map,
+          title: `Complaint #${complaintNumber}: ${item.grievance_id}`,
+          label: {
+            text: String(complaintNumber),
+            color: '#FFFFFF',
+            fontWeight: 'bold',
+            fontSize: '11px'
+          },
+          icon: {
+            path: window.google.maps.SymbolPath.CIRCLE,
+            scale: 14,
+            fillColor: color,
+            fillOpacity: 1,
+            strokeColor: '#FFFFFF',
+            strokeWeight: 2.5
+          }
+        });
+
+        const infoWindow = new window.google.maps.InfoWindow({
+          content: buildSingleComplaintPopupHtml(item, complaintNumber, color)
+        });
+
+        marker.addListener('click', () => {
+          if (activeGoogleInfoWindowRef.current) {
+            activeGoogleInfoWindowRef.current.close();
+          }
+          googleComplaintInfoWindowsRef.current.forEach((entry) => entry.infoWindow.close());
+          infoWindow.open(map, marker);
+          activeGoogleInfoWindowRef.current = infoWindow;
+        });
+
+        googleMarkersRef.current.push(marker);
+        googleComplaintInfoWindowsRef.current.push({
+          id: item.grievance_id,
+          ids: [item.grievance_id],
+          marker,
+          infoWindow
+        });
+      } else {
+        const baseScale = Math.min(22, 15 + Math.floor(group.count / 3));
+        const clusterLabel = `Cluster of ${group.count} complaints, click to zoom`;
+        const normalIcon = {
           path: window.google.maps.SymbolPath.CIRCLE,
-          scale: 14,
-          fillColor: color,
-          fillOpacity: 1,
+          scale: baseScale,
+          fillColor: group.color,
+          fillOpacity: 0.96,
           strokeColor: '#FFFFFF',
-          strokeWeight: 2.5
-        }
-      });
+          strokeWeight: 3
+        };
+        const hoverIcon = {
+          ...normalIcon,
+          scale: baseScale * 1.12
+        };
 
-      const infoWindow = new window.google.maps.InfoWindow({
-        content: `
-          <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 250px; max-width: 290px; padding: 4px; color: #0f172a;">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0;">
-              <div style="display: flex; align-items: center; gap: 6px;">
-                <span style="background: ${color}; color: #fff; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800;">
-                  ${complaintNumber}
-                </span>
-                <span style="font-family: monospace; font-size: 12px; font-weight: 800; color: #1e40af;">
-                  ${item.grievance_id}
-                </span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 4px;">
-                <span style="font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: ${item.priority === 'Critical' ? '#fee2e2' : item.priority === 'High' ? '#fef3c7' : '#e0f2fe'}; color: ${item.priority === 'Critical' ? '#991b1b' : item.priority === 'High' ? '#92400e' : '#0369a1'};">
-                  ${item.priority || 'Normal'}
-                </span>
-                <span style="font-size: 9px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0;">
-                  ${item.status || 'Submitted'}
-                </span>
-              </div>
-            </div>
+        const clusterMarker = new window.google.maps.Marker({
+          position: group.center,
+          map,
+          title: clusterLabel,
+          cursor: 'pointer',
+          zIndex: 50 + group.count,
+          label: {
+            text: String(group.count),
+            color: '#FFFFFF',
+            fontWeight: 'bold',
+            fontSize: '12px'
+          },
+          icon: normalIcon
+        });
 
-            <div style="font-size: 12px; font-weight: 700; color: #1e293b; margin-bottom: 2px;">
-              ${item.category || 'Civic Issue'}
-            </div>
-            <div style="font-size: 11px; color: #64748b; margin-bottom: 6px;">
-              Citizen: <strong style="color: #334155;">${item.citizen_name || 'Anonymous'}</strong>
-            </div>
+        const clusterInfoWindow = new window.google.maps.InfoWindow({
+          content: buildClusterListPopupHtml(group)
+        });
 
-            <div style="font-size: 11px; color: #475569; background: #f8fafc; padding: 6px 8px; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 8px; line-height: 1.35;">
-              <div style="font-weight: 600; color: #0f172a; margin-bottom: 1px;">
-                ${item.landmark ? '📍 Near ' + item.landmark : '📍 Location'}
-              </div>
-              <div style="color: #64748b; font-size: 10px;">
-                ${item.address || 'GPS Registered Location'}
-              </div>
-            </div>
+        clusterMarker.addListener('mouseover', () => {
+          clusterMarker.setIcon(hoverIcon);
+        });
+        clusterMarker.addListener('mouseout', () => {
+          clusterMarker.setIcon(normalIcon);
+        });
 
-            <div style="display: flex; justify-content: flex-end; align-items: center; padding-top: 4px; border-top: 1px solid #f1f5f9;">
-              <a 
-                href="/complaint/${item._id || item.grievance_id}" 
-                onclick="if(window.__antigravity_view_complaint){event.preventDefault(); window.__antigravity_view_complaint('${item._id || item.grievance_id}');}"
-                style="color: #2563eb; font-size: 11px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 3px; cursor: pointer;"
-              >
-                View Complaint &rarr;
-              </a>
-            </div>
-          </div>
-        `
-      });
+        const handleClusterAction = () => {
+          const z = map.getZoom() || 8;
+          if (group.allSameCoordinates || z >= MAX_CLUSTER_ZOOM) {
+            if (activeGoogleInfoWindowRef.current) {
+              activeGoogleInfoWindowRef.current.close();
+            }
+            googleComplaintInfoWindowsRef.current.forEach((entry) => entry.infoWindow.close());
+            clusterInfoWindow.open(map, clusterMarker);
+            activeGoogleInfoWindowRef.current = clusterInfoWindow;
+            return;
+          }
 
-      marker.addListener('click', () => {
-        if (activeGoogleInfoWindowRef.current) {
-          activeGoogleInfoWindowRef.current.close();
-        }
-        googleComplaintInfoWindowsRef.current.forEach((entry) => entry.infoWindow.close());
-        infoWindow.open(map, marker);
-        activeGoogleInfoWindowRef.current = infoWindow;
-      });
+          if (activeGoogleInfoWindowRef.current) {
+            activeGoogleInfoWindowRef.current.close();
+            activeGoogleInfoWindowRef.current = null;
+          }
+          googleComplaintInfoWindowsRef.current.forEach((entry) => entry.infoWindow.close());
 
-      googleMarkersRef.current.push(marker);
-      googleComplaintInfoWindowsRef.current.push({ id: item.grievance_id, marker, infoWindow });
+          // Keep auto-reset armed so zooming in never triggers or fights state-exit reset
+          autoResetArmedRef.current = true;
+          const bounds = new window.google.maps.LatLngBounds(
+            new window.google.maps.LatLng(group.bounds.south, group.bounds.west),
+            new window.google.maps.LatLng(group.bounds.north, group.bounds.east)
+          );
+          map.fitBounds(bounds, 60);
+          window.google.maps.event.addListenerOnce(map, 'idle', () => {
+            const afterZoom = map.getZoom() || z;
+            const minNextZoom = Math.min(MAX_CLUSTER_ZOOM, Math.floor(z) + 2);
+            if (afterZoom <= z) {
+              map.setZoom(minNextZoom);
+            } else if (afterZoom > MAX_CLUSTER_ZOOM) {
+              map.setZoom(MAX_CLUSTER_ZOOM);
+            }
+          });
+        };
+
+        clusterMarker.addListener('click', handleClusterAction);
+        clusterMarker.addListener('dblclick', handleClusterAction);
+
+        googleMarkersRef.current.push(clusterMarker);
+        googleComplaintInfoWindowsRef.current.push({
+          id: group.id,
+          ids: group.items.map((i) => i.grievance_id),
+          marker: clusterMarker,
+          infoWindow: clusterInfoWindow
+        });
+      }
     });
-  }, [filteredGrievances, activeRawList, adminLevel, selectedState, selectedDistrict, activeStateObj, stateGrievanceCounts, mapProvider, googleLoaded]);
+  }, [numberedGrievances, activeRawList, adminLevel, selectedState, selectedDistrict, activeStateObj, stateGrievanceCounts, mapProvider, googleLoaded, mapZoomVersion]);
 
   // ── Render Map Pins & Polygons: Leaflet Engine (Locked to India) ──
   useEffect(() => {
@@ -1510,7 +1726,12 @@ export default function AdminHotspotMap() {
         }
       };
       map.on('zoom', handleLeafletZoomProgress);
-      map.on('zoomend', handleLeafletZoomProgress);
+      map.on('zoomend', () => {
+        handleLeafletZoomProgress();
+        if (adminLevelRef.current !== 'national') {
+          scheduleClusterRecompute();
+        }
+      });
 
       leafletMapRef.current = map;
       leafletLayerGroupRef.current = L.layerGroup().addTo(map);
@@ -1634,95 +1855,129 @@ export default function AdminHotspotMap() {
       }
     }
 
-    // Render all filed complaints in this state as map points WITH NUMBERING at exact GPS locations
-    filteredGrievances.forEach((item, index) => {
-      const complaintNumber = index + 1;
-      const color = item.priority === 'Critical' ? '#ef4444' : item.priority === 'High' ? '#f59e0b' : '#2563eb';
+    // Render all filed complaints in this state using pixel-distance clustering at current zoom
+    const projectLeafletPx = (lat, lng) => {
+      const pt = map.latLngToContainerPoint([lat, lng]);
+      return { x: pt.x, y: pt.y };
+    };
 
-      const customIcon = L.divIcon({
-        html: `
-          <div style="position: relative; transform: translate(-50%, -50%); cursor: pointer;">
-            <div style="
-              width: 28px;
-              height: 28px;
-              border-radius: 50%;
-              background-color: ${color};
-              border: 2px solid #ffffff;
-              box-shadow: 0 3px 8px rgba(0,0,0,0.35);
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              color: #ffffff;
-              font-weight: 800;
-              font-size: 11px;
-              font-family: ui-monospace, monospace;
-              transition: transform 0.15s ease;
-            ">
-              ${complaintNumber}
-            </div>
-          </div>
-        `,
-        className: 'custom-complaint-numbered-pin',
-        iconSize: [28, 28],
-        iconAnchor: [14, 14]
-      });
+    const groups = clusterByPixelDistance(numberedGrievances, projectLeafletPx, PIXEL_CLUSTER_THRESHOLD);
 
-      const marker = L.marker([item.latitude, item.longitude], { icon: customIcon });
+    groups.forEach((group) => {
+      if (!group.isCluster) {
+        const item = group.items[0];
+        const complaintNumber = item.complaintNumber;
+        const color = group.color;
 
-      const popupContent = `
-        <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 250px; max-width: 290px; padding: 2px; color: #0f172a;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0;">
-            <div style="display: flex; align-items: center; gap: 6px;">
-              <span style="background: ${color}; color: #fff; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800;">
+        const customIcon = L.divIcon({
+          html: `
+            <div aria-label="Complaint #${complaintNumber}: ${item.grievance_id}" style="position: relative; transform: translate(-50%, -50%); cursor: pointer;">
+              <div style="
+                width: 28px;
+                height: 28px;
+                border-radius: 50%;
+                background-color: ${color};
+                border: 2px solid #ffffff;
+                box-shadow: 0 3px 8px rgba(0,0,0,0.35);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #ffffff;
+                font-weight: 800;
+                font-size: 11px;
+                font-family: ui-monospace, monospace;
+                transition: transform 0.15s ease;
+              ">
                 ${complaintNumber}
-              </span>
-              <span style="font-family: monospace; font-size: 12px; font-weight: 800; color: #1e40af;">
-                ${item.grievance_id}
-              </span>
+              </div>
             </div>
-            <div style="display: flex; align-items: center; gap: 4px;">
-              <span style="font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: ${item.priority === 'Critical' ? '#fee2e2' : item.priority === 'High' ? '#fef3c7' : '#e0f2fe'}; color: ${item.priority === 'Critical' ? '#991b1b' : item.priority === 'High' ? '#92400e' : '#0369a1'};">
-                ${item.priority || 'Normal'}
-              </span>
-              <span style="font-size: 9px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0;">
-                ${item.status || 'Submitted'}
-              </span>
+          `,
+          className: 'custom-complaint-numbered-pin',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+
+        const marker = L.marker([item.latitude, item.longitude], {
+          icon: customIcon,
+          title: `Complaint #${complaintNumber}: ${item.grievance_id}`
+        });
+        marker.bindPopup(buildSingleComplaintPopupHtml(item, complaintNumber, color));
+        marker.addTo(layerGroup);
+        leafletComplaintMarkersRef.current.push({
+          id: item.grievance_id,
+          ids: [item.grievance_id],
+          marker
+        });
+      } else {
+        const sizePx = Math.min(42, 32 + Math.floor(group.count / 3) * 2);
+        const clusterLabel = `Cluster of ${group.count} complaints, click to zoom`;
+        const clusterIcon = L.divIcon({
+          html: `
+            <div role="button" aria-label="${clusterLabel}" title="${clusterLabel}" class="hotspot-cluster-pin" style="position: relative; transform: translate(-50%, -50%); cursor: pointer;">
+              <div style="
+                width: ${sizePx}px;
+                height: ${sizePx}px;
+                border-radius: 50%;
+                background-color: ${group.color};
+                border: 3px solid #ffffff;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.38);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #ffffff;
+                font-weight: 900;
+                font-size: 12px;
+                font-family: ui-monospace, monospace;
+              ">
+                ${group.count}
+              </div>
             </div>
-          </div>
+          `,
+          className: 'custom-complaint-cluster-pin',
+          iconSize: [sizePx, sizePx],
+          iconAnchor: [sizePx / 2, sizePx / 2]
+        });
 
-          <div style="font-size: 12px; font-weight: 700; color: #1e293b; margin-bottom: 2px;">
-            ${item.category || 'Civic Issue'}
-          </div>
-          <div style="font-size: 11px; color: #64748b; margin-bottom: 6px;">
-            Citizen: <strong style="color: #334155;">${item.citizen_name || 'Anonymous'}</strong>
-          </div>
+        const clusterMarker = L.marker([group.center.lat, group.center.lng], {
+          icon: clusterIcon,
+          title: clusterLabel,
+          zIndexOffset: 200 + group.count
+        });
+        clusterMarker.bindPopup(buildClusterListPopupHtml(group));
 
-          <div style="font-size: 11px; color: #475569; background: #f8fafc; padding: 6px 8px; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 8px; line-height: 1.35;">
-            <div style="font-weight: 600; color: #0f172a; margin-bottom: 1px;">
-              ${item.landmark ? '📍 Near ' + item.landmark : '📍 Location'}
-            </div>
-            <div style="color: #64748b; font-size: 10px;">
-              ${item.address || 'GPS Registered Location'}
-            </div>
-          </div>
+        const handleLeafletClusterAction = (e) => {
+          if (e?.originalEvent) {
+            L.DomEvent.stopPropagation(e.originalEvent);
+          }
+          const z = map.getZoom() || 8;
+          if (group.allSameCoordinates || z >= MAX_CLUSTER_ZOOM) {
+            clusterMarker.openPopup();
+            return;
+          }
 
-          <div style="display: flex; justify-content: flex-end; align-items: center; padding-top: 4px; border-top: 1px solid #f1f5f9;">
-            <a 
-              href="/complaint/${item._id || item.grievance_id}" 
-              onclick="if(window.__antigravity_view_complaint){event.preventDefault(); window.__antigravity_view_complaint('${item._id || item.grievance_id}');}"
-              style="color: #2563eb; font-size: 11px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 3px; cursor: pointer;"
-            >
-              View Complaint &rarr;
-            </a>
-          </div>
-        </div>
-      `;
+          clusterMarker.closePopup();
+          autoResetArmedRef.current = true;
+          const targetMinZoom = Math.min(MAX_CLUSTER_ZOOM, Math.floor(z) + 2);
+          const bounds = L.latLngBounds(
+            [group.bounds.south, group.bounds.west],
+            [group.bounds.north, group.bounds.east]
+          );
+          const fitZoom = map.getBoundsZoom(bounds, false, L.point(60, 60));
+          const nextZoom = Math.min(MAX_CLUSTER_ZOOM, Math.max(targetMinZoom, fitZoom));
+          map.flyTo(bounds.getCenter(), nextZoom, { duration: 0.65 });
+        };
 
-      marker.bindPopup(popupContent);
-      marker.addTo(layerGroup);
-      leafletComplaintMarkersRef.current.push({ id: item.grievance_id, marker });
+        clusterMarker.on('click', handleLeafletClusterAction);
+        clusterMarker.on('dblclick', handleLeafletClusterAction);
+        clusterMarker.addTo(layerGroup);
+        leafletComplaintMarkersRef.current.push({
+          id: group.id,
+          ids: group.items.map((i) => i.grievance_id),
+          marker: clusterMarker
+        });
+      }
     });
-  }, [filteredGrievances, activeRawList, adminLevel, selectedState, selectedDistrict, activeStateObj, stateGrievanceCounts, mapProvider, leafletLoaded]);
+  }, [numberedGrievances, activeRawList, adminLevel, selectedState, selectedDistrict, activeStateObj, stateGrievanceCounts, mapProvider, leafletLoaded, mapZoomVersion]);
 
   // ── Pan Map to Selected Zone when Card Clicked ──
   const panToZone = useCallback((zone) => {
@@ -1744,30 +1999,56 @@ export default function AdminHotspotMap() {
     }
   }, [mapProvider]);
 
-  // ── Pan Map to Specific Complaint Pin when Clicked ──
+  // ── Pan Map to Specific Complaint Pin when Clicked (Animated) ──
   const panToComplaint = useCallback((complaint) => {
     if (!complaint || !complaint.latitude || !complaint.longitude) return;
-    if (mapProvider === 'leaflet' && leafletMapRef.current) {
-      leafletMapRef.current.flyTo([complaint.latitude, complaint.longitude], 15, { duration: 0.8 });
-      const found = leafletComplaintMarkersRef.current.find((m) => m.id === complaint.grievance_id);
-      if (found) {
-        setTimeout(() => found.marker.openPopup(), 400);
+
+    const openTargetPopup = () => {
+      if (mapProvider === 'leaflet') {
+        const found =
+          leafletComplaintMarkersRef.current.find((m) => m.id === complaint.grievance_id) ||
+          leafletComplaintMarkersRef.current.find((m) => m.ids?.includes(complaint.grievance_id));
+        if (found) {
+          found.marker.openPopup();
+        }
+      } else if (mapProvider === 'google' && googleMapRef.current) {
+        const found =
+          googleComplaintInfoWindowsRef.current.find((m) => m.id === complaint.grievance_id) ||
+          googleComplaintInfoWindowsRef.current.find((m) => m.ids?.includes(complaint.grievance_id));
+        if (found) {
+          found.infoWindow.open(googleMapRef.current, found.marker);
+          activeGoogleInfoWindowRef.current = found.infoWindow;
+        }
       }
+    };
+
+    if (mapProvider === 'leaflet' && leafletMapRef.current) {
+      const map = leafletMapRef.current;
+      const targetZoom = Math.max(map.getZoom() || 8, 16);
+      autoResetArmedRef.current = true;
+      map.flyTo([complaint.latitude, complaint.longitude], targetZoom, { duration: 0.75 });
+      map.once('moveend', () => {
+        setTimeout(openTargetPopup, 180);
+      });
     } else if (mapProvider === 'google' && googleMapRef.current) {
+      const map = googleMapRef.current;
       if (activeGoogleInfoWindowRef.current) {
         activeGoogleInfoWindowRef.current.close();
         activeGoogleInfoWindowRef.current = null;
       }
       googleComplaintInfoWindowsRef.current.forEach((entry) => entry.infoWindow.close());
-      googleMapRef.current.setZoom(15);
-      googleMapRef.current.setCenter({ lat: complaint.latitude, lng: complaint.longitude });
-      const found = googleComplaintInfoWindowsRef.current.find((m) => m.id === complaint.grievance_id);
-      if (found) {
-        setTimeout(() => {
-          found.infoWindow.open(googleMapRef.current, found.marker);
-          activeGoogleInfoWindowRef.current = found.infoWindow;
-        }, 300);
-      }
+      autoResetArmedRef.current = true;
+
+      // Smoothly pan first, then step zoom so Google Maps animates instead of snapping
+      map.panTo({ lat: complaint.latitude, lng: complaint.longitude });
+      const targetZoom = Math.max(map.getZoom() || 8, 16);
+      setTimeout(() => {
+        if (!googleMapRef.current) return;
+        if ((googleMapRef.current.getZoom() || 8) < targetZoom) {
+          googleMapRef.current.setZoom(targetZoom);
+        }
+        setTimeout(openTargetPopup, 260);
+      }, 280);
     }
   }, [mapProvider]);
 
@@ -2225,6 +2506,12 @@ export default function AdminHotspotMap() {
               0% { transform: scale(0.6); opacity: 0.8; }
               100% { transform: scale(2.0); opacity: 0; }
             }
+            .hotspot-cluster-pin {
+              transition: transform 0.15s ease;
+            }
+            .hotspot-cluster-pin:hover {
+              transform: translate(-50%, -50%) scale(1.12) !important;
+            }
           `}</style>
 
           {/* Minimal Summary Metric Card */}
@@ -2425,8 +2712,8 @@ export default function AdminHotspotMap() {
                     )}
                   </div>
                 ) : (
-                  filteredGrievances.map((complaint, index) => {
-                    const complaintNumber = index + 1;
+                  numberedGrievances.map((complaint) => {
+                    const complaintNumber = complaint.complaintNumber;
                     const color = complaint.priority === 'Critical' ? '#ef4444' : complaint.priority === 'High' ? '#f59e0b' : '#2563eb';
 
                     return (

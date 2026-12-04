@@ -160,3 +160,99 @@ export function clusterGrievances(items, radiusKm = 2.0) {
     };
   });
 }
+
+/**
+ * Returns urgency rank and marker color matching AdminHotspotMap's palette:
+ * Critical = red (#ef4444), High = amber (#f59e0b), Medium/Low/Normal = blue (#2563eb).
+ */
+export function getUrgencyStyle(priority) {
+  const p = String(priority || '').toLowerCase();
+  if (p === 'critical') return { rank: 3, label: 'Critical', color: '#ef4444' };
+  if (p === 'high') return { rank: 2, label: 'High', color: '#f59e0b' };
+  return { rank: 1, label: priority || 'Normal', color: '#2563eb' };
+}
+
+/**
+ * Groups complaints that visually overlap within `thresholdPx` pixels at the current map zoom.
+ * @param {Array} items - Complaints with latitude, longitude, and complaintNumber
+ * @param {Function} projectFn - (lat, lng) => { x, y } | null in screen/world pixels
+ * @param {number} thresholdPx - Pixel distance threshold (~45px)
+ */
+export function clusterByPixelDistance(items, projectFn, thresholdPx = 45) {
+  if (!Array.isArray(items) || items.length === 0 || typeof projectFn !== 'function') {
+    return [];
+  }
+
+  const groups = [];
+
+  for (const item of items) {
+    if (!isValidCoordinate(item.latitude, item.longitude)) continue;
+    const pt = projectFn(item.latitude, item.longitude);
+    if (!pt || Number.isNaN(pt.x) || Number.isNaN(pt.y)) continue;
+
+    let matchedGroup = null;
+    let minDist = Infinity;
+
+    for (const grp of groups) {
+      const dist = Math.hypot(grp.px - pt.x, grp.py - pt.y);
+      if (dist <= thresholdPx && dist < minDist) {
+        minDist = dist;
+        matchedGroup = grp;
+      }
+    }
+
+    if (matchedGroup) {
+      matchedGroup.items.push(item);
+      const n = matchedGroup.items.length;
+      matchedGroup.lat =
+        matchedGroup.items.reduce((sum, g) => sum + g.latitude, 0) / n;
+      matchedGroup.lng =
+        matchedGroup.items.reduce((sum, g) => sum + g.longitude, 0) / n;
+      const centerPt = projectFn(matchedGroup.lat, matchedGroup.lng);
+      if (centerPt) {
+        matchedGroup.px = centerPt.x;
+        matchedGroup.py = centerPt.y;
+      }
+    } else {
+      groups.push({
+        px: pt.x,
+        py: pt.y,
+        lat: item.latitude,
+        lng: item.longitude,
+        items: [item],
+      });
+    }
+  }
+
+  return groups.map((grp, idx) => {
+    const lats = grp.items.map((g) => g.latitude);
+    const lngs = grp.items.map((g) => g.longitude);
+    const minLat = Math.min(...lats);
+    const maxLat = Math.max(...lats);
+    const minLng = Math.min(...lngs);
+    const maxLng = Math.max(...lngs);
+
+    // Same coordinates if all points are within ~1 meter (cannot be separated by fitBounds)
+    const allSameCoordinates = maxLat - minLat < 1e-5 && maxLng - minLng < 1e-5;
+
+    let highestStyle = getUrgencyStyle('Normal');
+    for (const item of grp.items) {
+      const st = getUrgencyStyle(item.priority);
+      if (st.rank > highestStyle.rank) {
+        highestStyle = st;
+      }
+    }
+
+    return {
+      id: `px-cluster-${idx}`,
+      items: grp.items,
+      count: grp.items.length,
+      isCluster: grp.items.length > 1,
+      center: { lat: grp.lat, lng: grp.lng },
+      bounds: { north: maxLat, south: minLat, east: maxLng, west: minLng },
+      allSameCoordinates,
+      color: highestStyle.color,
+      highestUrgency: highestStyle.label,
+    };
+  });
+}
