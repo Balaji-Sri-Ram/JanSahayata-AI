@@ -1669,7 +1669,7 @@ export default function AdminHotspotMap() {
   };
 
   return (
-    <div className="space-y-3.5 animate-in fade-in duration-150">
+    <div className="pt-3 sm:pt-4 scroll-mt-44 space-y-3.5 animate-in fade-in duration-150">
       
       {/* ───────────────────────────────────────────────────────────────────────
           1. EXECUTIVE SPATIAL COMMAND BAR (#0b2545 Navigation Palette, Icon-Free)
@@ -1879,10 +1879,10 @@ export default function AdminHotspotMap() {
       {/* ───────────────────────────────────────────────────────────────────────
           2. SPLIT-SCREEN ARCHITECTURE (Map Left / Zones Ranked Highest to Lowest Right)
       ──────────────────────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch scroll-mt-44">
         
         {/* ── Left Column: High-Resolution Interactive Map ── */}
-        <div className="lg:col-span-7 xl:col-span-8 relative isolate z-0 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col h-[650px] lg:h-[720px]">
+        <div className="lg:col-span-7 xl:col-span-8 relative isolate z-0 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col h-[420px] min-h-[420px] lg:h-[560px] lg:min-h-[520px]">
           
           {/* Map Header Status */}
           <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs shrink-0">
@@ -1990,7 +1990,7 @@ export default function AdminHotspotMap() {
         </div>
 
         {/* ── Right Column: Interactive State Overview / Numbered Complaint Details ── */}
-        <div className="lg:col-span-5 xl:col-span-4 flex flex-col gap-3.5 h-[650px] lg:h-[720px]">
+        <div className="lg:col-span-5 xl:col-span-4 flex flex-col gap-3.5 min-h-[320px] max-h-[480px] lg:h-[560px] lg:min-h-[520px] lg:max-h-[560px] scroll-mt-44">
           
           {/* Dynamic CSS for Clean State Border & Pin Indicator */}
           <style>{`
@@ -2032,8 +2032,8 @@ export default function AdminHotspotMap() {
 
           {/* ── View A: Nationwide States List (Active in Whole India view) ── */}
           {adminLevel === 'national' ? (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col flex-1 min-h-[300px] overflow-hidden">
-              <div className="p-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="p-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs shrink-0">
                 <span className="font-bold text-slate-800">
                   States with Filed Complaints
                 </span>
@@ -2086,8 +2086,8 @@ export default function AdminHotspotMap() {
             </div>
           ) : (
             /* ── View B: State-Level Numbered Complaints List ── */
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col flex-1 min-h-[300px] overflow-hidden">
-              <div className="p-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="p-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs shrink-0">
                 <span className="font-bold text-slate-800">
                   Complaints in {activeStateObj?.name || 'Selected State'}
                 </span>
