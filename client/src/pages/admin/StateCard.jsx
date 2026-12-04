@@ -4,17 +4,12 @@ import { MapPin, AlertTriangle } from 'lucide-react';
 export default function StateCard({
   state,
   count,
-  sharePercent,
-  isFiltered = false,
   coveredDistricts,
   totalDistricts,
   topCategory,
   criticalHighCount,
   onSelect,
 }) {
-  const shareLabel = sharePercent === 0 && count > 0 ? '<1%' : `${sharePercent}%`;
-  const shareContext = isFiltered ? 'of filtered complaints' : 'of mapped complaints';
-
   return (
     <button
       type="button"
@@ -36,25 +31,9 @@ export default function StateCard({
         </span>
       </div>
 
-      {/* Share of total bar */}
-      <div className="mb-2">
-        <div className="flex items-center justify-between text-[10px] text-slate-500 mb-1">
-          <span className="truncate">
-            Top: <strong className="text-slate-700">{topCategory}</strong>
-          </span>
-          <span
-            title="share = this state's complaints / total complaints currently mapped"
-            className="font-bold text-slate-700 shrink-0 ml-2 cursor-help"
-          >
-            {shareLabel} {shareContext}
-          </span>
-        </div>
-        <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-          <div
-            className="h-full bg-amber-400 rounded-full transition-all duration-300"
-            style={{ width: `${Math.max(sharePercent, count > 0 ? 4 : 0)}%` }}
-          />
-        </div>
+      {/* Top category */}
+      <div className="mb-2 text-[10px] text-slate-500 truncate">
+        Top: <strong className="text-slate-700">{topCategory}</strong>
       </div>
 
       <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1.5 border-t border-slate-100 gap-2">

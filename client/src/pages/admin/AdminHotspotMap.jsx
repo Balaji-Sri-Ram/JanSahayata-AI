@@ -935,28 +935,6 @@ export default function AdminHotspotMap() {
   // Total pinned stats
   const totalWithGps = filteredGrievances.length;
 
-  // Largest-remainder (Hamilton) rounding so state shares sum to exactly 100%
-  const stateShareMap = useMemo(() => {
-    if (totalWithGps <= 0 || activeStatesList.length === 0) return {};
-    const entries = activeStatesList.map((st) => {
-      const count = stateGrievanceCounts[st.id] || 0;
-      const exact = (count / totalWithGps) * 100;
-      const floorVal = Math.floor(exact);
-      return { id: st.id, floorVal, remainder: exact - floorVal };
-    });
-    let remaining = 100 - entries.reduce((sum, e) => sum + e.floorVal, 0);
-    const byRemainder = [...entries].sort((a, b) => b.remainder - a.remainder);
-    for (let i = 0; i < byRemainder.length && remaining > 0; i++) {
-      byRemainder[i].floorVal += 1;
-      remaining -= 1;
-    }
-    const result = {};
-    entries.forEach((e) => {
-      result[e.id] = e.floorVal;
-    });
-    return result;
-  }, [activeStatesList, stateGrievanceCounts, totalWithGps]);
-
   const clearGoogleAnimTimers = useCallback(() => {
     if (googleAnimTimersRef.current.length > 0) {
       googleAnimTimersRef.current.forEach((id) => clearTimeout(id));
@@ -2690,8 +2668,6 @@ export default function AdminHotspotMap() {
                         key={st.id}
                         state={st}
                         count={stStats.count}
-                        sharePercent={stateShareMap[st.id] ?? 0}
-                        isFiltered={activeFilterCount > 0}
                         coveredDistricts={stStats.coveredDistricts}
                         totalDistricts={st.districts?.length || 0}
                         topCategory={stStats.topCategory}
