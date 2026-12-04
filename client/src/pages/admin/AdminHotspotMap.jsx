@@ -46,13 +46,39 @@ function latLngToWorldPoint(lat, lng) {
   };
 }
 
-function buildSingleComplaintPopupHtml(item, complaintNumber, color) {
+function buildSingleComplaintHeaderElement(item, complaintNumber, color) {
+  const prioBg = item.priority === 'Critical' ? '#fee2e2' : item.priority === 'High' ? '#fef3c7' : '#e0f2fe';
+  const prioFg = item.priority === 'Critical' ? '#991b1b' : item.priority === 'High' ? '#92400e' : '#0369a1';
+  const el = document.createElement('div');
+  el.style.cssText = 'display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: system-ui, -apple-system, sans-serif; padding-right: 4px;';
+  el.innerHTML = `
+    <div style="display: flex; align-items: center; gap: 6px;">
+      <span style="background: ${color}; color: #fff; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; flex-shrink: 0;">
+        ${complaintNumber}
+      </span>
+      <span style="font-family: monospace; font-size: 12px; font-weight: 800; color: #1e40af;">
+        ${item.grievance_id}
+      </span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 4px;">
+      <span style="font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: ${prioBg}; color: ${prioFg};">
+        ${item.priority || 'Normal'}
+      </span>
+      <span style="font-size: 9px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0;">
+        ${item.status || 'Submitted'}
+      </span>
+    </div>
+  `;
+  return el;
+}
+
+function buildSingleComplaintPopupHtml(item, complaintNumber, color, includeHeader = true) {
   const prioBg = item.priority === 'Critical' ? '#fee2e2' : item.priority === 'High' ? '#fef3c7' : '#e0f2fe';
   const prioFg = item.priority === 'Critical' ? '#991b1b' : item.priority === 'High' ? '#92400e' : '#0369a1';
   const targetId = item._id || item.grievance_id;
 
-  return `
-    <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 250px; max-width: 290px; padding: 4px; color: #0f172a;">
+  const headerHtml = includeHeader
+    ? `
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0;">
         <div style="display: flex; align-items: center; gap: 6px;">
           <span style="background: ${color}; color: #fff; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800;">
@@ -70,7 +96,12 @@ function buildSingleComplaintPopupHtml(item, complaintNumber, color) {
             ${item.status || 'Submitted'}
           </span>
         </div>
-      </div>
+      </div>`
+    : '';
+
+  return `
+    <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 250px; max-width: 290px; padding: 4px; color: #0f172a;">
+      ${headerHtml}
 
       <div style="font-size: 12px; font-weight: 700; color: #1e293b; margin-bottom: 2px;">
         ${item.category || 'Civic Issue'}
@@ -1531,7 +1562,8 @@ export default function AdminHotspotMap() {
         });
 
         const infoWindow = new window.google.maps.InfoWindow({
-          content: buildSingleComplaintPopupHtml(item, complaintNumber, color)
+          headerContent: buildSingleComplaintHeaderElement(item, complaintNumber, color),
+          content: buildSingleComplaintPopupHtml(item, complaintNumber, color, false)
         });
 
         marker.addListener('click', () => {
