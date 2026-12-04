@@ -4,7 +4,7 @@ import { DEPARTMENTS } from '../config/departments.js';
 import { upload, validateUploadedFiles } from '../middleware/upload.js';
 import { synthesizeTts, validateTtsInput } from '../services/ai/ttsService.js';
 import { optionalAuth } from '../middleware/auth.js';
-import { aiUserLimiter } from '../middleware/rateLimiters.js';
+import { aiUserLimiter, ttsLimiter } from '../middleware/rateLimiters.js';
 
 const router = express.Router();
 
@@ -15,7 +15,7 @@ router.post('/preview-analysis', aiUserLimiter, previewAiAnalysis);
 router.post('/transcribe', aiUserLimiter, upload.single('audio'), validateUploadedFiles, transcribeAudio);
 
 // POST /api/ai/tts -> { text, lang } -> MP3/WAV audio stream
-router.post('/tts', aiUserLimiter, async (req, res) => {
+router.post('/tts', ttsLimiter, async (req, res) => {
   try {
     const { text, lang } = req.body || {};
     if (typeof text === 'string' && text.length > 3000) {

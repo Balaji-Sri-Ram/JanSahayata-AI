@@ -62,6 +62,24 @@ export const aiUserLimiter = rateLimit({
   }
 });
 
+export const ttsLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    if (req.user?._id) {
+      return `tts:${String(req.user._id)}`;
+    }
+    return `tts-ip:${req.ip || 'unknown'}`;
+  },
+  validate: { keyGeneratorIpFallback: false },
+  message: {
+    success: false,
+    message: 'TTS request limit reached. Please try again later.'
+  }
+});
+
 export const complaintCreateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 15,

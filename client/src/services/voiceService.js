@@ -58,6 +58,7 @@ class HelplineVoiceService {
     this.speakWatchdog = null;
     this.voices = [];
     this.isListening = false;
+    this.ttsBlobCache = new Map();
 
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       this.loadVoices();
@@ -523,6 +524,11 @@ class HelplineVoiceService {
         }
       }
 
+      const cacheKey = `${langCode}::${text}`;
+      if (!blob && this.ttsBlobCache.has(cacheKey)) {
+        blob = this.ttsBlobCache.get(cacheKey);
+      }
+
       if (!blob && token === this.activeSpeakToken) {
         onFetching?.();
         const bcp47 = this.getBcp47Lang(langCode);
@@ -533,6 +539,7 @@ class HelplineVoiceService {
         );
         if (res?.data instanceof Blob && res.data.size > 100) {
           blob = res.data;
+          this.ttsBlobCache.set(cacheKey, blob);
         }
       }
 
