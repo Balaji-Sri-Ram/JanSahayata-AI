@@ -297,13 +297,22 @@ export default function StaffLogin() {
             <span>Capstone Test Accounts (Click to Fill):</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+          <div className="grid grid-cols-2 gap-2 text-[11px]">
+            <button
+              type="button"
+              onClick={() => fillQuickDemo('phaniswarjanyavula@gmail.com', '1p2h3a4n5i')}
+              className="p-2 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-left text-amber-900 transition-colors cursor-pointer"
+            >
+              <strong className="block font-bold">1. Super Admin</strong>
+              <span className="text-[10px] text-amber-700">phaniswarjanyavula@gmail.com</span>
+            </button>
+
             <button
               type="button"
               onClick={() => fillQuickDemo('officer.railway@jansahayata.gov.in', 'Officer@2026!')}
               className="p-2 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-left text-blue-900 transition-colors cursor-pointer"
             >
-              <strong className="block font-bold">1. Railway Officer</strong>
+              <strong className="block font-bold">2. Railway Officer</strong>
               <span className="text-[10px] text-blue-700">Station Superintendent</span>
             </button>
 
@@ -312,7 +321,7 @@ export default function StaffLogin() {
               onClick={() => fillQuickDemo('officer.water@jansahayata.gov.in', 'Officer@2026!')}
               className="p-2 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-left text-sky-900 transition-colors cursor-pointer"
             >
-              <strong className="block font-bold">2. Water Board</strong>
+              <strong className="block font-bold">3. Water Board</strong>
               <span className="text-[10px] text-sky-700">Assistant Exec Engineer</span>
             </button>
 
@@ -321,7 +330,7 @@ export default function StaffLogin() {
               onClick={() => fillQuickDemo('officer.muni@jansahayata.gov.in', 'Officer@2026!')}
               className="p-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-left text-emerald-900 transition-colors cursor-pointer"
             >
-              <strong className="block font-bold">3. Municipal Officer</strong>
+              <strong className="block font-bold">4. Municipal Officer</strong>
               <span className="text-[10px] text-emerald-700">Chief Sanitary Inspector</span>
             </button>
           </div>
