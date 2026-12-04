@@ -108,7 +108,21 @@ export default function ComplaintDetails() {
     try {
       setLoading(true);
       setError(null);
-      const res = await citizenApi.getComplaintDetails(id);
+      const hasToken = Boolean(localStorage.getItem('jansahayata_token'));
+      let res;
+      if (hasToken) {
+        try {
+          res = await citizenApi.getComplaintDetails(id);
+        } catch (authErr) {
+          if (authErr.response?.status === 401) {
+            res = await citizenApi.trackComplaint(id);
+          } else {
+            throw authErr;
+          }
+        }
+      } else {
+        res = await citizenApi.trackComplaint(id);
+      }
       if (res.data?.success) {
         setComplaint(res.data.data);
       } else {

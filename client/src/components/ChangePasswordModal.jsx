@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 
 export default function ChangePasswordModal({ isOpen, onClose }) {
-  const { user, updateUser, refreshUser } = useAuth();
+  const { user, updateUser, refreshUser, setAuthData } = useAuth();
 
   const [step, setStep] = useState('REQUEST_OTP'); // 'REQUEST_OTP' | 'VERIFY_OTP' | 'SUCCESS'
   const [loading, setLoading] = useState(false);
@@ -134,6 +134,9 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
 
       if (res.data?.success) {
         setStep('SUCCESS');
+        if (res.data.token && setAuthData) {
+          setAuthData(res.data.token, null);
+        }
         if (updateUser) {
           updateUser({ isFirstLogin: false });
         }

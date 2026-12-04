@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { User } from './models/User.js';
 import { Complaint } from './models/Complaint.js';
@@ -6,6 +7,14 @@ import { AuditLog } from './models/AuditLog.js';
 import { connectDB } from './config/db.js';
 
 dotenv.config();
+
+const resolveSeedPassword = (envVarName) => {
+  const val = process.env[envVarName];
+  if (val && val.trim().length > 0) {
+    return { password: val.trim(), generated: false };
+  }
+  return { password: crypto.randomBytes(12).toString('base64url'), generated: true };
+};
 
 const seedDatabase = async () => {
   try {
@@ -21,7 +30,7 @@ const seedDatabase = async () => {
     console.log('[Seed] Cleared existing User, Complaint, and AuditLog data.');
 
     // 1. Seed Super Admin
-    const adminPassword = process.env.SUPER_ADMIN_PASSWORD || 'Admin@JanSahayata2026!';
+    const { password: adminPassword, generated: adminPwGenerated } = resolveSeedPassword('SUPER_ADMIN_PASSWORD');
     const adminPasswordHash = await User.hashPassword(adminPassword);
     const superAdmin = await User.create({
       name: 'Phaniswar',
@@ -41,7 +50,8 @@ const seedDatabase = async () => {
     console.log(`[Seed] Created Super Admin: ${superAdmin.email}`);
 
     // 2. Seed Government Employees
-    const officerPasswordHash = await User.hashPassword('Officer@2026!');
+    const { password: officerPassword, generated: officerPwGenerated } = resolveSeedPassword('SEED_OFFICER_PASSWORD');
+    const officerPasswordHash = await User.hashPassword(officerPassword);
     const employees = await User.create([
       {
         name: 'K. Kiran Sai Karthik',
@@ -49,6 +59,7 @@ const seedDatabase = async () => {
         phone: '+91 98480 22334',
         passwordHash: officerPasswordHash,
         role: 'EMPLOYEE',
+        mustResetPassword: true,
         department: {
           id: 'railway',
           code: 'RLY',
@@ -64,6 +75,7 @@ const seedDatabase = async () => {
         phone: '+91 97230 44556',
         passwordHash: officerPasswordHash,
         role: 'EMPLOYEE',
+        mustResetPassword: true,
         department: {
           id: 'water_supply',
           code: 'WTR',
@@ -79,6 +91,7 @@ const seedDatabase = async () => {
         phone: '+91 96120 77889',
         passwordHash: officerPasswordHash,
         role: 'EMPLOYEE',
+        mustResetPassword: true,
         department: {
           id: 'municipality',
           code: 'MUN',
@@ -94,6 +107,7 @@ const seedDatabase = async () => {
         phone: '+91 95010 33445',
         passwordHash: officerPasswordHash,
         role: 'EMPLOYEE',
+        mustResetPassword: true,
         department: {
           id: 'roads_infra',
           code: 'RDS',
@@ -109,6 +123,7 @@ const seedDatabase = async () => {
         phone: '+91 94400 55667',
         passwordHash: officerPasswordHash,
         role: 'EMPLOYEE',
+        mustResetPassword: true,
         department: {
           id: 'electricity',
           code: 'ELE',
@@ -122,7 +137,8 @@ const seedDatabase = async () => {
     console.log(`[Seed] Created ${employees.length} Department Officers.`);
 
     // 3. Seed Citizen Account
-    const citizenPasswordHash = await User.hashPassword('Citizen@2026!');
+    const { password: citizenPassword, generated: citizenPwGenerated } = resolveSeedPassword('SEED_CITIZEN_PASSWORD');
+    const citizenPasswordHash = await User.hashPassword(citizenPassword);
     const citizen = await User.create({
       name: 'Ravi Teja Sharma',
       email: 'citizen@gmail.com',
@@ -575,14 +591,16 @@ const seedDatabase = async () => {
     console.log('Credentials Summary:');
     console.log('1. SUPER ADMIN:');
     console.log(`   Email: ${superAdmin.email}`);
-    console.log(`   Password: ${adminPassword}`);
-    console.log('2. GOVERNMENT EMPLOYEES:');
-    console.log('   Railway Officer: officer.railway@jansahayata.gov.in / Officer@2026!');
-    console.log('   Water Board Officer: officer.water@jansahayata.gov.in / Officer@2026!');
-    console.log('   Municipal Officer: officer.muni@jansahayata.gov.in / Officer@2026!');
-    console.log('   Roads (PWD) Officer: officer.roads@jansahayata.gov.in / Officer@2026!');
+    console.log(`   Password: ${adminPwGenerated ? adminPassword : '(from SUPER_ADMIN_PASSWORD env)'}`);
+    console.log('2. GOVERNMENT EMPLOYEES (mustResetPassword=true):');
+    console.log(`   Password: ${officerPwGenerated ? officerPassword : '(from SEED_OFFICER_PASSWORD env)'}`);
+    console.log('   Railway Officer: officer.railway@jansahayata.gov.in');
+    console.log('   Water Board Officer: officer.water@jansahayata.gov.in');
+    console.log('   Municipal Officer: officer.muni@jansahayata.gov.in');
+    console.log('   Roads (PWD) Officer: officer.roads@jansahayata.gov.in');
+    console.log('   Electricity Officer: officer.electricity@jansahayata.gov.in');
     console.log('3. CITIZEN:');
-    console.log('   Email: citizen@gmail.com / Citizen@2026!');
+    console.log(`   Email: citizen@gmail.com | Password: ${citizenPwGenerated ? citizenPassword : '(from SEED_CITIZEN_PASSWORD env)'}`);
     console.log('========================================\n');
 
     process.exit(0);

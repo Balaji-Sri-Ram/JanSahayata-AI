@@ -149,7 +149,7 @@ export const getAdminDashboardStats = async (req, res) => {
     console.error('[getAdminDashboardStats Error]', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Failed to calculate platform statistics.'
+      message: 'Something went wrong. Please try again.'
     });
   }
 };
@@ -264,7 +264,7 @@ export const syncPlatformData = async (req, res) => {
     console.error('[syncPlatformData Error]', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Failed to synchronize backend data.'
+      message: 'Something went wrong. Please try again.'
     });
   }
 };
@@ -420,7 +420,7 @@ export const createEmployee = async (req, res) => {
     });
   } catch (error) {
     console.error('[createEmployee Error]', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to create employee.' });
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -496,7 +496,7 @@ export const updateEmployee = async (req, res) => {
     });
   } catch (error) {
     console.error('[updateEmployee Error]', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to update employee.' });
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -569,7 +569,7 @@ export const updateCitizenStatus = async (req, res) => {
     });
   } catch (error) {
     console.error('[updateCitizenStatus Error]', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to update citizen status.' });
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -705,7 +705,7 @@ export const reassignComplaintDepartment = async (req, res) => {
     });
   } catch (error) {
     console.error('[reassignComplaintDepartment Error]', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to reassign complaint.' });
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -768,7 +768,7 @@ export const adminEscalateComplaint = async (req, res) => {
     });
   } catch (error) {
     console.error('[adminEscalateComplaint Error]', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to escalate complaint.' });
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -998,7 +998,7 @@ export const approveEmailChangeRequest = async (req, res) => {
     console.error('[approveEmailChangeRequest Error]', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Failed to approve email change request.'
+      message: 'Something went wrong. Please try again.'
     });
   }
 };
@@ -1049,7 +1049,7 @@ export const rejectEmailChangeRequest = async (req, res) => {
     console.error('[rejectEmailChangeRequest Error]', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Failed to reject email change request.'
+      message: 'Something went wrong. Please try again.'
     });
   }
 };

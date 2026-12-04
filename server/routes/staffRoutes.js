@@ -11,7 +11,7 @@ import {
   getEmailChangeRequestStatus
 } from '../controllers/staffController.js';
 import { authenticateUser, requireRole } from '../middleware/auth.js';
-import { complaintUpload } from '../middleware/upload.js';
+import { complaintUpload, validateUploadedFiles } from '../middleware/upload.js';
 
 const router = express.Router();
 
@@ -22,8 +22,8 @@ router.get('/dashboard/stats', getStaffDashboardStats);
 router.get('/complaints', getStaffComplaints);
 router.get('/complaints/:id', getStaffComplaintById);
 router.patch('/complaints/:id/status', updateStaffStatus);
-router.post('/complaints/:id/progress', complaintUpload, addStaffProgressUpdate);
-router.post('/complaints/:id/resolve', complaintUpload, resolveStaffComplaint);
+router.post('/complaints/:id/progress', complaintUpload, validateUploadedFiles, addStaffProgressUpdate);
+router.post('/complaints/:id/resolve', complaintUpload, validateUploadedFiles, resolveStaffComplaint);
 router.post('/complaints/:id/escalate', escalateStaffComplaint);
 
 // Officer Email Change Requests

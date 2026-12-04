@@ -322,13 +322,15 @@ Government of India • JanSahayata Grievance Redressal Portal`;
       console.log(`[EmailService] Live OTP sent to ${email}. MessageId: ${info.messageId}`);
       return { success: true, mode: 'live_gmail', messageId: info.messageId };
     } else {
-      console.log(`\n============================================================`);
-      console.log(`[EmailService - DEV PREVIEW MODE OTP]`);
-      console.log(`To: ${email}`);
-      console.log(`One-Time Password (OTP): ${otp}`);
-      console.log(`Valid for 10 minutes`);
-      console.log(`============================================================\n`);
-      return { success: true, mode: 'preview_mode', otp, email };
+      if (process.env.NODE_ENV === 'development') {
+        console.log(`\n============================================================`);
+        console.log(`[EmailService - DEV PREVIEW MODE OTP]`);
+        console.log(`To: ${email}`);
+        console.log(`One-Time Password (OTP): ${otp}`);
+        console.log(`Valid for 10 minutes`);
+        console.log(`============================================================\n`);
+      }
+      return { success: true, mode: 'preview_mode', email };
     }
   } catch (error) {
     console.error('[sendOtpVerificationEmail Error]', error.message);
@@ -430,13 +432,15 @@ Government of India • JanSahayata Citizen Grievance Portal`;
       console.log(`[EmailService] Registration confirmation OTP sent to ${email}. MessageId: ${info.messageId}`);
       return { success: true, mode: 'live_gmail', messageId: info.messageId };
     } else {
-      console.log(`\n============================================================`);
-      console.log(`[EmailService - DEV PREVIEW MODE CITIZEN REGISTRATION OTP]`);
-      console.log(`To: ${email}`);
-      console.log(`Citizen: ${name}`);
-      console.log(`Account Confirmation OTP: ${otp}`);
-      console.log(`============================================================\n`);
-      return { success: true, mode: 'preview_mode', otp, email };
+      if (process.env.NODE_ENV === 'development') {
+        console.log(`\n============================================================`);
+        console.log(`[EmailService - DEV PREVIEW MODE CITIZEN REGISTRATION OTP]`);
+        console.log(`To: ${email}`);
+        console.log(`Citizen: ${name}`);
+        console.log(`Account Confirmation OTP: ${otp}`);
+        console.log(`============================================================\n`);
+      }
+      return { success: true, mode: 'preview_mode', email };
     }
   } catch (error) {
     console.error('[sendAccountConfirmationOtpEmail Error]', error.message);
@@ -538,12 +542,14 @@ Government of India • JanSahayata`;
       console.log(`[EmailService] Old email change OTP sent to ${email}. MessageId: ${info.messageId}`);
       return { success: true, mode: 'live_gmail', messageId: info.messageId };
     } else {
-      console.log(`\n============================================================`);
-      console.log(`[EmailService - DEV PREVIEW MODE OLD EMAIL CHANGE OTP]`);
-      console.log(`To Current Email: ${email}`);
-      console.log(`Security Code: ${otp}`);
-      console.log(`============================================================\n`);
-      return { success: true, mode: 'preview_mode', otp, email };
+      if (process.env.NODE_ENV === 'development') {
+        console.log(`\n============================================================`);
+        console.log(`[EmailService - DEV PREVIEW MODE OLD EMAIL CHANGE OTP]`);
+        console.log(`To Current Email: ${email}`);
+        console.log(`Security Code: ${otp}`);
+        console.log(`============================================================\n`);
+      }
+      return { success: true, mode: 'preview_mode', email };
     }
   } catch (error) {
     console.error('[sendCitizenOldEmailChangeOtp Error]', error.message);
@@ -645,12 +651,14 @@ Government of India • JanSahayata`;
       console.log(`[EmailService] New email verification OTP sent to ${email}. MessageId: ${info.messageId}`);
       return { success: true, mode: 'live_gmail', messageId: info.messageId };
     } else {
-      console.log(`\n============================================================`);
-      console.log(`[EmailService - DEV PREVIEW MODE NEW EMAIL VERIFICATION OTP]`);
-      console.log(`To New Email: ${email}`);
-      console.log(`Verification Code: ${otp}`);
-      console.log(`============================================================\n`);
-      return { success: true, mode: 'preview_mode', otp, email };
+      if (process.env.NODE_ENV === 'development') {
+        console.log(`\n============================================================`);
+        console.log(`[EmailService - DEV PREVIEW MODE NEW EMAIL VERIFICATION OTP]`);
+        console.log(`To New Email: ${email}`);
+        console.log(`Verification Code: ${otp}`);
+        console.log(`============================================================\n`);
+      }
+      return { success: true, mode: 'preview_mode', email };
     }
   } catch (error) {
     console.error('[sendCitizenNewEmailVerificationOtp Error]', error.message);

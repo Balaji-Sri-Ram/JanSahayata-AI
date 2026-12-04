@@ -5,7 +5,7 @@ import EmblemLogo from './EmblemLogo';
 import { ShieldCheck, Lock, Eye, EyeOff, AlertCircle, CheckCircle2, KeyRound, Building2 } from 'lucide-react';
 
 export default function FirstTimePasswordResetModal() {
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, setAuthData } = useAuth();
 
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -35,7 +35,11 @@ export default function FirstTimePasswordResetModal() {
       if (res.data?.success) {
         setSuccess(true);
         setTimeout(() => {
-          updateUser({ mustResetPassword: false });
+          if (res.data.token) {
+            setAuthData(res.data.token, res.data.user || { ...user, mustResetPassword: false });
+          } else {
+            updateUser({ mustResetPassword: false });
+          }
         }, 1200);
       } else {
         setError(res.data?.message || 'Failed to update password. Please try again.');
