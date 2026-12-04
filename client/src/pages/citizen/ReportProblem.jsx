@@ -569,15 +569,19 @@ export default function ReportProblem() {
               id="description"
               ref={descriptionRef}
               rows={5}
+              maxLength={3000}
               required
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="E.g., Deep open pothole near platform 2 causing tripping hazard; burst water pipeline on Main Street flooding road; overflowing garbage dump outside primary school..."
               className="gov-input text-xs leading-relaxed"
             />
-            <p className="text-[11px] text-slate-400 mt-1">
-              Minimum 10 characters. Plain language, English, Hindi, or regional text accepted.
-            </p>
+            <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1">
+              <span>Minimum 10 characters. Plain language, English, Hindi, or regional text accepted.</span>
+              <span className={`font-mono ${description.length >= 2900 ? 'text-amber-600 font-semibold' : ''}`}>
+                {description.length} / 3000
+              </span>
+            </div>
           </div>
 
           {/* Voice Note Recording Component with Whisper STT */}
@@ -1013,7 +1017,7 @@ export default function ReportProblem() {
               </div>
 
               <div className="text-[11px] text-slate-500 mt-2">
-                Keep this ID safe. You can track resolution progress anytime 24x7 without logging in.
+                Keep this ID safe. You can track basic status anytime on /track, or sign in to view full details.
               </div>
             </div>
 

@@ -228,7 +228,10 @@ export const loginCitizen = async (req, res) => {
     if (user.lockUntil && user.lockUntil > new Date()) {
       return res.status(423).json({
         success: false,
-        message: 'Account temporarily locked due to multiple failed login attempts. Please try again in 15 minutes.'
+        message: 'Account temporarily locked due to multiple failed login attempts. Please try again in 15 minutes.',
+        remainingAttempts: 0,
+        maxAttempts: MAX_LOGIN_ATTEMPTS,
+        lockedUntil: user.lockUntil
       });
     }
 
@@ -240,9 +243,15 @@ export const loginCitizen = async (req, res) => {
       }
       await user.save();
 
+      const remainingAttempts = Math.max(0, MAX_LOGIN_ATTEMPTS - user.failedLoginAttempts);
       return res.status(401).json({
         success: false,
-        message: 'Invalid email/phone or password.'
+        message: remainingAttempts === 0
+          ? 'Invalid email/phone or password. Too many failed attempts — account locked for 15 minutes.'
+          : 'Invalid email/phone or password.',
+        remainingAttempts,
+        maxAttempts: MAX_LOGIN_ATTEMPTS,
+        lockedUntil: user.lockUntil || null
       });
     }
 
@@ -334,7 +343,10 @@ export const loginStaff = async (req, res) => {
     if (user.lockUntil && user.lockUntil > new Date()) {
       return res.status(423).json({
         success: false,
-        message: 'Account temporarily locked due to multiple failed login attempts. Please try again in 15 minutes.'
+        message: 'Account temporarily locked due to multiple failed login attempts. Please try again in 15 minutes.',
+        remainingAttempts: 0,
+        maxAttempts: MAX_LOGIN_ATTEMPTS,
+        lockedUntil: user.lockUntil
       });
     }
 
@@ -346,9 +358,15 @@ export const loginStaff = async (req, res) => {
       }
       await user.save();
 
+      const remainingAttempts = Math.max(0, MAX_LOGIN_ATTEMPTS - user.failedLoginAttempts);
       return res.status(401).json({
         success: false,
-        message: 'Invalid official email/ID or password.'
+        message: remainingAttempts === 0
+          ? 'Invalid official email/ID or password. Too many failed attempts — account locked for 15 minutes.'
+          : 'Invalid official email/ID or password.',
+        remainingAttempts,
+        maxAttempts: MAX_LOGIN_ATTEMPTS,
+        lockedUntil: user.lockUntil || null
       });
     }
 

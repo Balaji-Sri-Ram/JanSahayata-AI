@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -9,6 +9,8 @@ import {
   Lock, 
   ArrowRight, 
   AlertCircle, 
+  AlertTriangle,
+  Clock,
   Loader2, 
   ShieldCheck, 
   KeyRound, 
@@ -28,8 +30,30 @@ export default function CitizenLogin() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [remainingAttempts, setRemainingAttempts] = useState(null);
+  const [lockSecondsLeft, setLockSecondsLeft] = useState(0);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [successNotice, setSuccessNotice] = useState(null);
+
+  useEffect(() => {
+    if (lockSecondsLeft <= 0) return;
+    const timer = setInterval(() => {
+      setLockSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [lockSecondsLeft]);
+
+  const formatLockTimer = (secs) => {
+    const mins = Math.floor(secs / 60);
+    const rem = secs % 60;
+    return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  };
 
   const from = location.state?.from?.pathname || '/citizen/dashboard';
 
@@ -61,11 +85,24 @@ export default function CitizenLogin() {
     try {
       setLoading(true);
       setError(null);
+      setRemainingAttempts(null);
       const res = await login(cleanIdentifier, password);
+      setLockSecondsLeft(0);
       toast.login(`Logged in successfully. Welcome back, ${res.user?.name || 'Citizen'}!`);
       navigate(from, { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Authentication failed. Please verify credentials.');
+      const data = err.response?.data;
+      setError(data?.message || err.message || 'Authentication failed. Please verify credentials.');
+      if (data?.lockedUntil) {
+        const secs = Math.max(0, Math.ceil((new Date(data.lockedUntil).getTime() - Date.now()) / 1000));
+        setLockSecondsLeft(secs);
+        setRemainingAttempts(0);
+      } else if (typeof data?.remainingAttempts === 'number') {
+        setRemainingAttempts(data.remainingAttempts);
+        setLockSecondsLeft(0);
+      } else {
+        setRemainingAttempts(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -124,11 +161,56 @@ export default function CitizenLogin() {
             </div>
           )}
 
-          {/* Error Alert */}
-          {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-start gap-2 animate-in fade-in">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span className="leading-snug">{error}</span>
+          {/* Lockout Countdown / Attempt Warning / Error Alert */}
+          {lockSecondsLeft > 0 ? (
+            <div className="p-3.5 bg-red-50 border border-red-300 rounded-xl text-xs text-red-800 space-y-2 animate-in fade-in">
+              <div className="flex items-start gap-2">
+                <Lock className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <div className="space-y-0.5 flex-1">
+                  <div className="font-bold text-red-900">Account Temporarily Locked</div>
+                  <p className="leading-snug">{error}</p>
+                </div>
+              </div>
+              <div className="flex items-center justify-between pt-2 border-t border-red-200 text-[11px] font-semibold">
+                <span className="inline-flex items-center gap-1 text-red-700">
+                  <Clock className="w-3.5 h-3.5" />
+                  Try again in <span className="font-mono font-bold">{formatLockTimer(lockSecondsLeft)}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowForgotPassword(true)}
+                  className="text-blue-700 hover:underline cursor-pointer"
+                >
+                  Reset Password
+                </button>
+              </div>
+            </div>
+          ) : error && (
+            <div className="space-y-2 animate-in fade-in">
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span className="leading-snug">{error}</span>
+              </div>
+              {remainingAttempts !== null && remainingAttempts > 0 && (
+                <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-900 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-semibold">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>
+                      {remainingAttempts} {remainingAttempts === 1 ? 'attempt' : 'attempts'} left before 15-min lockout
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1" aria-hidden="true">
+                    {[1, 2, 3, 4, 5].map((idx) => (
+                      <span
+                        key={idx}
+                        className={`w-2 h-2 rounded-full ${
+                          idx <= 5 - remainingAttempts ? 'bg-red-500' : 'bg-amber-300'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

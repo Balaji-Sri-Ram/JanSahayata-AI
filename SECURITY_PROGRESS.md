@@ -73,6 +73,26 @@ This file tracks all security audit findings, implemented fixes, verification re
 
 ---
 
+## Entry 2 — 2026-12-04: Security-Aligned UI/UX Updates & Login Lockout Feedback
+
+### 1. What Changed
+- **Login Attempt Warning & Live Lockout Countdown (`server/controllers/authController.js`, `client/src/pages/auth/CitizenLogin.jsx`, `client/src/pages/auth/StaffLogin.jsx`):**
+  - `loginCitizen` and `loginStaff` now include `remainingAttempts`, `maxAttempts`, and `lockedUntil` on `401` / `423` responses.
+  - Both Citizen and Staff login pages display a 5-dot attempt warning bar (`X attempts left before 15-min lockout`) on failed attempts and a live `MM:SS` lockout countdown timer with a quick "Reset Password" link when locked.
+- **Protected Filing & AI Helpline Routes (`client/src/App.jsx`, `client/src/pages/citizen/ReportProblem.jsx`):**
+  - Wrapped `/report` and `/voice-helpline` in `<ProtectedRoute allowedRoles={['CITIZEN', 'EMPLOYEE', 'SUPER_ADMIN']}>` to match the authenticated backend endpoints.
+  - Updated the submission confirmation copy in `ReportProblem.jsx` to reflect public tracking vs. signed-in full details.
+- **Public Track View Privacy (`client/src/pages/citizen/ComplaintDetails.jsx`):**
+  - When `complaint.isPublicTrackView` is `true`, hidden empty PII/evidence/location cards and owner-only action buttons (`Confirm Resolution`, `Dispute Resolution`), replacing them with a clear "Public Status Tracking View" card and `Sign In` button.
+- **3000-Character Description Limit Counters (`client/src/pages/citizen/ReportProblem.jsx`, `client/src/pages/citizen/ComplaintDetails.jsx`):**
+  - Added `maxLength={3000}` and live `X / 3000` character counters on the complaint submission and edit textareas.
+
+### 2. Verification
+- `cd server && npm test`: **7/7** Jest tests passed.
+- `cd client && npm run build`: Vite production build succeeded cleanly.
+
+---
+
 ## Template for Future Entries
 
 ```markdown
