@@ -101,7 +101,21 @@ function buildSingleComplaintPopupHtml(item, complaintNumber, color) {
   `;
 }
 
-function buildClusterListPopupHtml(group) {
+function buildClusterHeaderElement(group) {
+  const el = document.createElement('div');
+  el.style.cssText = 'display: flex; align-items: center; gap: 8px; font-family: system-ui, -apple-system, sans-serif; padding-right: 6px;';
+  el.innerHTML = `
+    <span style="font-size: 12px; font-weight: 800; color: #0b2545;">
+      ${group.count} Complaints at Same Location
+    </span>
+    <span style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: ${group.color}; color: #fff;">
+      ${group.highestUrgency}
+    </span>
+  `;
+  return el;
+}
+
+function buildClusterListPopupHtml(group, includeHeader = true) {
   const rows = group.items
     .map((item) => {
       const style = getUrgencyStyle(item.priority);
@@ -146,8 +160,8 @@ function buildClusterListPopupHtml(group) {
     })
     .join('');
 
-  return `
-    <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 265px; max-width: 310px; padding: 2px; color: #0f172a;">
+  const headerHtml = includeHeader
+    ? `
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0;">
         <span style="font-size: 12px; font-weight: 800; color: #0b2545;">
           ${group.count} Complaints at Same Location
@@ -155,7 +169,12 @@ function buildClusterListPopupHtml(group) {
         <span style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: ${group.color}; color: #fff;">
           ${group.highestUrgency}
         </span>
-      </div>
+      </div>`
+    : '';
+
+  return `
+    <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 265px; max-width: 310px; padding: 2px; color: #0f172a;">
+      ${headerHtml}
       <div style="max-height: 240px; overflow-y: auto; padding-right: 2px;">
         ${rows}
       </div>
@@ -1563,7 +1582,8 @@ export default function AdminHotspotMap() {
         });
 
         const clusterInfoWindow = new window.google.maps.InfoWindow({
-          content: buildClusterListPopupHtml(group)
+          headerContent: buildClusterHeaderElement(group),
+          content: buildClusterListPopupHtml(group, false)
         });
 
         clusterMarker.addListener('mouseover', () => {
@@ -2510,6 +2530,15 @@ export default function AdminHotspotMap() {
             }
             .hotspot-cluster-pin:hover {
               transform: translate(-50%, -50%) scale(1.12) !important;
+            }
+            .gm-style-iw-chr {
+              padding-top: 2px !important;
+              padding-bottom: 4px !important;
+              align-items: center !important;
+            }
+            .gm-style-iw-ch {
+              padding-top: 0 !important;
+              padding-bottom: 0 !important;
             }
           `}</style>
 
