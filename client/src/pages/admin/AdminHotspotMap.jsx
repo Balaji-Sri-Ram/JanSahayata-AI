@@ -35,6 +35,8 @@ import {
 } from './indiaGeoData';
 import { SHOWCASE_INDIAN_GRIEVANCES } from './showcaseIndiaData';
 import GEOBOUNDARIES_ALL_STATES from './geoBoundariesAllStates.json';
+import FilterBar from './FilterBar';
+import MapLegend from './MapLegend';
 
 // Radius options in kilometers
 const RADIUS_OPTIONS = [
@@ -392,7 +394,11 @@ export default function AdminHotspotMap() {
   const [liveGrievances, setLiveGrievances] = useState([]);
   const [loadingLive, setLoadingLive] = useState(true);
   const [selectedRadius, setSelectedRadius] = useState(2.0);
+  const [selectedDepartment, setSelectedDepartment] = useState('All');
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [selectedUrgency, setSelectedUrgency] = useState('All');
+  const [selectedStatus, setSelectedStatus] = useState('All');
+  const [selectedDateRange, setSelectedDateRange] = useState('all');
   const [activeZoneId, setActiveZoneId] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isShowcaseActive, setIsShowcaseActive] = useState(false);
@@ -564,16 +570,61 @@ export default function AdminHotspotMap() {
     return liveGrievances;
   }, [liveGrievances, isShowcaseActive]);
 
-  // ── Pre-compute State Grievance Counts from Real Database ──
+  // ── Filter by Department, Category, Urgency, Status & Date Range ──
+  const attributeFilteredList = useMemo(() => {
+    const now = Date.now();
+    const daysNum = selectedDateRange === 'all' ? null : Number(selectedDateRange);
+    const cutoffMs = daysNum ? now - daysNum * 24 * 60 * 60 * 1000 : null;
+
+    return activeRawList.filter((g) => {
+      if (selectedDepartment !== 'All' && (g.department || 'General') !== selectedDepartment) {
+        return false;
+      }
+      if (selectedCategory !== 'All' && g.category !== selectedCategory) {
+        return false;
+      }
+      if (selectedUrgency !== 'All' && (g.priority || 'Medium') !== selectedUrgency) {
+        return false;
+      }
+      if (selectedStatus !== 'All' && (g.status || 'Submitted') !== selectedStatus) {
+        return false;
+      }
+      if (cutoffMs) {
+        const createdMs = g.created_at ? new Date(g.created_at).getTime() : 0;
+        if (!createdMs || createdMs < cutoffMs) return false;
+      }
+      return true;
+    });
+  }, [activeRawList, selectedDepartment, selectedCategory, selectedUrgency, selectedStatus, selectedDateRange]);
+
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (selectedDepartment !== 'All') count += 1;
+    if (selectedCategory !== 'All') count += 1;
+    if (selectedUrgency !== 'All') count += 1;
+    if (selectedStatus !== 'All') count += 1;
+    if (selectedDateRange !== 'all') count += 1;
+    return count;
+  }, [selectedDepartment, selectedCategory, selectedUrgency, selectedStatus, selectedDateRange]);
+
+  const handleClearFilters = useCallback(() => {
+    setSelectedDepartment('All');
+    setSelectedCategory('All');
+    setSelectedUrgency('All');
+    setSelectedStatus('All');
+    setSelectedDateRange('all');
+  }, []);
+
+  // ── Pre-compute State Grievance Counts from Filtered Dataset ──
   const stateGrievanceCounts = useMemo(() => {
     const counts = {};
-    activeRawList.forEach((g) => {
-      if (g.stateId) {
+    attributeFilteredList.forEach((g) => {
+      if (g.stateId && isValidCoordinate(g.latitude, g.longitude)) {
         counts[g.stateId] = (counts[g.stateId] || 0) + 1;
       }
     });
     return counts;
-  }, [activeRawList]);
+  }, [attributeFilteredList]);
 
   // List of states sorted: states with active grievances first
   const sortedStates = useMemo(() => {
@@ -605,13 +656,13 @@ export default function AdminHotspotMap() {
   // Pre-compute District Grievance Counts for selected state
   const districtGrievanceCounts = useMemo(() => {
     const counts = {};
-    activeRawList.forEach((g) => {
-      if (g.stateId === selectedState && g.districtId) {
+    attributeFilteredList.forEach((g) => {
+      if (g.stateId === selectedState && g.districtId && isValidCoordinate(g.latitude, g.longitude)) {
         counts[g.districtId] = (counts[g.districtId] || 0) + 1;
       }
     });
     return counts;
-  }, [activeRawList, selectedState]);
+  }, [attributeFilteredList, selectedState]);
 
   // ── Searchable Combobox Options for States & Districts ──
   const stateOptions = useMemo(() => {
@@ -632,7 +683,15 @@ export default function AdminHotspotMap() {
     }));
   }, [activeStateObj, availableDistricts, districtGrievanceCounts]);
 
-  // ── Extract Available Categories ──
+  // ── Extract Available Departments & Categories ──
+  const availableDepartments = useMemo(() => {
+    const depts = new Set(['All']);
+    activeRawList.forEach((g) => {
+      if (g.department) depts.add(g.department);
+    });
+    return Array.from(depts);
+  }, [activeRawList]);
+
   const availableCategories = useMemo(() => {
     const cats = new Set(['All']);
     activeRawList.forEach((g) => {
@@ -641,13 +700,10 @@ export default function AdminHotspotMap() {
     return Array.from(cats);
   }, [activeRawList]);
 
-  // ── Filter by Category and 3-Tier Administrative Geography ──
+  // ── Filter by 3-Tier Administrative Geography + GPS Validity ──
   const filteredGrievances = useMemo(() => {
-    return activeRawList.filter((g) => {
+    return attributeFilteredList.filter((g) => {
       if (!isValidCoordinate(g.latitude, g.longitude)) return false;
-      if (selectedCategory !== 'All' && g.category !== selectedCategory) {
-        return false;
-      }
       // State level filtering
       if (adminLevel !== 'national' && selectedState !== 'all' && g.stateId !== selectedState) {
         return false;
@@ -658,7 +714,7 @@ export default function AdminHotspotMap() {
       }
       return true;
     });
-  }, [activeRawList, selectedCategory, adminLevel, selectedState, selectedDistrict]);
+  }, [attributeFilteredList, adminLevel, selectedState, selectedDistrict]);
 
   // ── Compute Spatial Clusters (Haversine Logic) ──
   const clusters = useMemo(() => {
@@ -2250,7 +2306,27 @@ export default function AdminHotspotMap() {
       </div>
 
       {/* ───────────────────────────────────────────────────────────────────────
-          2. SPLIT-SCREEN ARCHITECTURE (Map Left / Zones Ranked Highest to Lowest Right)
+          2. MULTI-FACET FILTER BAR (Department, Category, Urgency, Status, Date)
+      ──────────────────────────────────────────────────────────────────────── */}
+      <FilterBar
+        departments={availableDepartments}
+        categories={availableCategories}
+        selectedDepartment={selectedDepartment}
+        onDepartmentChange={setSelectedDepartment}
+        selectedCategory={selectedCategory}
+        onCategoryChange={setSelectedCategory}
+        selectedUrgency={selectedUrgency}
+        onUrgencyChange={setSelectedUrgency}
+        selectedStatus={selectedStatus}
+        onStatusChange={setSelectedStatus}
+        selectedDateRange={selectedDateRange}
+        onDateRangeChange={setSelectedDateRange}
+        activeFilterCount={activeFilterCount}
+        onClearFilters={handleClearFilters}
+      />
+
+      {/* ───────────────────────────────────────────────────────────────────────
+          3. SPLIT-SCREEN ARCHITECTURE (Map Left / Zones Ranked Highest to Lowest Right)
       ──────────────────────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch scroll-mt-44">
         
@@ -2416,6 +2492,8 @@ export default function AdminHotspotMap() {
             )}
 
           </div>
+
+          <MapLegend />
         </div>
 
         {/* ── Right Column: Interactive State Overview / Numbered Complaint Details ── */}
