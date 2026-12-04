@@ -270,14 +270,14 @@ export function useVoiceCall() {
       setMicCheckLevel(level);
     });
     if (perm.granted) {
-      setMicCheckSecondsLeft(5);
+      setMicCheckSecondsLeft(3);
       micCheckIntervalRef.current = setInterval(() => {
         setMicCheckSecondsLeft((prev) => (prev > 1 ? prev - 1 : 0));
       }, 1000);
       micCheckTimerRef.current = setTimeout(() => {
         stopMicCheck();
         setMicStatus('ready');
-      }, 5000);
+      }, 3000);
     } else if (perm.unsupported) {
       stopMicCheck();
       setMicStatus('unsupported');

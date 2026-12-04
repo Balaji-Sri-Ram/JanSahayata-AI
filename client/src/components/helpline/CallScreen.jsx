@@ -165,7 +165,7 @@ export default function CallScreen({ call }) {
                   )}
                   <span className="text-xs sm:text-sm text-slate-700 font-medium">
                     {call.micStatus === 'checking'
-                      ? `${t('vhMicChecking', langCode)} (${call.micCheckSecondsLeft || 5}s)`
+                      ? `${t('vhMicChecking', langCode)} (${call.micCheckSecondsLeft || 3}s)`
                       : call.micStatus === 'ready'
                       ? t('vhMicReady', langCode)
                       : call.micStatus === 'blocked'
@@ -182,7 +182,7 @@ export default function CallScreen({ call }) {
                   className="gov-btn-secondary min-h-[40px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {call.micStatus === 'checking'
-                    ? `${call.micCheckSecondsLeft || 5}s`
+                    ? `${call.micCheckSecondsLeft || 3}s`
                     : t('vhCheckMicBtn', langCode)}
                 </button>
               </div>
@@ -232,7 +232,7 @@ export default function CallScreen({ call }) {
                           : 'Listening for your voice...'}
                       </span>
                       <span className="text-slate-400 font-medium">
-                        {call.micCheckSecondsLeft || 5}s
+                        {call.micCheckSecondsLeft || 3}s
                       </span>
                     </div>
                   </div>
