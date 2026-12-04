@@ -15,6 +15,7 @@ import {
   getValidKeysForPhase,
   getPreviousPhase,
   matchDepartmentFromSpeech,
+  matchLanguageFromSpeech,
 } from '../services/helplineStateMachine';
 
 function nowTimeLabel() {
@@ -399,12 +400,56 @@ export function useVoiceCall() {
 
   const enterGreeting = useCallback(
     async (langCode = selectedLanguage?.code || 'en') => {
+      const mySession = callSessionRef.current;
       bargeIn();
       setPhase(CALL_PHASES.GREETING);
       await speakPrompt(
         DIALOGUES.welcome[langCode] || DIALOGUES.welcome.en,
         langCode,
-        { staticKey: STATIC_VOICE_KEYS.WELCOME }
+        {
+          staticKey: STATIC_VOICE_KEYS.WELCOME,
+          onSpeechDone: async () => {
+            if (callSessionRef.current !== mySession) return;
+            const caps = voiceService.getCapabilities();
+            if (!caps.sttSupported || isMutedRef.current) return;
+
+            // Let citizen speak "1", "dho", "muudu", "English", "Hindi", "Telugu", etc.
+            await voiceService.startListening({
+              langCode,
+              muted: isMutedRef.current,
+              continuous: false,
+              onStart: () => {
+                if (callSessionRef.current === mySession) {
+                  setOrbState('listening');
+                }
+              },
+              onLevel: (lvl) => {
+                if (callSessionRef.current === mySession) {
+                  setAudioLevel(lvl);
+                }
+              },
+              onFinalTranscript: (spoken) => {
+                if (callSessionRef.current !== mySession) return;
+                const matchedKey = matchLanguageFromSpeech(spoken);
+                if (matchedKey) {
+                  chooseLanguageRef.current?.(matchedKey);
+                }
+              },
+              onError: () => {
+                if (callSessionRef.current === mySession) {
+                  setAudioLevel(0);
+                  setOrbState('waiting');
+                }
+              },
+              onEnd: () => {
+                if (callSessionRef.current === mySession) {
+                  setAudioLevel(0);
+                  setOrbState('waiting');
+                }
+              },
+            });
+          },
+        }
       );
     },
     [bargeIn, selectedLanguage, speakPrompt]
@@ -658,6 +703,7 @@ export function useVoiceCall() {
     setPhase(CALL_PHASES.IDLE);
   }, [bargeIn]);
 
+  const chooseLanguageRef = useRef(null);
   const chooseLanguage = useCallback(
     async (langKeyOrCode) => {
       const langObj =
@@ -676,6 +722,7 @@ export function useVoiceCall() {
     },
     [appendMessage, bargeIn, enterDepartment, phase]
   );
+  chooseLanguageRef.current = chooseLanguage;
 
   const chooseDepartment = useCallback(
     async (dept) => {
