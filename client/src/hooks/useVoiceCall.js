@@ -403,97 +403,64 @@ export function useVoiceCall() {
     async (langCode = selectedLanguage?.code || 'en') => {
       const mySession = callSessionRef.current;
       bargeIn();
-      const myToken = promptTokenRef.current;
       setPhase(CALL_PHASES.GREETING);
 
       const displayPrompt = WELCOME_LANGUAGE_SEGMENTS.map((s) => s.text).join(' ');
-      setLastPrompt({ text: displayPrompt, langCode, staticKey: STATIC_VOICE_KEYS.WELCOME });
-      appendMessage('assistant', displayPrompt);
 
-      if (speakerOnRef.current) {
-        setOrbState('thinking');
-        for (const seg of WELCOME_LANGUAGE_SEGMENTS) {
-          if (callSessionRef.current !== mySession || promptTokenRef.current !== myToken) {
-            return;
-          }
-          await voiceService.speak(seg.text, {
-            langCode: seg.langCode,
-            speakerEnabled: speakerOnRef.current,
-            onFetching: () => {
-              if (callSessionRef.current === mySession && promptTokenRef.current === myToken) {
-                setOrbState('thinking');
-              }
-            },
+      await speakPrompt(displayPrompt, langCode, {
+        onSpeechDone: async () => {
+          if (callSessionRef.current !== mySession) return;
+          const caps = voiceService.getCapabilities();
+          if (!caps.sttSupported || isMutedRef.current) return;
+
+          let matchedAlready = false;
+          const tryMatchLanguage = (spoken) => {
+            if (matchedAlready || callSessionRef.current !== mySession) return;
+            const matchedKey = matchLanguageFromSpeech(spoken);
+            if (matchedKey) {
+              matchedAlready = true;
+              chooseLanguageRef.current?.(matchedKey);
+            }
+          };
+
+          // Listen for spoken "1", "dho", "moodu", "English", "Hindi", "Telugu", etc.
+          await voiceService.startListening({
+            langCode,
+            muted: isMutedRef.current,
+            continuous: false,
             onStart: () => {
-              if (callSessionRef.current === mySession && promptTokenRef.current === myToken) {
-                setOrbState('speaking');
+              if (callSessionRef.current === mySession) {
+                setOrbState('listening');
               }
             },
             onLevel: (lvl) => {
-              if (callSessionRef.current === mySession && promptTokenRef.current === myToken) {
+              if (callSessionRef.current === mySession) {
                 setAudioLevel(lvl);
               }
             },
+            onInterimTranscript: (interim) => {
+              tryMatchLanguage(interim);
+            },
+            onFinalTranscript: (spoken) => {
+              tryMatchLanguage(spoken);
+            },
+            onError: () => {
+              if (callSessionRef.current === mySession) {
+                setAudioLevel(0);
+                setOrbState('waiting');
+              }
+            },
+            onEnd: () => {
+              if (callSessionRef.current === mySession) {
+                setAudioLevel(0);
+                setOrbState('waiting');
+              }
+            },
           });
-        }
-      }
-
-      if (callSessionRef.current !== mySession || promptTokenRef.current !== myToken) {
-        return;
-      }
-
-      setAudioLevel(0);
-      setOrbState('waiting');
-
-      const caps = voiceService.getCapabilities();
-      if (!caps.sttSupported || isMutedRef.current) return;
-
-      let matchedAlready = false;
-      const tryMatchLanguage = (spoken) => {
-        if (matchedAlready || callSessionRef.current !== mySession) return;
-        const matchedKey = matchLanguageFromSpeech(spoken);
-        if (matchedKey) {
-          matchedAlready = true;
-          chooseLanguageRef.current?.(matchedKey);
-        }
-      };
-
-      // Listen for spoken "1", "dho", "moodu", "English", "Hindi", "Telugu", etc.
-      await voiceService.startListening({
-        langCode,
-        muted: isMutedRef.current,
-        continuous: false,
-        onStart: () => {
-          if (callSessionRef.current === mySession) {
-            setOrbState('listening');
-          }
-        },
-        onLevel: (lvl) => {
-          if (callSessionRef.current === mySession) {
-            setAudioLevel(lvl);
-          }
-        },
-        onInterimTranscript: (interim) => {
-          tryMatchLanguage(interim);
-        },
-        onFinalTranscript: (spoken) => {
-          tryMatchLanguage(spoken);
-        },
-        onError: () => {
-          if (callSessionRef.current === mySession) {
-            setAudioLevel(0);
-            setOrbState('waiting');
-          }
-        },
-        onEnd: () => {
-          if (callSessionRef.current === mySession) {
-            setAudioLevel(0);
-            setOrbState('waiting');
-          }
         },
       });
     },
-    [appendMessage, bargeIn, selectedLanguage]
+    [bargeIn, selectedLanguage, speakPrompt]
   );
 
   const enterConfirmDepartment = useCallback(
