@@ -2,46 +2,17 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import EmblemLogo from './EmblemLogo';
 import { ExternalLink } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+
+export function getFormattedCurrentDate() {
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yyyy = now.getFullYear();
+  return `${dd}-${mm}-${yyyy}`;
+}
 
 export default function Footer() {
-  const currentDate = '29-10-2026';
-  const { role } = useAuth();
-
-  const isSuperAdmin = role === 'SUPER_ADMIN';
-  const isEmployee = role === 'EMPLOYEE';
-
-  const servicesHeading = isSuperAdmin
-    ? 'Directorate Services'
-    : isEmployee
-    ? 'Department Services'
-    : 'Citizen Services';
-
-  const serviceLinks = isSuperAdmin
-    ? [
-        { to: '/admin/dashboard?tab=overview', label: 'Directorate Overview' },
-        { to: '/admin/dashboard?tab=complaints', label: 'All Grievances' },
-        { to: '/admin/dashboard?tab=hotspots', label: 'Hotspot Map' },
-        { to: '/admin/dashboard?tab=activity', label: 'Audit Trail' },
-        { to: '/admin/dashboard?tab=employees', label: 'Staff Directory' },
-        { to: '/admin/dashboard?tab=citizens', label: 'Citizens Registry' },
-      ]
-    : isEmployee
-    ? [
-        { to: '/staff/dashboard', label: 'Department Dashboard' },
-        { to: '/staff/complaints', label: 'Department Inbox' },
-        { to: '/track', label: 'Track Grievance Status' },
-        { to: '/help?tab=citizen-charter', label: 'Escalation Matrix' },
-        { to: '/help', label: 'Official Help & SLAs' },
-      ]
-    : [
-        { to: '/report', label: 'Lodge Public Grievance' },
-        { to: '/voice-helpline', label: 'AI Voice Assistance Helpline' },
-        { to: '/track', label: 'Track Grievance Status' },
-        { to: '/my-complaints', label: 'My Grievances Hub' },
-        { to: '/help', label: 'Citizen Charter & SLAs' },
-        { to: '/help', label: 'Resolution Verification Rights' },
-      ];
+  const currentDate = getFormattedCurrentDate();
 
   return (
     <footer className="bg-[#040c17] text-slate-300 text-xs border-t-4 border-[#e86100] mt-auto">
@@ -76,19 +47,42 @@ export default function Footer() {
 
           </div>
 
-          {/* Role-Aware Services Column */}
+          {/* Citizen Services */}
           <div>
             <h4 className="text-white font-bold text-xs uppercase tracking-wider mb-3.5 pb-1 border-b border-slate-700/60">
-              {servicesHeading}
+              Citizen Services
             </h4>
             <ul className="space-y-2 text-slate-400">
-              {serviceLinks.map((item) => (
-                <li key={item.label}>
-                  <Link to={item.to} className="hover:text-amber-300 transition-colors flex items-center gap-1">
-                    <span>{item.label}</span>
-                  </Link>
-                </li>
-              ))}
+              <li>
+                <Link to="/report" className="hover:text-amber-300 transition-colors flex items-center gap-1">
+                  <span>Lodge Public Grievance</span>
+                </Link>
+              </li>
+              <li>
+                <Link to="/voice-helpline" className="hover:text-amber-300 transition-colors flex items-center gap-1">
+                  <span>AI Voice Assistance Helpline</span>
+                </Link>
+              </li>
+              <li>
+                <Link to="/track" className="hover:text-amber-300 transition-colors flex items-center gap-1">
+                  <span>Track Grievance Status</span>
+                </Link>
+              </li>
+              <li>
+                <Link to="/my-complaints" className="hover:text-amber-300 transition-colors flex items-center gap-1">
+                  <span>My Grievances Hub</span>
+                </Link>
+              </li>
+              <li>
+                <Link to="/help" className="hover:text-amber-300 transition-colors flex items-center gap-1">
+                  <span>Citizen Charter & SLAs</span>
+                </Link>
+              </li>
+              <li>
+                <Link to="/help" className="hover:text-amber-300 transition-colors flex items-center gap-1">
+                  <span>Resolution Verification Rights</span>
+                </Link>
+              </li>
             </ul>
           </div>
 
