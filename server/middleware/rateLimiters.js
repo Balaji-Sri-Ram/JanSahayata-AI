@@ -61,3 +61,21 @@ export const aiUserLimiter = rateLimit({
     message: 'AI request limit reached (20 requests per hour). Please try again later.'
   }
 });
+
+export const complaintCreateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    if (req.user?._id) {
+      return `cmp:${String(req.user._id)}`;
+    }
+    return `cmp-ip:${req.ip || 'unknown'}`;
+  },
+  validate: { keyGeneratorIpFallback: false },
+  message: {
+    success: false,
+    message: 'Too many complaint submissions. Please wait a few minutes before trying again.'
+  }
+});

@@ -3,13 +3,13 @@ import { previewAiAnalysis, transcribeAudio } from '../controllers/complaintCont
 import { DEPARTMENTS } from '../config/departments.js';
 import { upload, validateUploadedFiles } from '../middleware/upload.js';
 import { synthesizeTts, validateTtsInput } from '../services/ai/ttsService.js';
-import { authenticateUser } from '../middleware/auth.js';
+import { optionalAuth } from '../middleware/auth.js';
 import { aiUserLimiter } from '../middleware/rateLimiters.js';
 
 const router = express.Router();
 
-// Require authentication on all AI routes
-router.use(authenticateUser);
+// Attach authenticated user if present; allow public emergency AI helpline access with rate limiting
+router.use(optionalAuth);
 
 router.post('/preview-analysis', aiUserLimiter, previewAiAnalysis);
 router.post('/transcribe', aiUserLimiter, upload.single('audio'), validateUploadedFiles, transcribeAudio);

@@ -108,24 +108,10 @@ export default function App() {
           {/* Public Complaint Tracking (works without auth) */}
           <Route path="/complaint/:id" element={<ComplaintDetails />} />
 
-          {/* Authenticated Complaint Filing & AI Voice Helpline */}
-          <Route
-            path="/report"
-            element={
-              <ProtectedRoute allowedRoles={['CITIZEN', 'EMPLOYEE', 'SUPER_ADMIN']}>
-                <ReportProblem />
-              </ProtectedRoute>
-            }
-          />
+          {/* Public Emergency Complaint Filing & AI Voice Helpline (No login required) */}
+          <Route path="/report" element={<ReportProblem />} />
           <Route path="/report-problem" element={<Navigate to="/report" replace />} />
-          <Route
-            path="/voice-helpline"
-            element={
-              <ProtectedRoute allowedRoles={['CITIZEN', 'EMPLOYEE', 'SUPER_ADMIN']}>
-                <VoiceHelpline />
-              </ProtectedRoute>
-            }
-          />
+          <Route path="/voice-helpline" element={<VoiceHelpline />} />
           <Route path="/ai-helpline" element={<Navigate to="/voice-helpline" replace />} />
 
           {/* Citizen Protected Routes */}

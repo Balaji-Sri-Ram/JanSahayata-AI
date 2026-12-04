@@ -106,6 +106,24 @@ This file tracks all security audit findings, implemented fixes, verification re
 
 ---
 
+## Entry 4 — 2026-12-04: Public Emergency Complaint Filing & AI Voice Helpline
+
+### 1. What Changed
+- **Emergency Complaint Filing (`server/routes/complaintRoutes.js`, `server/controllers/complaintController.js`, `server/middleware/rateLimiters.js`):**
+  - Restored `optionalAuth` on `POST /api/complaints` so citizens can file emergency grievances without logging in.
+  - Added `complaintCreateLimiter` (15 submissions per 15 minutes per user/IP).
+  - Compensating controls preserved: when logged in, `citizenId` and `citizenDetails` are taken strictly from `req.user` (ignoring body spoofing); when unauthenticated, `citizenId` is forced to `'CITIZEN-GUEST'` (preventing attachment to any user's account); `validateUploadedFiles` (magic-byte check) and `validateBody(createComplaintSchema)` (3000-char limit) remain enforced.
+- **Public AI Voice Helpline (`server/routes/aiRoutes.js`):**
+  - Switched `aiRoutes.js` from `authenticateUser` to `optionalAuth` so the AI voice helpline works for emergency callers without login, while retaining `aiUserLimiter` (20 req/hr per user or IP), `validateUploadedFiles` on `/transcribe`, and 3000-char text limits.
+- **Client Routes (`client/src/App.jsx`):**
+  - Restored `/report` and `/voice-helpline` as public routes without `<ProtectedRoute>`.
+
+### 2. Verification
+- `cd server && npm test`: **7/7** Jest tests passed.
+- `cd client && npm run build`: Vite production build succeeded cleanly.
+
+---
+
 ## Template for Future Entries
 
 ```markdown

@@ -11,7 +11,8 @@ import {
   sendComplaintTrackingEmail
 } from '../controllers/complaintController.js';
 import { complaintUpload, validateUploadedFiles } from '../middleware/upload.js';
-import { authenticateUser } from '../middleware/auth.js';
+import { authenticateUser, optionalAuth } from '../middleware/auth.js';
+import { complaintCreateLimiter } from '../middleware/rateLimiters.js';
 import {
   validateBody,
   validateParams,
@@ -29,8 +30,8 @@ const router = express.Router();
 // Public tracking route (returns ONLY complaintId, status, department, and timeline)
 router.get('/track/:id', validateParams(complaintIdParamSchema), trackComplaintPublic);
 
-// Authenticated Citizen / Authorized routes
-router.post('/', authenticateUser, complaintUpload, validateUploadedFiles, validateBody(createComplaintSchema), createComplaint);
+// Public emergency complaint filing (optionalAuth; ignores spoofed citizenId)
+router.post('/', optionalAuth, complaintCreateLimiter, complaintUpload, validateUploadedFiles, validateBody(createComplaintSchema), createComplaint);
 router.get('/citizen/:citizenId', authenticateUser, validateParams(citizenIdParamSchema), getComplaintsByCitizen);
 router.get('/:id', authenticateUser, validateParams(complaintIdParamSchema), getComplaintById);
 router.put('/:id', authenticateUser, validateParams(complaintIdParamSchema), validateBody(updateComplaintSchema), updateComplaintByCitizen);

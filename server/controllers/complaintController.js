@@ -68,7 +68,10 @@ export const createComplaint = async (req, res) => {
       urgency,
       locationAddress,
       latitude,
-      longitude
+      longitude,
+      citizenName,
+      citizenEmail,
+      citizenPhone
     } = req.body;
 
     // Process file attachments
@@ -132,12 +135,18 @@ export const createComplaint = async (req, res) => {
 
     const finalUrgency = urgency || aiPipelineResult.suggestedUrgency || 'Medium';
 
-    const finalCitizenId = String(req.user._id);
-    const finalCitizenDetails = {
-      name: req.user.name || 'Citizen',
-      email: req.user.email || '',
-      phone: req.user.phone || ''
-    };
+    const finalCitizenId = req.user ? String(req.user._id) : 'CITIZEN-GUEST';
+    const finalCitizenDetails = req.user
+      ? {
+          name: req.user.name || 'Citizen',
+          email: req.user.email || '',
+          phone: req.user.phone || ''
+        }
+      : {
+          name: (typeof citizenName === 'string' && citizenName.trim()) ? citizenName.trim().slice(0, 120) : 'Citizen (Emergency)',
+          email: (typeof citizenEmail === 'string' && citizenEmail.trim()) ? citizenEmail.trim().toLowerCase().slice(0, 254) : '',
+          phone: (typeof citizenPhone === 'string' && citizenPhone.trim()) ? citizenPhone.trim().slice(0, 20) : ''
+        };
 
     const newComplaint = new Complaint({
       complaintId,
