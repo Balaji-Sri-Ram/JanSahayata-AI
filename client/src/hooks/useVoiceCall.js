@@ -47,6 +47,8 @@ export function useVoiceCall() {
   const [activeKey, setActiveKey] = useState(null);
   const [capabilities, setCapabilities] = useState(() => voiceService.getCapabilities());
   const [micStatus, setMicStatus] = useState('idle'); // idle | checking | ready | blocked | unsupported
+  const [micCheckLevel, setMicCheckLevel] = useState(0);
+  const [micCheckSecondsLeft, setMicCheckSecondsLeft] = useState(0);
   const [voiceError, setVoiceError] = useState(null);
 
   // Collected complaint inputs
@@ -82,6 +84,8 @@ export function useVoiceCall() {
   const isMutedRef = useRef(isMuted);
   const timerIntervalRef = useRef(null);
   const keyFlashTimeoutRef = useRef(null);
+  const micCheckTimerRef = useRef(null);
+  const micCheckIntervalRef = useRef(null);
   const lastSubmittedSpeechRef = useRef('');
 
   useEffect(() => {
@@ -109,6 +113,8 @@ export function useVoiceCall() {
       promptTokenRef.current += 1;
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
       if (keyFlashTimeoutRef.current) clearTimeout(keyFlashTimeoutRef.current);
+      if (micCheckTimerRef.current) clearTimeout(micCheckTimerRef.current);
+      if (micCheckIntervalRef.current) clearInterval(micCheckIntervalRef.current);
       voiceService.cleanup();
     };
   }, []);
@@ -237,7 +243,22 @@ export function useVoiceCall() {
     [appendMessage]
   );
 
+  const stopMicCheck = useCallback(() => {
+    if (micCheckTimerRef.current) {
+      clearTimeout(micCheckTimerRef.current);
+      micCheckTimerRef.current = null;
+    }
+    if (micCheckIntervalRef.current) {
+      clearInterval(micCheckIntervalRef.current);
+      micCheckIntervalRef.current = null;
+    }
+    voiceService.stopMicAnalyser();
+    setMicCheckLevel(0);
+    setMicCheckSecondsLeft(0);
+  }, []);
+
   const runMicCheck = useCallback(async () => {
+    stopMicCheck();
     const caps = voiceService.getCapabilities();
     setCapabilities(caps);
     if (!caps.sttSupported && !caps.micApiSupported) {
@@ -245,16 +266,27 @@ export function useVoiceCall() {
       return { granted: false, unsupported: true };
     }
     setMicStatus('checking');
-    const perm = await voiceService.checkMicrophonePermission();
+    const perm = await voiceService.startMicLevelTest((level) => {
+      setMicCheckLevel(level);
+    });
     if (perm.granted) {
-      setMicStatus('ready');
+      setMicCheckSecondsLeft(5);
+      micCheckIntervalRef.current = setInterval(() => {
+        setMicCheckSecondsLeft((prev) => (prev > 1 ? prev - 1 : 0));
+      }, 1000);
+      micCheckTimerRef.current = setTimeout(() => {
+        stopMicCheck();
+        setMicStatus('ready');
+      }, 5000);
     } else if (perm.unsupported) {
+      stopMicCheck();
       setMicStatus('unsupported');
     } else {
+      stopMicCheck();
       setMicStatus('blocked');
     }
     return perm;
-  }, []);
+  }, [stopMicCheck]);
 
   const enterReview = useCallback(
     async (capturedText, langObj, deptObj) => {
@@ -662,6 +694,7 @@ export function useVoiceCall() {
 
   const startCall = useCallback(
     async (overrideLang = selectedLanguage) => {
+      stopMicCheck();
       const caps = voiceService.getCapabilities();
       setCapabilities(caps);
 
@@ -999,6 +1032,8 @@ export function useVoiceCall() {
     activeKey,
     capabilities,
     micStatus,
+    micCheckLevel,
+    micCheckSecondsLeft,
     voiceError,
     selectedLanguage,
     selectedDepartment,
@@ -1028,6 +1063,7 @@ export function useVoiceCall() {
     submittedComplaint,
     copiedRefId,
     runMicCheck,
+    stopMicCheck,
     startCall,
     endCall,
     chooseLanguage,

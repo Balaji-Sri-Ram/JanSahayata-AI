@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -40,7 +40,7 @@ import { useAuth } from '../../context/AuthContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
 import AdminEmailRequestsTab from './AdminEmailRequestsTab';
-import AdminHotspotMap from './AdminHotspotMap';
+const AdminHotspotMap = lazy(() => import('./AdminHotspotMap'));
 
 // ─── Register Employee Modal (Spacious Modern Government Card) ────────────────
 function CreateEmployeeModal({ onClose, onCreated }) {
@@ -765,6 +765,39 @@ export default function AdminDashboard() {
 
   // Active view: 'overview' | 'complaints' | 'citizens' | 'employees' | 'activity' | 'email-requests'
   const activeTab = searchParams.get('tab') || 'overview';
+
+  // Background-preload Hotspot Map chunk and map SDK so opening the Hotspots tab is fast
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      import('./AdminHotspotMap').catch(() => {});
+      const googleKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '').trim();
+      if (googleKey) {
+        if (!window.google?.maps && !document.getElementById('google-maps-js')) {
+          const script = document.createElement('script');
+          script.id = 'google-maps-js';
+          script.src = `https://maps.googleapis.com/maps/api/js?key=${googleKey}&libraries=geometry`;
+          script.async = true;
+          document.body.appendChild(script);
+        }
+      } else {
+        if (!document.getElementById('leaflet-css')) {
+          const link = document.createElement('link');
+          link.id = 'leaflet-css';
+          link.rel = 'stylesheet';
+          link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+          document.head.appendChild(link);
+        }
+        if (!window.L && !document.getElementById('leaflet-js')) {
+          const script = document.createElement('script');
+          script.id = 'leaflet-js';
+          script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+          script.async = true;
+          document.body.appendChild(script);
+        }
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, []);
 
   // Filters for All Grievances
   const [searchFilter, setSearchFilter] = useState('');
@@ -2146,7 +2179,16 @@ export default function AdminDashboard() {
           VIEW 6: GRIEVANCE HOTSPOT & AREA CLUSTERING MAP (?tab=hotspots)
       ──────────────────────────────────────────────────────────────────────── */}
       {activeTab === 'hotspots' && (
-        <AdminHotspotMap />
+        <Suspense
+          fallback={
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 flex items-center justify-center gap-2 text-xs font-bold text-slate-600">
+              <RefreshCw className="w-4 h-4 animate-spin text-amber-500" />
+              <span>Loading Hotspot Map...</span>
+            </div>
+          }
+        >
+          <AdminHotspotMap />
+        </Suspense>
       )}
 
     </div>

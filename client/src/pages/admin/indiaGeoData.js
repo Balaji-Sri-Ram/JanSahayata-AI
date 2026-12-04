@@ -5379,7 +5379,57 @@ export function detectComplaintTerritory(complaint) {
   const lat = Number(complaint.latitude || complaint.location?.latitude || 0);
   const lng = Number(complaint.longitude || complaint.location?.longitude || 0);
 
-  // 1. HIGHEST PRIORITY: District Keyword Text Matching across all Indian States & Districts
+  // 1. HIGHEST PRIORITY: Actual GPS Coordinates so map pins always match their assigned state/district
+  if (lat && lng && !Number.isNaN(lat) && !Number.isNaN(lng)) {
+    let closestInBounds = null;
+    let minInBoundsDist = Infinity;
+    let closestAny = null;
+    let minAnyDist = Infinity;
+
+    for (const state of INDIAN_STATES) {
+      const b = state.bounds;
+      const inBounds =
+        Array.isArray(b) &&
+        b.length === 2 &&
+        lat >= b[0][0] &&
+        lat <= b[1][0] &&
+        lng >= b[0][1] &&
+        lng <= b[1][1];
+
+      for (const dist of state.districts) {
+        if (dist.center && dist.center[0] && dist.center[1]) {
+          const d = Math.hypot(lat - dist.center[0], lng - dist.center[1]);
+          if (inBounds && d < minInBoundsDist) {
+            minInBoundsDist = d;
+            closestInBounds = {
+              stateId: state.id,
+              stateName: state.name,
+              districtId: dist.id,
+              districtName: dist.name
+            };
+          }
+          if (d < minAnyDist) {
+            minAnyDist = d;
+            closestAny = {
+              stateId: state.id,
+              stateName: state.name,
+              districtId: dist.id,
+              districtName: dist.name
+            };
+          }
+        }
+      }
+    }
+
+    if (closestInBounds) {
+      return closestInBounds;
+    }
+    if (closestAny && minAnyDist < 1.5) {
+      return closestAny;
+    }
+  }
+
+  // 2. SECOND PRIORITY: District Keyword Text Matching across all Indian States & Districts (when GPS is missing/outside India)
   for (const state of INDIAN_STATES) {
     for (const dist of state.districts) {
       if (dist.keywords && dist.keywords.some((kw) => textCorpus.includes(kw))) {
@@ -5393,7 +5443,7 @@ export function detectComplaintTerritory(complaint) {
     }
   }
 
-  // 2. SECOND PRIORITY: State Name Keyword Text Matching
+  // 3. THIRD PRIORITY: State Name Keyword Text Matching
   for (const state of INDIAN_STATES) {
     if (textCorpus.includes(state.name.toLowerCase()) || textCorpus.includes(state.id)) {
       for (const dist of state.districts) {
@@ -5412,33 +5462,6 @@ export function detectComplaintTerritory(complaint) {
         districtId: state.districts[0]?.id || 'all',
         districtName: state.districts[0]?.name || `${state.name} Urban`
       };
-    }
-  }
-
-  // 3. THIRD PRIORITY: Closest GPS Centroid Proximity (within ~100 km)
-  if (lat && lng && !isNaN(lat) && !isNaN(lng)) {
-    let closestDist = null;
-    let minDistance = Infinity;
-
-    for (const state of INDIAN_STATES) {
-      for (const dist of state.districts) {
-        if (dist.center && dist.center[0] && dist.center[1]) {
-          const d = Math.hypot(lat - dist.center[0], lng - dist.center[1]);
-          if (d < minDistance) {
-            minDistance = d;
-            closestDist = {
-              stateId: state.id,
-              stateName: state.name,
-              districtId: dist.id,
-              districtName: dist.name
-            };
-          }
-        }
-      }
-    }
-
-    if (closestDist && minDistance < 1.0) {
-      return closestDist;
     }
   }
 

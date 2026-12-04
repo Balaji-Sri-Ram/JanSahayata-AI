@@ -32,7 +32,20 @@ import {
   getStateBoundaryPolygon
 } from './indiaGeoData';
 import { SHOWCASE_INDIAN_GRIEVANCES } from './showcaseIndiaData';
-import GEOBOUNDARIES_ALL_STATES from './geoBoundariesAllStates.json';
+
+// Lazy-loaded 923 KB state GeoJSON so initial map & bundle load stay fast
+let cachedGeoBoundaries = null;
+let geoBoundariesPromise = null;
+function loadGeoBoundaries() {
+  if (cachedGeoBoundaries) return Promise.resolve(cachedGeoBoundaries);
+  if (!geoBoundariesPromise) {
+    geoBoundariesPromise = import('./geoBoundariesAllStates.json').then((mod) => {
+      cachedGeoBoundaries = mod.default || mod;
+      return cachedGeoBoundaries;
+    });
+  }
+  return geoBoundariesPromise;
+}
 
 const MAX_CLUSTER_ZOOM = 17;
 const PIXEL_CLUSTER_THRESHOLD = 45;
@@ -289,8 +302,8 @@ const INDIA_TIGHT_BOUNDS = {
 const INDIA_MIN_ZOOM = 4.55;
 
 // Compute exact tight geographic bounding box from official GeoJSON border so entire state border fits cleanly
-function getStateGeoBounds(stateId, fallbackStateObj) {
-  const feat = GEOBOUNDARIES_ALL_STATES.features.find((f) => f.id === stateId);
+function getStateGeoBounds(stateId, fallbackStateObj, geoJson = cachedGeoBoundaries) {
+  const feat = geoJson?.features?.find((f) => f.id === stateId);
   let minLat = Infinity;
   let maxLat = -Infinity;
   let minLng = Infinity;
@@ -593,6 +606,30 @@ export default function AdminHotspotMap() {
   const envGoogleKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '').trim();
   const hasGoogleMapsKey = Boolean(envGoogleKey);
   const [mapProvider, setMapProvider] = useState(hasGoogleMapsKey ? 'google' : 'leaflet');
+  const [geoBoundaries, setGeoBoundaries] = useState(cachedGeoBoundaries);
+
+  useEffect(() => {
+    if (geoBoundaries) return;
+    let cancelled = false;
+    const startLoad = () => {
+      loadGeoBoundaries()
+        .then((data) => {
+          if (!cancelled) setGeoBoundaries(data);
+        })
+        .catch(() => {});
+    };
+    if (adminLevel !== 'national') {
+      startLoad();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const timer = setTimeout(startLoad, 150);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [geoBoundaries, adminLevel]);
 
   const navigate = useNavigate();
 
@@ -749,12 +786,15 @@ export default function AdminHotspotMap() {
   }, [activeRawList]);
 
   const availableCategories = useMemo(() => {
+    if (selectedDepartment === 'All') return ['All'];
     const cats = new Set(['All']);
     activeRawList.forEach((g) => {
-      if (g.category) cats.add(g.category);
+      if (g.department === selectedDepartment && g.category) {
+        cats.add(g.category);
+      }
     });
     return Array.from(cats);
-  }, [activeRawList]);
+  }, [activeRawList, selectedDepartment]);
 
   const availableStatuses = useMemo(() => {
     const sts = new Set(['All']);
@@ -773,6 +813,11 @@ export default function AdminHotspotMap() {
     if (selectedDateRange !== 'all') count += 1;
     return count;
   }, [selectedDepartment, selectedCategory, selectedUrgency, selectedStatus, selectedDateRange]);
+
+  const handleDepartmentChange = useCallback((dept) => {
+    setSelectedDepartment(dept);
+    setSelectedCategory('All');
+  }, []);
 
   const handleClearFilters = useCallback(() => {
     setSelectedDepartment('All');
@@ -999,8 +1044,13 @@ export default function AdminHotspotMap() {
       clearGoogleAnimTimers();
 
       const applyCameraStep = (stepZoom, isFinal) => {
-        map.setZoom(stepZoom);
-        map.setCenter({ lat, lng });
+        if (!animateTraverse) {
+          map.setCenter({ lat, lng });
+          map.setZoom(stepZoom);
+        } else {
+          map.panTo({ lat, lng });
+          map.setZoom(stepZoom);
+        }
         if (isFinal && isStateEntry) {
           enteredStateZoomRef.current = stepZoom;
           autoResetArmedRef.current = true;
@@ -1084,14 +1134,20 @@ export default function AdminHotspotMap() {
       setSelectedState(stateId);
       setSelectedDistrict(districtId);
 
-      // 1. National Level: Simple, clean zoom out to Whole India without multi-step blink
+      // 1. National Level: Smoothly zoom out to Whole India
       if (level === 'national') {
         const indiaCam = computeBoundsCenterAndZoom(INDIA_TIGHT_BOUNDS, mapContainerRef.current, 16, 5.4);
         if (mapProvider === 'leaflet' && leafletMapRef.current && window.L) {
-          leafletMapRef.current.setView([indiaCam.lat, indiaCam.lng], indiaCam.zoom, { animate: true });
+          leafletMapRef.current.stop();
+          leafletMapRef.current.flyTo([indiaCam.lat, indiaCam.lng], indiaCam.zoom, {
+            duration: 0.65,
+            easeLinearity: 0.25
+          });
         } else if (mapProvider === 'google' && googleMapRef.current && window.google?.maps) {
-          googleMapRef.current.setZoom(indiaCam.zoom);
-          googleMapRef.current.setCenter({ lat: indiaCam.lat, lng: indiaCam.lng });
+          traverseAndZoomGoogleMap(googleMapRef.current, indiaCam.lat, indiaCam.lng, indiaCam.zoom, {
+            animateTraverse: true,
+            isStateEntry: false
+          });
         }
         return;
       }
@@ -1385,8 +1441,10 @@ export default function AdminHotspotMap() {
         autoResetArmedRef.current = false;
         enteredStateZoomRef.current = null;
         const indiaCam = computeBoundsCenterAndZoom(INDIA_TIGHT_BOUNDS, container, 16, 5.4);
-        map.setZoom(indiaCam.zoom);
-        map.setCenter({ lat: indiaCam.lat, lng: indiaCam.lng });
+        traverseAndZoomGoogleMap(map, indiaCam.lat, indiaCam.lng, indiaCam.zoom, {
+          animateTraverse: true,
+          isStateEntry: false
+        });
       }
     }
 
@@ -1477,7 +1535,7 @@ export default function AdminHotspotMap() {
 
     // ── MODE 2: STATE / DISTRICT ZOOM (Entire world outside selected state becomes black shadow + Selected state stays 100% normal & highlighted) ──
     if (activeStateObj) {
-      const selectedFeature = GEOBOUNDARIES_ALL_STATES.features.find((f) => f.id === activeStateObj.id);
+      const selectedFeature = geoBoundaries?.features?.find((f) => f.id === activeStateObj.id);
       const fallbackBoundary = getStateBoundaryPolygon(activeStateObj.id);
       const holeRingsCCW = getStateHoleRingsCCW(selectedFeature, fallbackBoundary);
 
@@ -1583,19 +1641,22 @@ export default function AdminHotspotMap() {
           infoWindow
         });
       } else {
-        const baseScale = Math.min(22, 15 + Math.floor(group.count / 3));
-        const clusterLabel = `Cluster of ${group.count} complaints, click to zoom`;
+        const normalScale = 1.1 + Math.min(0.45, Math.floor(group.count / 3) * 0.1);
+        const clusterLabel = `${group.count} complaints at same location, click to view or zoom`;
+        const clusterBadgeText = `×${group.count}`;
         const normalIcon = {
-          path: window.google.maps.SymbolPath.CIRCLE,
-          scale: baseScale,
-          fillColor: group.color,
+          path: 'M -10,-14 H 10 Q 14,-14 14,-10 V 10 Q 14,14 10,14 H -10 Q -14,14 -14,10 V -10 Q -14,-14 -10,-14 Z',
+          scale: normalScale,
+          anchor: new window.google.maps.Point(0, 0),
+          labelOrigin: new window.google.maps.Point(0, 0),
+          fillColor: '#1e1b4b',
           fillOpacity: 0.96,
           strokeColor: '#FFFFFF',
           strokeWeight: 3
         };
         const hoverIcon = {
           ...normalIcon,
-          scale: baseScale * 1.12
+          scale: normalScale * 1.12
         };
 
         const clusterMarker = new window.google.maps.Marker({
@@ -1605,7 +1666,7 @@ export default function AdminHotspotMap() {
           cursor: 'pointer',
           zIndex: 50 + group.count,
           label: {
-            text: String(group.count),
+            text: clusterBadgeText,
             color: '#FFFFFF',
             fontWeight: 'bold',
             fontSize: '12px'
@@ -1673,7 +1734,7 @@ export default function AdminHotspotMap() {
         });
       }
     });
-  }, [numberedGrievances, activeRawList, adminLevel, selectedState, selectedDistrict, activeStateObj, stateGrievanceCounts, mapProvider, googleLoaded, mapZoomVersion]);
+  }, [numberedGrievances, activeRawList, adminLevel, selectedState, selectedDistrict, activeStateObj, stateGrievanceCounts, mapProvider, googleLoaded, mapZoomVersion, geoBoundaries]);
 
   // ── Render Map Pins & Polygons: Leaflet Engine (Locked to India) ──
   useEffect(() => {
@@ -1815,7 +1876,11 @@ export default function AdminHotspotMap() {
         autoResetArmedRef.current = false;
         enteredStateZoomRef.current = null;
         const indiaCam = computeBoundsCenterAndZoom(INDIA_TIGHT_BOUNDS, container, 16, 5.4);
-        map.setView([indiaCam.lat, indiaCam.lng], indiaCam.zoom, { animate: true });
+        map.stop();
+        map.flyTo([indiaCam.lat, indiaCam.lng], indiaCam.zoom, {
+          duration: 0.65,
+          easeLinearity: 0.25
+        });
       }
     }
 
@@ -1869,7 +1934,7 @@ export default function AdminHotspotMap() {
 
     // ── MODE 2: STATE / DISTRICT ZOOM (Entire world outside selected state becomes black shadow on Leaflet) ──
     if (activeStateObj) {
-      const selectedFeature = GEOBOUNDARIES_ALL_STATES.features.find((f) => f.id === activeStateObj.id);
+      const selectedFeature = geoBoundaries?.features?.find((f) => f.id === activeStateObj.id);
       const fallbackBoundary = getStateBoundaryPolygon(activeStateObj.id);
       const holeRingsCCW = getStateHoleRingsCCW(selectedFeature, fallbackBoundary);
 
@@ -1960,16 +2025,17 @@ export default function AdminHotspotMap() {
           marker
         });
       } else {
-        const sizePx = Math.min(42, 32 + Math.floor(group.count / 3) * 2);
-        const clusterLabel = `Cluster of ${group.count} complaints, click to zoom`;
+        const sizePx = Math.min(44, 32 + Math.floor(group.count / 3) * 2);
+        const clusterLabel = `${group.count} complaints at same location, click to view or zoom`;
+        const clusterBadgeText = `×${group.count}`;
         const clusterIcon = L.divIcon({
           html: `
             <div role="button" aria-label="${clusterLabel}" title="${clusterLabel}" class="hotspot-cluster-pin" style="position: relative; transform: translate(-50%, -50%); cursor: pointer;">
               <div style="
                 width: ${sizePx}px;
                 height: ${sizePx}px;
-                border-radius: 50%;
-                background-color: ${group.color};
+                border-radius: 10px;
+                background-color: #1e1b4b;
                 border: 3px solid #ffffff;
                 box-shadow: 0 4px 12px rgba(0,0,0,0.38);
                 display: flex;
@@ -1979,8 +2045,9 @@ export default function AdminHotspotMap() {
                 font-weight: 900;
                 font-size: 12px;
                 font-family: ui-monospace, monospace;
+                letter-spacing: -0.02em;
               ">
-                ${group.count}
+                ${clusterBadgeText}
               </div>
             </div>
           `,
@@ -2028,7 +2095,7 @@ export default function AdminHotspotMap() {
         });
       }
     });
-  }, [numberedGrievances, activeRawList, adminLevel, selectedState, selectedDistrict, activeStateObj, stateGrievanceCounts, mapProvider, leafletLoaded, mapZoomVersion]);
+  }, [numberedGrievances, activeRawList, adminLevel, selectedState, selectedDistrict, activeStateObj, stateGrievanceCounts, mapProvider, leafletLoaded, mapZoomVersion, geoBoundaries]);
 
   // ── Pan Map to Selected Zone when Card Clicked ──
   const panToZone = useCallback((zone) => {
@@ -2401,7 +2468,7 @@ export default function AdminHotspotMap() {
         categories={availableCategories}
         statuses={availableStatuses}
         selectedDepartment={selectedDepartment}
-        onDepartmentChange={setSelectedDepartment}
+        onDepartmentChange={handleDepartmentChange}
         selectedCategory={selectedCategory}
         onCategoryChange={setSelectedCategory}
         selectedUrgency={selectedUrgency}
@@ -2513,11 +2580,12 @@ export default function AdminHotspotMap() {
               </div>
             )}
 
-            {/* Loading Overlay */}
+            {/* Non-blocking Loading Pill */}
             {loadingLive && (
-              <div className="absolute inset-0 z-[500] bg-white/70 backdrop-blur-xs flex items-center justify-center">
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-700 bg-white px-4 py-2 rounded-xl shadow-md border border-slate-200">
-                  <span>Loading live database grievances...</span>
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[500] pointer-events-none">
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-700 bg-white/95 backdrop-blur-sm px-3.5 py-1.5 rounded-full shadow-md border border-slate-200">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-500" aria-hidden="true" />
+                  <span>Loading live grievances...</span>
                 </div>
               </div>
             )}

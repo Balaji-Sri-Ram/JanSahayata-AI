@@ -274,7 +274,9 @@ class HelplineVoiceService {
 
   startAnalyserMeter(analyser, onLevel, isTts = true) {
     if (!analyser || typeof onLevel !== 'function') return;
-    const dataArray = new Uint8Array(analyser.frequencyBinCount);
+    const dataArray = new Uint8Array(analyser.fftSize);
+    let smoothedLevel = 0;
+    let lastReported = -1;
 
     const tick = () => {
       const active = isTts ? Boolean(this.ttsAnalyser === analyser) : Boolean(this.micAnalyser === analyser);
@@ -290,8 +292,20 @@ class HelplineVoiceService {
         sumSquares += normalized * normalized;
       }
       const rms = Math.sqrt(sumSquares / dataArray.length);
-      const level = Math.min(1, Math.max(0, rms * 3.8));
-      onLevel(level);
+      // Filter out ambient background hum (< 0.008) and scale human speech smoothly
+      const raw = rms <= 0.008 ? 0 : Math.min(1, Math.pow((rms - 0.008) / 0.13, 0.8));
+
+      // Balanced attack & release so the meter tracks real-time voice smoothly without jitter
+      smoothedLevel =
+        raw >= smoothedLevel
+          ? smoothedLevel + (raw - smoothedLevel) * 0.38
+          : smoothedLevel * 0.88;
+      if (smoothedLevel < 0.01 && raw === 0) smoothedLevel = 0;
+
+      if (Math.abs(smoothedLevel - lastReported) > 0.006 || (smoothedLevel === 0 && lastReported !== 0)) {
+        lastReported = smoothedLevel;
+        onLevel(smoothedLevel);
+      }
 
       const rafId = requestAnimationFrame(tick);
       if (isTts) {
@@ -606,6 +620,47 @@ class HelplineVoiceService {
     }
   }
 
+  async startMicLevelTest(onLevel) {
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      return { granted: false, unsupported: true };
+    }
+    this.stopMicAnalyser();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      this.micStream = stream;
+      const ctx = this.ensureAudioContext();
+      if (ctx && typeof onLevel === 'function') {
+        if (ctx.state === 'suspended') {
+          await ctx.resume().catch(() => {});
+        }
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 1024;
+        analyser.smoothingTimeConstant = 0.5;
+        // Route through a 0-gain node to destination so Chrome/Safari always pulls mic frames
+        const silentGain = ctx.createGain();
+        silentGain.gain.value = 0;
+        source.connect(analyser);
+        analyser.connect(silentGain);
+        silentGain.connect(ctx.destination);
+        this.micSourceNode = source;
+        this.micAnalyser = analyser;
+        this.micSilentGainNode = silentGain;
+        this.startAnalyserMeter(analyser, onLevel, false);
+      }
+      return { granted: true };
+    } catch (err) {
+      this.stopMicAnalyser();
+      return {
+        granted: false,
+        errorName: err?.name || 'NotAllowedError',
+      };
+    }
+  }
+
   stopMicAnalyser() {
     if (this.micRafId) {
       cancelAnimationFrame(this.micRafId);
@@ -626,6 +681,14 @@ class HelplineVoiceService {
         // Ignore disconnect errors
       }
       this.micAnalyser = null;
+    }
+    if (this.micSilentGainNode) {
+      try {
+        this.micSilentGainNode.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      this.micSilentGainNode = null;
     }
     if (this.micStream) {
       try {

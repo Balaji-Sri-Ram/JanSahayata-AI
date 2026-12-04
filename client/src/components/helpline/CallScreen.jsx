@@ -151,35 +151,93 @@ export default function CallScreen({ call }) {
             </div>
 
             {/* Short Microphone Check */}
-            <div className="max-w-md mx-auto flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-left">
-              <div className="flex items-center gap-2 min-w-0">
-                {call.micStatus === 'ready' ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
-                ) : call.micStatus === 'blocked' || call.micStatus === 'unsupported' ? (
-                  <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
-                ) : (
-                  <Mic className="w-4 h-4 text-slate-600 shrink-0" aria-hidden="true" />
-                )}
-                <span className="text-xs sm:text-sm text-slate-700 font-medium">
+            <div className="max-w-md mx-auto rounded-xl bg-white border border-slate-200 shadow-xs px-4 py-3 text-left space-y-2.5 transition-all">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  {call.micStatus === 'ready' ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+                  ) : call.micStatus === 'blocked' || call.micStatus === 'unsupported' ? (
+                    <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+                  ) : call.micStatus === 'checking' ? (
+                    <Mic className="w-4 h-4 text-emerald-600 animate-pulse shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Mic className="w-4 h-4 text-slate-600 shrink-0" aria-hidden="true" />
+                  )}
+                  <span className="text-xs sm:text-sm text-slate-700 font-medium">
+                    {call.micStatus === 'checking'
+                      ? `${t('vhMicChecking', langCode)} (${call.micCheckSecondsLeft || 5}s)`
+                      : call.micStatus === 'ready'
+                      ? t('vhMicReady', langCode)
+                      : call.micStatus === 'blocked'
+                      ? t('vhMicBlocked', langCode)
+                      : call.micStatus === 'unsupported'
+                      ? t('vhMicUnsupported', langCode)
+                      : t('vhMicIdle', langCode)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={call.runMicCheck}
+                  disabled={call.micStatus === 'checking'}
+                  className="gov-btn-secondary min-h-[40px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                >
                   {call.micStatus === 'checking'
-                    ? t('vhMicChecking', langCode)
-                    : call.micStatus === 'ready'
-                    ? t('vhMicReady', langCode)
-                    : call.micStatus === 'blocked'
-                    ? t('vhMicBlocked', langCode)
-                    : call.micStatus === 'unsupported'
-                    ? t('vhMicUnsupported', langCode)
-                    : t('vhMicIdle', langCode)}
-                </span>
+                    ? `${call.micCheckSecondsLeft || 5}s`
+                    : t('vhCheckMicBtn', langCode)}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={call.runMicCheck}
-                disabled={call.micStatus === 'checking'}
-                className="gov-btn-secondary min-h-[48px] px-3.5 py-2 text-xs font-semibold cursor-pointer"
-              >
-                {t('vhCheckMicBtn', langCode)}
-              </button>
+
+              {/* Real-time 5-second Mic Level Confirmation Bar (White Theme) */}
+              {call.micStatus === 'checking' && (() => {
+                const levelPct = Math.min(100, Math.round((call.micCheckLevel || 0) * 100));
+                const isVoiceActive = levelPct >= 8;
+                return (
+                  <div className="pt-1 pb-0.5 space-y-1.5">
+                    <div className="flex items-center gap-3">
+                      <Mic
+                        className={`w-5 h-5 shrink-0 transition-colors ${
+                          isVoiceActive ? 'text-emerald-600' : 'text-slate-600'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <div
+                        role="progressbar"
+                        aria-label="Live microphone input level"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={levelPct}
+                        className="flex-1 h-3.5 rounded-full bg-slate-100 border border-slate-200 overflow-hidden"
+                      >
+                        <div
+                          className={`h-full rounded-full ${
+                            isVoiceActive ? 'bg-emerald-500' : 'bg-emerald-400/80'
+                          }`}
+                          style={{
+                            width: `${levelPct}%`,
+                            minWidth: '14px',
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between pl-8 text-[11px]">
+                      <span
+                        className={
+                          isVoiceActive
+                            ? 'text-emerald-700 font-semibold'
+                            : 'text-slate-500'
+                        }
+                      >
+                        {isVoiceActive
+                          ? 'Voice detected'
+                          : 'Listening for your voice...'}
+                      </span>
+                      <span className="text-slate-400 font-medium">
+                        {call.micCheckSecondsLeft || 5}s
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Big Start Call Button */}
