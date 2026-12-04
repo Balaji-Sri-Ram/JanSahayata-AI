@@ -10,13 +10,22 @@ import {
   MapPin,
   Globe,
   Building2,
-  RefreshCw
+  RefreshCw,
+  Flame,
+  MapPin as MarkerIcon,
+  Map as MapIcon,
+  Layers
 } from 'lucide-react';
 import { adminApi } from '../../services/api';
 import {
   clusterGrievances,
   isValidCoordinate,
-  CLUSTER_COLORS
+  CLUSTER_COLORS,
+  getHighestUrgency,
+  getUrgencyColor,
+  getClusterMarkerSize,
+  getZoomClusterRadiusKm,
+  createClusterSvgDataUrl
 } from './hotspotClustering';
 import {
   INDIA_NATIONAL_BOUNDS,
@@ -93,12 +102,12 @@ function getStateHoleRingsCCW(geoFeature, fallbackBoundary) {
   return rings;
 }
 
-// Exact bounding box of Republic of India (Kashmir/Ladakh to Kanyakumari, Gujarat to Arunachal)
+// Exact bounding box of Republic of India (SW 6.5,68 to NE 35.7,97.5)
 const INDIA_TIGHT_BOUNDS = {
-  south: 8.0,
-  west: 68.1,
-  north: 37.1,
-  east: 97.4
+  south: 6.5,
+  west: 68.0,
+  north: 35.7,
+  east: 97.5
 };
 const INDIA_MIN_ZOOM = 4.55;
 
@@ -388,6 +397,10 @@ export default function AdminHotspotMap() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isShowcaseActive, setIsShowcaseActive] = useState(false);
   const [autoResetToast, setAutoResetToast] = useState(false);
+  const [viewMode, setViewMode] = useState('markers'); // 'markers' | 'heatmap'
+  const [mapType, setMapType] = useState('roadmap'); // 'roadmap' | 'satellite'
+  const [mapZoom, setMapZoom] = useState(5);
+  const [indiaBoundaryGeoJson, setIndiaBoundaryGeoJson] = useState(null);
 
   // ── 3-Tier Administrative Spatial Intelligence (Whole India -> State -> District) ──
   const [adminLevel, setAdminLevel] = useState('national'); // 'national' | 'state' | 'district'
@@ -406,11 +419,14 @@ export default function AdminHotspotMap() {
   const mapContainerRef = useRef(null);
   const leafletMapRef = useRef(null);
   const leafletLayerGroupRef = useRef(null);
+  const leafletTileLayerRef = useRef(null);
+  const leafletIndiaBoundaryLayerRef = useRef(null);
   const leafletStateHighlightRef = useRef(null);
   const leafletMaskRef = useRef(null);
   const leafletGeoBorderRef = useRef(null);
   const leafletComplaintMarkersRef = useRef([]);
   const googleMapRef = useRef(null);
+  const googleIndiaBoundaryLayerRef = useRef(null);
   const googleMarkersRef = useRef([]);
   const googleCirclesRef = useRef([]);
   const googleStateHighlightRef = useRef(null);
@@ -521,6 +537,24 @@ export default function AdminHotspotMap() {
   useEffect(() => {
     fetchLiveComplaints();
   }, [fetchLiveComplaints]);
+
+  // ── Lazy-load Official India geoBoundaries Overlay (stays out of initial bundle) ──
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/geoBoundaries-IND-ADM1.geojson')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) {
+          setIndiaBoundaryGeoJson(data);
+        }
+      })
+      .catch(() => {
+        // Graceful fallback: skip thin outline if unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // ── Active Grievance Dataset (100% Real Live Database by default; + Nationwide Showcase when toggled for faculty) ──
   const activeRawList = useMemo(() => {
@@ -963,11 +997,12 @@ export default function AdminHotspotMap() {
         minZoom: INDIA_MIN_ZOOM,
         maxZoom: INDIA_NATIONAL_BOUNDS.maxZoom,
         isFractionalZoomEnabled: true,
+        mapTypeId: mapType,
         restriction: {
-          latLngBounds: { north: 45.0, south: 0.0, west: 55.0, east: 110.0 },
-          strictBounds: false
+          latLngBounds: { north: 37.5, south: 5.5, west: 66.5, east: 99.0 },
+          strictBounds: true
         },
-        mapTypeControl: true,
+        mapTypeControl: false,
         streetViewControl: false,
         fullscreenControl: true
       });
@@ -1000,6 +1035,9 @@ export default function AdminHotspotMap() {
       // Smoothly lighten outer shadow while zooming out, and restore normal India map once ~half country is visible
       googleMapRef.current.addListener('zoom_changed', () => {
         const currentZoom = googleMapRef.current?.getZoom();
+        if (typeof currentZoom === 'number') {
+          setMapZoom((prev) => (Math.abs(prev - currentZoom) >= 0.4 ? Number(currentZoom.toFixed(1)) : prev));
+        }
         if (typeof currentZoom !== 'number' || adminLevelRef.current === 'national') return;
 
         const stObj = activeStateObjRef.current;
@@ -1087,43 +1125,73 @@ export default function AdminHotspotMap() {
     googleComplaintInfoWindowsRef.current.forEach((entry) => entry.infoWindow.close());
     googleComplaintInfoWindowsRef.current = [];
 
-    // ── MODE 1: WHOLE INDIA (Sleek Red Map Indicator Pin for states with filed complaints ONLY) ──
+    // ── MODE 1: WHOLE INDIA (Custom Urgency-Colored, Count-Sized Markers OR Heatmap) ──
     if (adminLevel === 'national') {
+      if (viewMode === 'heatmap') {
+        filteredGrievances.forEach((item) => {
+          const urgency = getHighestUrgency([item]);
+          const color = getUrgencyColor(urgency);
+          const outer = new window.google.maps.Circle({
+            center: { lat: item.latitude, lng: item.longitude },
+            radius: 75000,
+            fillColor: color,
+            fillOpacity: 0.14,
+            strokeWeight: 0,
+            clickable: false,
+            map
+          });
+          const inner = new window.google.maps.Circle({
+            center: { lat: item.latitude, lng: item.longitude },
+            radius: 32000,
+            fillColor: color,
+            fillOpacity: 0.3,
+            strokeWeight: 0,
+            clickable: false,
+            map
+          });
+          googleCirclesRef.current.push(outer, inner);
+        });
+        return;
+      }
+
       const activeStates = INDIAN_STATES.filter((st) => (stateGrievanceCounts[st.id] || 0) > 0);
 
       activeStates.forEach((st) => {
-        const stateCount = stateGrievanceCounts[st.id] || 0;
+        const stateItems = filteredGrievances.filter((g) => g.stateId === st.id);
+        const stateCount = stateItems.length || stateGrievanceCounts[st.id] || 0;
+        const highestUrgency = getHighestUrgency(stateItems);
+        const markerColor = getUrgencyColor(highestUrgency);
+        const markerSize = getClusterMarkerSize(stateCount);
 
-        // Sleek compact 3D Red location marker pin (reduced thickness & size)
         const stateMarker = new window.google.maps.Marker({
           position: { lat: st.center[0], lng: st.center[1] },
           map,
-          title: `${st.name}: ${stateCount} Registered Problems (Click to zoom & illuminate state)`,
+          title: `${st.name}: ${stateCount} Complaints (${highestUrgency} Urgency) — Click to zoom & illuminate state`,
           icon: {
-            url: RED_MAP_PIN_DATA_URL,
-            scaledSize: new window.google.maps.Size(22, 30),
-            anchor: new window.google.maps.Point(11, 29)
+            url: createClusterSvgDataUrl(stateCount, markerColor, markerSize),
+            scaledSize: new window.google.maps.Size(markerSize, markerSize),
+            anchor: new window.google.maps.Point(markerSize / 2, markerSize / 2)
           }
         });
 
         const stateInfo = new window.google.maps.InfoWindow({
           content: `
-            <div style="font-family: system-ui, -apple-system, sans-serif; padding: 6px; text-align: center; min-width: 180px;">
+            <div style="font-family: Inter, system-ui, -apple-system, sans-serif; padding: 6px; text-align: center; min-width: 185px;">
               <div style="display: flex; align-items: center; justify-content: center; gap: 5px; margin-bottom: 2px;">
-                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #dc2626;"></span>
+                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${markerColor};"></span>
                 <div style="font-weight: 800; font-size: 14px; color: #0b2545;">${st.name}</div>
               </div>
-              <div style="font-size: 12px; color: #dc2626; font-weight: 800; margin: 2px 0 6px;">
-                ${stateCount} Registered Problem${stateCount > 1 ? 's' : ''}
+              <div style="font-size: 12px; color: ${markerColor}; font-weight: 800; margin: 2px 0 4px;">
+                ${stateCount} Complaint${stateCount > 1 ? 's' : ''} · ${highestUrgency} Urgency
               </div>
               <div style="font-size: 10px; color: #64748b; margin-bottom: 8px;">
                 Click to zoom in and illuminate state border
               </div>
               <button 
                 onclick="window.__antigravity_zoom_state && window.__antigravity_zoom_state('${st.id}')"
-                style="background: #dc2626; color: #ffffff; font-size: 11px; font-weight: 700; border: none; padding: 5px 12px; border-radius: 6px; cursor: pointer; box-shadow: 0 2px 5px rgba(220,38,38,0.4);"
+                style="background: #0b2545; color: #fbbf24; font-size: 11px; font-weight: 700; border: none; padding: 5px 12px; border-radius: 6px; cursor: pointer;"
               >
-                Zoom into ${st.name} &rarr;
+                Explore State Hotspots &rarr;
               </button>
             </div>
           `
@@ -1191,10 +1259,108 @@ export default function AdminHotspotMap() {
       }
     }
 
+    // Render Heatmap or Zoom-Clustered / Individual Markers in State / District View
+    if (viewMode === 'heatmap') {
+      filteredGrievances.forEach((item) => {
+        const urgency = getHighestUrgency([item]);
+        const color = getUrgencyColor(urgency);
+        const outer = new window.google.maps.Circle({
+          center: { lat: item.latitude, lng: item.longitude },
+          radius: 4500,
+          fillColor: color,
+          fillOpacity: 0.16,
+          strokeWeight: 0,
+          clickable: false,
+          map
+        });
+        const inner = new window.google.maps.Circle({
+          center: { lat: item.latitude, lng: item.longitude },
+          radius: 1600,
+          fillColor: color,
+          fillOpacity: 0.34,
+          strokeWeight: 0,
+          clickable: false,
+          map
+        });
+        googleCirclesRef.current.push(outer, inner);
+      });
+      return;
+    }
+
+    const zoomRadiusKm = getZoomClusterRadiusKm(mapZoom);
+    const zoomClusters = clusterGrievances(filteredGrievances, zoomRadiusKm);
+
+    if (mapZoom < 12 && zoomClusters.some((c) => c.complaintCount > 1)) {
+      zoomClusters.forEach((cl) => {
+        if (cl.complaintCount > 1) {
+          const highestUrgency = getHighestUrgency(cl.items);
+          const color = getUrgencyColor(highestUrgency);
+          const size = getClusterMarkerSize(cl.complaintCount);
+          const clusterMarker = new window.google.maps.Marker({
+            position: { lat: cl.center.lat, lng: cl.center.lng },
+            map,
+            title: `${cl.complaintCount} Complaints (${highestUrgency} Urgency) — Click to zoom in`,
+            icon: {
+              url: createClusterSvgDataUrl(cl.complaintCount, color, size),
+              scaledSize: new window.google.maps.Size(size, size),
+              anchor: new window.google.maps.Point(size / 2, size / 2)
+            }
+          });
+          clusterMarker.addListener('click', () => {
+            const nextZoom = Math.min(14, Math.max(10, (map.getZoom() || 8) + 2.5));
+            map.panTo({ lat: cl.center.lat, lng: cl.center.lng });
+            map.setZoom(nextZoom);
+          });
+          googleMarkersRef.current.push(clusterMarker);
+          return;
+        }
+
+        const item = cl.items[0];
+        const complaintNumber = filteredGrievances.findIndex((g) => g.grievance_id === item.grievance_id) + 1;
+        const color = getUrgencyColor(getHighestUrgency([item]));
+        const marker = new window.google.maps.Marker({
+          position: { lat: item.latitude, lng: item.longitude },
+          map,
+          label: {
+            text: String(complaintNumber),
+            color: '#FFFFFF',
+            fontWeight: 'bold',
+            fontSize: '11px'
+          },
+          icon: {
+            path: window.google.maps.SymbolPath.CIRCLE,
+            scale: 14,
+            fillColor: color,
+            fillOpacity: 1,
+            strokeColor: '#FFFFFF',
+            strokeWeight: 2.5
+          }
+        });
+        const infoWindow = new window.google.maps.InfoWindow({
+          content: `
+            <div style="font-family: Inter, system-ui, -apple-system, sans-serif; min-width: 240px; max-width: 280px; padding: 4px; color: #0f172a;">
+              <div style="font-weight: 800; font-size: 12px; color: #1e40af; margin-bottom: 4px;">#${complaintNumber} · ${item.grievance_id}</div>
+              <div style="font-size: 12px; font-weight: 700; color: #1e293b; margin-bottom: 2px;">${item.category || 'Civic Issue'}</div>
+              <div style="font-size: 11px; color: #64748b; margin-bottom: 6px;">${item.priority || 'Medium'} · ${item.status || 'Submitted'}</div>
+              <a href="/complaint/${item._id || item.grievance_id}" onclick="if(window.__antigravity_view_complaint){event.preventDefault(); window.__antigravity_view_complaint('${item._id || item.grievance_id}');}" style="color: #2563eb; font-size: 11px; font-weight: 700; text-decoration: none;">View Complaint &rarr;</a>
+            </div>
+          `
+        });
+        marker.addListener('click', () => {
+          if (activeGoogleInfoWindowRef.current) activeGoogleInfoWindowRef.current.close();
+          infoWindow.open(map, marker);
+          activeGoogleInfoWindowRef.current = infoWindow;
+        });
+        googleMarkersRef.current.push(marker);
+        googleComplaintInfoWindowsRef.current.push({ id: item.grievance_id, marker, infoWindow });
+      });
+      return;
+    }
+
     // Render all filed complaints in this state as map points WITH NUMBERING at exact locations
     filteredGrievances.forEach((item, index) => {
       const complaintNumber = index + 1;
-      const color = item.priority === 'Critical' ? '#ef4444' : item.priority === 'High' ? '#f59e0b' : '#2563eb';
+      const color = getUrgencyColor(getHighestUrgency([item]));
 
       const marker = new window.google.maps.Marker({
         position: { lat: item.latitude, lng: item.longitude },
@@ -1278,7 +1444,7 @@ export default function AdminHotspotMap() {
       googleMarkersRef.current.push(marker);
       googleComplaintInfoWindowsRef.current.push({ id: item.grievance_id, marker, infoWindow });
     });
-  }, [filteredGrievances, activeRawList, adminLevel, selectedState, selectedDistrict, activeStateObj, stateGrievanceCounts, mapProvider, googleLoaded]);
+  }, [filteredGrievances, activeRawList, adminLevel, selectedState, selectedDistrict, activeStateObj, stateGrievanceCounts, mapProvider, googleLoaded, viewMode, mapZoom]);
 
   // ── Render Map Pins & Polygons: Leaflet Engine (Locked to India) ──
   useEffect(() => {
@@ -1317,16 +1483,23 @@ export default function AdminHotspotMap() {
         minZoom: INDIA_MIN_ZOOM,
         maxZoom: INDIA_NATIONAL_BOUNDS.maxZoom,
         maxBounds: [
-          [2.0, 60.0],
-          [42.0, 105.0]
+          [5.5, 66.5],
+          [37.5, 99.0]
         ],
-        maxBoundsViscosity: 0.7,
+        maxBoundsViscosity: 0.95,
         zoomControl: true
       });
 
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      const tileUrl =
+        mapType === 'satellite'
+          ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+          : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+      leafletTileLayerRef.current = L.tileLayer(tileUrl, {
         maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors | Government of India Spatial Portal'
+        attribution:
+          mapType === 'satellite'
+            ? 'Tiles &copy; Esri | Government of India Spatial Portal'
+            : '&copy; OpenStreetMap contributors | Government of India Spatial Portal'
       }).addTo(map);
 
       // Position camera interactively: tight onto ONLY India or selected state
@@ -1360,6 +1533,9 @@ export default function AdminHotspotMap() {
       // Smoothly fade shadow while zooming out and restore normal India map once ~half country is visible
       const handleLeafletZoomProgress = () => {
         const currentZoom = map.getZoom();
+        if (typeof currentZoom === 'number') {
+          setMapZoom((prev) => (Math.abs(prev - currentZoom) >= 0.4 ? Number(currentZoom.toFixed(1)) : prev));
+        }
         if (typeof currentZoom !== 'number' || adminLevelRef.current === 'national') return;
 
         const stObj = activeStateObjRef.current;
@@ -1425,43 +1601,76 @@ export default function AdminHotspotMap() {
     leafletGeoBorderRef.current = null;
     leafletComplaintMarkersRef.current = [];
 
-    // ── MODE 1: WHOLE INDIA (Sleek Red Map Indicator Pin for states with filed complaints ONLY) ──
+    // ── MODE 1: WHOLE INDIA (Custom Urgency-Colored, Count-Sized Markers OR Heatmap) ──
     if (adminLevel === 'national') {
+      if (viewMode === 'heatmap') {
+        filteredGrievances.forEach((item) => {
+          const color = getUrgencyColor(getHighestUrgency([item]));
+          L.circle([item.latitude, item.longitude], {
+            radius: 75000,
+            fillColor: color,
+            fillOpacity: 0.14,
+            stroke: false,
+            interactive: false
+          }).addTo(layerGroup);
+          L.circle([item.latitude, item.longitude], {
+            radius: 32000,
+            fillColor: color,
+            fillOpacity: 0.3,
+            stroke: false,
+            interactive: false
+          }).addTo(layerGroup);
+        });
+        return;
+      }
+
       const activeStates = INDIAN_STATES.filter((st) => (stateGrievanceCounts[st.id] || 0) > 0);
 
       activeStates.forEach((st) => {
-        const stateCount = stateGrievanceCounts[st.id] || 0;
+        const stateItems = filteredGrievances.filter((g) => g.stateId === st.id);
+        const stateCount = stateItems.length || stateGrievanceCounts[st.id] || 0;
+        const highestUrgency = getHighestUrgency(stateItems);
+        const markerColor = getUrgencyColor(highestUrgency);
+        const markerSize = getClusterMarkerSize(stateCount);
 
-        const stateRedPin = L.divIcon({
-          className: 'state-red-pin-indicator',
+        const stateClusterIcon = L.divIcon({
+          className: 'state-urgency-cluster-marker',
           html: `
-            <div style="position: relative; display: flex; flex-direction: column; align-items: center; cursor: pointer; transform: translate(-50%, -100%);">
-              <!-- Ground Shadow -->
-              <div style="position: absolute; bottom: 0; width: 14px; height: 5px; border-radius: 50%; background: rgba(0,0,0,0.3); filter: blur(1.5px);"></div>
-              <!-- Sleek 3D Red Location Pin SVG -->
-              <div style="transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);" onmouseover="this.style.transform='scale(1.15) translateY(-2px)'" onmouseout="this.style.transform='scale(1) translateY(0)'">
-                ${RED_MAP_PIN_SVG}
-              </div>
-              <!-- Sleek State Chip -->
-              <div style="margin-top: 1px; background: #990000; color: #ffffff; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 8px; border: 1px solid #ffffff; box-shadow: 0 2px 5px rgba(0,0,0,0.4); white-space: nowrap; pointer-events: none;">
-                ${st.name} <span style="background: rgba(255,255,255,0.25); padding: 0.5px 4px; border-radius: 6px; margin-left: 2px;">${stateCount}</span>
+            <div style="display: flex; flex-direction: column; align-items: center; transform: translate(-50%, -50%); cursor: pointer;">
+              <div style="
+                width: ${markerSize}px;
+                height: ${markerSize}px;
+                border-radius: 50%;
+                background: ${markerColor};
+                border: 2.5px solid #ffffff;
+                box-shadow: 0 3px 10px rgba(0,0,0,0.35);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #ffffff;
+                font-weight: 800;
+                font-size: ${markerSize >= 40 ? 13 : 11}px;
+                font-family: Inter, system-ui, sans-serif;
+              ">${stateCount}</div>
+              <div style="margin-top: 2px; background: #0b2545; color: #fbbf24; font-size: 9px; font-weight: 700; padding: 1px 6px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.6); white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,0.3);">
+                ${st.name}
               </div>
             </div>
           `,
           iconSize: [0, 0]
         });
 
-        const marker = L.marker(st.center, { icon: stateRedPin });
+        const marker = L.marker(st.center, { icon: stateClusterIcon });
         marker.on('click', () => {
           navigateAdministrativeView('state', st.id, 'all');
         });
         marker.bindTooltip(`
-          <div style="font-family: system-ui, sans-serif; font-weight: 700; font-size: 11px; text-align: center; padding: 2px;">
+          <div style="font-family: Inter, system-ui, sans-serif; font-weight: 700; font-size: 11px; text-align: center; padding: 2px;">
             <span style="font-size: 12px; color: #0b2545; font-weight: 800;">${st.name}</span><br/>
-            <span style="color: #dc2626; font-weight: 800;">${stateCount} Registered Problem${stateCount > 1 ? 's' : ''}</span><br/>
+            <span style="color: ${markerColor}; font-weight: 800;">${stateCount} Complaint${stateCount > 1 ? 's' : ''} · ${highestUrgency} Urgency</span><br/>
             <span style="font-size: 10px; color: #64748b;">Click to zoom & illuminate state border</span>
           </div>
-        `, { direction: 'top', offset: [0, -48] });
+        `, { direction: 'top', offset: [0, -Math.round(markerSize / 2) - 4] });
         marker.addTo(layerGroup);
       });
       return;
@@ -1506,10 +1715,105 @@ export default function AdminHotspotMap() {
       }
     }
 
+    // Render Heatmap or Zoom-Clustered / Individual Markers in State / District View
+    if (viewMode === 'heatmap') {
+      filteredGrievances.forEach((item) => {
+        const color = getUrgencyColor(getHighestUrgency([item]));
+        L.circle([item.latitude, item.longitude], {
+          radius: 4500,
+          fillColor: color,
+          fillOpacity: 0.16,
+          stroke: false,
+          interactive: false
+        }).addTo(layerGroup);
+        L.circle([item.latitude, item.longitude], {
+          radius: 1600,
+          fillColor: color,
+          fillOpacity: 0.34,
+          stroke: false,
+          interactive: false
+        }).addTo(layerGroup);
+      });
+      return;
+    }
+
+    const zoomRadiusKm = getZoomClusterRadiusKm(mapZoom);
+    const zoomClusters = clusterGrievances(filteredGrievances, zoomRadiusKm);
+
+    if (mapZoom < 12 && zoomClusters.some((c) => c.complaintCount > 1)) {
+      zoomClusters.forEach((cl) => {
+        if (cl.complaintCount > 1) {
+          const highestUrgency = getHighestUrgency(cl.items);
+          const color = getUrgencyColor(highestUrgency);
+          const size = getClusterMarkerSize(cl.complaintCount);
+          const clusterIcon = L.divIcon({
+            html: `
+              <div style="transform: translate(-50%, -50%); cursor: pointer;">
+                <div style="
+                  width: ${size}px;
+                  height: ${size}px;
+                  border-radius: 50%;
+                  background-color: ${color};
+                  border: 2.5px solid #ffffff;
+                  box-shadow: 0 3px 8px rgba(0,0,0,0.35);
+                  display: flex;
+                  align-items: center;
+                  justify-content: center;
+                  color: #ffffff;
+                  font-weight: 800;
+                  font-size: ${size >= 40 ? 13 : 11}px;
+                  font-family: Inter, system-ui, sans-serif;
+                ">${cl.complaintCount}</div>
+              </div>
+            `,
+            className: 'custom-zoom-cluster-pin',
+            iconSize: [size, size],
+            iconAnchor: [size / 2, size / 2]
+          });
+          const clusterMarker = L.marker([cl.center.lat, cl.center.lng], { icon: clusterIcon });
+          clusterMarker.on('click', () => {
+            const nextZoom = Math.min(14, Math.max(10, (map.getZoom() || 8) + 2.5));
+            map.flyTo([cl.center.lat, cl.center.lng], nextZoom, { duration: 0.5 });
+          });
+          clusterMarker.bindTooltip(`${cl.complaintCount} Complaints (${highestUrgency} Urgency) · Click to expand`);
+          clusterMarker.addTo(layerGroup);
+          return;
+        }
+
+        const item = cl.items[0];
+        const complaintNumber = filteredGrievances.findIndex((g) => g.grievance_id === item.grievance_id) + 1;
+        const color = getUrgencyColor(getHighestUrgency([item]));
+        const singleIcon = L.divIcon({
+          html: `
+            <div style="position: relative; transform: translate(-50%, -50%); cursor: pointer;">
+              <div style="width: 28px; height: 28px; border-radius: 50%; background-color: ${color}; border: 2px solid #ffffff; box-shadow: 0 3px 8px rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; color: #ffffff; font-weight: 800; font-size: 11px; font-family: ui-monospace, monospace;">
+                ${complaintNumber}
+              </div>
+            </div>
+          `,
+          className: 'custom-complaint-numbered-pin',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+        const marker = L.marker([item.latitude, item.longitude], { icon: singleIcon });
+        marker.bindPopup(`
+          <div style="font-family: Inter, system-ui, sans-serif; min-width: 230px; padding: 2px; color: #0f172a;">
+            <div style="font-weight: 800; font-size: 12px; color: #1e40af; margin-bottom: 4px;">#${complaintNumber} · ${item.grievance_id}</div>
+            <div style="font-size: 12px; font-weight: 700; color: #1e293b; margin-bottom: 2px;">${item.category || 'Civic Issue'}</div>
+            <div style="font-size: 11px; color: #64748b; margin-bottom: 6px;">${item.priority || 'Medium'} · ${item.status || 'Submitted'}</div>
+            <a href="/complaint/${item._id || item.grievance_id}" onclick="if(window.__antigravity_view_complaint){event.preventDefault(); window.__antigravity_view_complaint('${item._id || item.grievance_id}');}" style="color: #2563eb; font-size: 11px; font-weight: 700; text-decoration: none;">View Complaint &rarr;</a>
+          </div>
+        `);
+        marker.addTo(layerGroup);
+        leafletComplaintMarkersRef.current.push({ id: item.grievance_id, marker });
+      });
+      return;
+    }
+
     // Render all filed complaints in this state as map points WITH NUMBERING at exact GPS locations
     filteredGrievances.forEach((item, index) => {
       const complaintNumber = index + 1;
-      const color = item.priority === 'Critical' ? '#ef4444' : item.priority === 'High' ? '#f59e0b' : '#2563eb';
+      const color = getUrgencyColor(getHighestUrgency([item]));
 
       const customIcon = L.divIcon({
         html: `
@@ -1594,7 +1898,76 @@ export default function AdminHotspotMap() {
       marker.addTo(layerGroup);
       leafletComplaintMarkersRef.current.push({ id: item.grievance_id, marker });
     });
-  }, [filteredGrievances, activeRawList, adminLevel, selectedState, selectedDistrict, activeStateObj, stateGrievanceCounts, mapProvider, leafletLoaded]);
+  }, [filteredGrievances, activeRawList, adminLevel, selectedState, selectedDistrict, activeStateObj, stateGrievanceCounts, mapProvider, leafletLoaded, viewMode, mapZoom]);
+
+  // ── Sync Map / Satellite Base Layer ──
+  useEffect(() => {
+    if (mapProvider === 'google' && googleMapRef.current) {
+      googleMapRef.current.setMapTypeId(mapType);
+    } else if (mapProvider === 'leaflet' && leafletMapRef.current && window.L) {
+      const map = leafletMapRef.current;
+      if (leafletTileLayerRef.current) {
+        map.removeLayer(leafletTileLayerRef.current);
+      }
+      const tileUrl =
+        mapType === 'satellite'
+          ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+          : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+      leafletTileLayerRef.current = window.L.tileLayer(tileUrl, {
+        maxZoom: 19,
+        attribution:
+          mapType === 'satellite'
+            ? 'Tiles &copy; Esri | Government of India Spatial Portal'
+            : '&copy; OpenStreetMap contributors | Government of India Spatial Portal'
+      }).addTo(map);
+    }
+  }, [mapType, mapProvider, googleLoaded, leafletLoaded]);
+
+  // ── Render Lazy-Loaded India geoBoundaries Thin Outline Layer ──
+  useEffect(() => {
+    if (!indiaBoundaryGeoJson) return;
+
+    if (mapProvider === 'google' && googleLoaded && googleMapRef.current && window.google?.maps) {
+      if (googleIndiaBoundaryLayerRef.current) {
+        googleIndiaBoundaryLayerRef.current.setMap(null);
+      }
+      const dataLayer = new window.google.maps.Data({ map: googleMapRef.current });
+      dataLayer.addGeoJson(indiaBoundaryGeoJson);
+      dataLayer.setStyle({
+        fillOpacity: 0,
+        strokeColor: '#0b2545',
+        strokeWeight: 1,
+        strokeOpacity: 0.4,
+        clickable: false,
+        zIndex: 2
+      });
+      googleIndiaBoundaryLayerRef.current = dataLayer;
+      return () => {
+        dataLayer.setMap(null);
+      };
+    }
+
+    if (mapProvider === 'leaflet' && leafletLoaded && leafletMapRef.current && window.L) {
+      if (leafletIndiaBoundaryLayerRef.current) {
+        leafletMapRef.current.removeLayer(leafletIndiaBoundaryLayerRef.current);
+      }
+      const boundaryLayer = window.L.geoJSON(indiaBoundaryGeoJson, {
+        style: {
+          color: '#0b2545',
+          weight: 1,
+          opacity: 0.4,
+          fillOpacity: 0
+        },
+        interactive: false
+      }).addTo(leafletMapRef.current);
+      leafletIndiaBoundaryLayerRef.current = boundaryLayer;
+      return () => {
+        if (leafletMapRef.current && boundaryLayer) {
+          leafletMapRef.current.removeLayer(boundaryLayer);
+        }
+      };
+    }
+  }, [indiaBoundaryGeoJson, mapProvider, googleLoaded, leafletLoaded]);
 
   // ── Pan Map to Selected Zone when Card Clicked ──
   const panToZone = useCallback((zone) => {
@@ -1885,7 +2258,7 @@ export default function AdminHotspotMap() {
         <div className="lg:col-span-7 xl:col-span-8 relative isolate z-0 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col h-[420px] min-h-[420px] lg:h-[560px] lg:min-h-[520px]">
           
           {/* Map Header Status */}
-          <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs shrink-0">
+          <div className="px-3 sm:px-4 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
             <div className="flex items-center gap-2">
               {adminLevel !== 'national' && (
                 <>
@@ -1899,7 +2272,63 @@ export default function AdminHotspotMap() {
                 {mapProvider === 'google' ? 'Google Maps' : 'OpenStreetMap'}
               </span>
             </div>
-            <div className="flex items-center gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              {/* Markers / Heatmap Toggle */}
+              <div className="inline-flex rounded-lg bg-[#0b2545] p-0.5 border border-[#163b6b] shadow-xs" role="group" aria-label="Map layer mode">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('markers')}
+                  className={`px-2 py-0.5 rounded-md font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                    viewMode === 'markers'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'text-slate-200 hover:text-white'
+                  }`}
+                >
+                  <MarkerIcon className="w-3 h-3" />
+                  <span>Markers</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('heatmap')}
+                  className={`px-2 py-0.5 rounded-md font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                    viewMode === 'heatmap'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'text-slate-200 hover:text-white'
+                  }`}
+                >
+                  <Flame className="w-3 h-3" />
+                  <span>Heatmap</span>
+                </button>
+              </div>
+
+              {/* Navy/Amber Map / Satellite Control */}
+              <div className="inline-flex rounded-lg bg-[#0b2545] p-0.5 border border-[#163b6b] shadow-xs" role="group" aria-label="Map base layer">
+                <button
+                  type="button"
+                  onClick={() => setMapType('roadmap')}
+                  className={`px-2 py-0.5 rounded-md font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                    mapType === 'roadmap'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'text-slate-200 hover:text-white'
+                  }`}
+                >
+                  <MapIcon className="w-3 h-3" />
+                  <span>Map</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMapType('satellite')}
+                  className={`px-2 py-0.5 rounded-md font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                    mapType === 'satellite'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'text-slate-200 hover:text-white'
+                  }`}
+                >
+                  <Layers className="w-3 h-3" />
+                  <span>Satellite</span>
+                </button>
+              </div>
+
               {adminLevel !== 'national' ? (
                 <button
                   type="button"
@@ -1911,7 +2340,7 @@ export default function AdminHotspotMap() {
                   Whole India View
                 </button>
               ) : (
-                <span className="text-slate-500">
+                <span className="text-slate-500 hidden sm:inline">
                   <span className="font-bold text-slate-800">{activeStatesList.length}</span> States with Complaints
                 </span>
               )}

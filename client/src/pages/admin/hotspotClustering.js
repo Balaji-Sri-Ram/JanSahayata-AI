@@ -14,6 +14,70 @@ export const CLUSTER_COLORS = [
   { hex: '#4B5563', name: 'Slate Gray', badgeBg: 'bg-slate-600', textClass: 'text-slate-700', bgClass: 'bg-slate-50', borderClass: 'border-slate-500' },
 ];
 
+export const URGENCY_RANK = {
+  Low: 1,
+  Medium: 2,
+  High: 3,
+  Critical: 4
+};
+
+export const URGENCY_COLORS = {
+  Low: '#16a34a',      // Green
+  Medium: '#d97706',   // Amber
+  High: '#ea580c',     // Orange
+  Critical: '#dc2626'  // Red
+};
+
+export function getHighestUrgency(items = []) {
+  let highest = 'Low';
+  let maxRank = 0;
+  for (const item of items) {
+    const raw = item.priority || item.urgency || 'Medium';
+    const normalized =
+      raw === 'Critical' ? 'Critical'
+      : raw === 'High' ? 'High'
+      : raw === 'Low' ? 'Low'
+      : 'Medium';
+    const rank = URGENCY_RANK[normalized] || 2;
+    if (rank > maxRank) {
+      maxRank = rank;
+      highest = normalized;
+    }
+  }
+  return highest;
+}
+
+export function getUrgencyColor(urgency) {
+  return URGENCY_COLORS[urgency] || URGENCY_COLORS.Medium;
+}
+
+export function getClusterMarkerSize(count) {
+  const safeCount = Math.max(1, Number(count) || 1);
+  return Math.min(52, Math.max(28, 26 + Math.round(Math.log2(safeCount) * 6)));
+}
+
+export function getZoomClusterRadiusKm(zoom) {
+  const z = Number(zoom) || 8;
+  if (z <= 6) return 35;
+  if (z <= 8) return 12;
+  if (z <= 10) return 4;
+  if (z <= 11.5) return 1.2;
+  return 0.05;
+}
+
+export function createClusterSvgDataUrl(count, color, size) {
+  const r = Math.floor(size / 2) - 2;
+  const cx = size / 2;
+  const fontSize = size >= 42 ? 13 : size >= 34 ? 12 : 11;
+  const svg = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+      <circle cx="${cx}" cy="${cx}" r="${r}" fill="${color}" fill-opacity="0.92" stroke="#ffffff" stroke-width="2.5"/>
+      <text x="${cx}" y="${cx}" dy="0.35em" text-anchor="middle" fill="#ffffff" font-family="Inter, system-ui, sans-serif" font-weight="800" font-size="${fontSize}">${count}</text>
+    </svg>
+  `.trim();
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+}
+
 /**
  * Calculates Haversine distance in kilometers between two GPS coordinates
  */
