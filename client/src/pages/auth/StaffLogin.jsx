@@ -93,6 +93,42 @@ const DEMO_ACCOUNTS = [
     badgeClass: 'bg-rose-200/80 text-rose-900',
     subClass: 'text-rose-700',
     ringClass: 'ring-2 ring-rose-400 border-rose-400'
+  },
+  {
+    id: 'health',
+    badge: 'HLT',
+    title: 'Public Health',
+    subtitle: 'Chief Medical & Health Officer',
+    email: 'officer.health@jansahayata.gov.in',
+    pass: 'Officer@2026!',
+    cardClass: 'bg-teal-50/80 hover:bg-teal-100/80 border-teal-200/90 text-teal-950',
+    badgeClass: 'bg-teal-200/80 text-teal-900',
+    subClass: 'text-teal-700',
+    ringClass: 'ring-2 ring-teal-400 border-teal-400'
+  },
+  {
+    id: 'education',
+    badge: 'EDU',
+    title: 'Education Dept.',
+    subtitle: 'District Education Officer',
+    email: 'officer.education@jansahayata.gov.in',
+    pass: 'Officer@2026!',
+    cardClass: 'bg-indigo-50/80 hover:bg-indigo-100/80 border-indigo-200/90 text-indigo-950',
+    badgeClass: 'bg-indigo-200/80 text-indigo-900',
+    subClass: 'text-indigo-700',
+    ringClass: 'ring-2 ring-indigo-400 border-indigo-400'
+  },
+  {
+    id: 'transport',
+    badge: 'TRN',
+    title: 'Public Transport',
+    subtitle: 'Regional Transport Manager',
+    email: 'officer.transport@jansahayata.gov.in',
+    pass: 'Officer@2026!',
+    cardClass: 'bg-orange-50/80 hover:bg-orange-100/80 border-orange-200/90 text-orange-950',
+    badgeClass: 'bg-orange-200/80 text-orange-900',
+    subClass: 'text-orange-700',
+    ringClass: 'ring-2 ring-orange-400 border-orange-400'
   }
 ];
 

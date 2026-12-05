@@ -132,6 +132,54 @@ const seedDatabase = async () => {
         employeeId: 'ELE-EMP-5001',
         designation: 'Assistant Divisional Engineer (Power & Distribution)',
         status: 'Active'
+      },
+      {
+        name: 'Dr. Sneha Reddy',
+        email: 'officer.health@jansahayata.gov.in',
+        phone: '+91 94401 66778',
+        passwordHash: officerPasswordHash,
+        role: 'EMPLOYEE',
+        mustResetPassword: true,
+        department: {
+          id: 'health_sanitation',
+          code: 'HLT',
+          name: 'Public Health & Sanitation'
+        },
+        employeeId: 'HLT-EMP-6001',
+        designation: 'Chief Medical & Health Officer',
+        status: 'Active'
+      },
+      {
+        name: 'Prof. Ramesh Naidu',
+        email: 'officer.education@jansahayata.gov.in',
+        phone: '+91 94402 77889',
+        passwordHash: officerPasswordHash,
+        role: 'EMPLOYEE',
+        mustResetPassword: true,
+        department: {
+          id: 'education',
+          code: 'EDU',
+          name: 'Department of Education'
+        },
+        employeeId: 'EDU-EMP-7001',
+        designation: 'District Education Officer',
+        status: 'Active'
+      },
+      {
+        name: 'Vikram Singh Rathore',
+        email: 'officer.transport@jansahayata.gov.in',
+        phone: '+91 94403 88990',
+        passwordHash: officerPasswordHash,
+        role: 'EMPLOYEE',
+        mustResetPassword: true,
+        department: {
+          id: 'public_transport',
+          code: 'TRN',
+          name: 'State Public Transport (RTC / Metro)'
+        },
+        employeeId: 'TRN-EMP-8001',
+        designation: 'Regional Transport Manager',
+        status: 'Active'
       }
     ]);
     console.log(`[Seed] Created ${employees.length} Department Officers.`);
