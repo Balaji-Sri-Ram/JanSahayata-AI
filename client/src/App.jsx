@@ -24,6 +24,7 @@ import ComplaintDetails from './pages/citizen/ComplaintDetails';
 import TrackComplaint from './pages/citizen/TrackComplaint';
 import HelpPage from './pages/citizen/HelpPage';
 import VoiceHelpline from './pages/citizen/VoiceHelpline';
+import StatesSolvedPage from './pages/citizen/StatesSolvedPage';
 
 // Staff / Government Employee Pages
 import StaffDashboard from './pages/staff/StaffDashboard';
@@ -105,6 +106,7 @@ export default function App() {
           <Route path="/privacy" element={<Navigate to="/help?tab=privacy" replace />} />
           <Route path="/citizen-charter" element={<Navigate to="/help?tab=citizen-charter" replace />} />
           <Route path="/track" element={<TrackComplaint />} />
+          <Route path="/states" element={<StatesSolvedPage />} />
 
           {/* Public Complaint Tracking (works without auth) */}
           <Route path="/complaint/:id" element={<ComplaintDetails />} />
