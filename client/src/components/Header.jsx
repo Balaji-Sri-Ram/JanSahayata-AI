@@ -90,8 +90,8 @@ export default function Header() {
   // Fixed Title Bar: JanSahayata brand & top utility bar stay fixed at the top.
   // Dark Blue Navbar:
   // - At starting landing page: hidden/disabled.
-  // - Immediately after crossing the orange "File a Complaint" button: smoothly slides down below the title bar.
-  // - Scrolling back above the orange button: smoothly hides.
+  // - Immediately after crossing the "Track Status" button: smoothly slides down below the title bar.
+  // - Scrolling back above the Track Status button: smoothly hides.
   // - Other pages: always visible.
   useEffect(() => {
     let ticking = false;
@@ -105,14 +105,14 @@ export default function Header() {
       setIsScrolled(scrollTop > 15);
 
       if (location.pathname === '/') {
-        // Track the orange "File a Complaint" button in the hero box
-        const fileBtn = document.getElementById('hero-file-complaint-btn');
-        if (fileBtn) {
-          const rect = fileBtn.getBoundingClientRect();
-          // Immediately when user scrolls to/past the orange "File a Complaint" button:
-          setNavbarVisible(rect.top <= 140 || rect.bottom <= 180 || scrollTop > 180);
+        // Track the "Track Status" button in the hero quick-track box
+        const trackBtn = document.getElementById('hero-track-status-btn');
+        if (trackBtn) {
+          const rect = trackBtn.getBoundingClientRect();
+          // Slide down after the user scrolls past the Track Status button
+          setNavbarVisible(rect.bottom <= 115);
         } else {
-          setNavbarVisible(scrollTop > 180);
+          setNavbarVisible(scrollTop > 320);
         }
       } else {
         setNavbarVisible(true);
