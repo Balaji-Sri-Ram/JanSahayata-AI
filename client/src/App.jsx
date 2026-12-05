@@ -71,6 +71,8 @@ export default function App() {
     '/report-problem',
     '/voice-helpline',
     '/ai-helpline',
+    '/my-complaints',
+    '/track',
   ];
   const shouldHideFooter = isPolicyDocPage || hideFooterRoutes.includes(location.pathname);
 
