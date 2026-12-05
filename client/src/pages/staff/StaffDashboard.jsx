@@ -13,7 +13,8 @@ import {
   Layers,
   AlertCircle,
   FileCheck,
-  Mail
+  Mail,
+  MapPin
 } from 'lucide-react';
 import { staffApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -131,6 +132,14 @@ export default function StaffDashboard() {
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing || loading ? 'animate-spin text-amber-300' : ''}`} />
             <span>{isRefreshing ? `Refreshing (${refreshCountdown || 3}s)...` : 'Refresh Queue'}</span>
           </button>
+
+          <Link
+            to="/staff/hotspots"
+            className="gov-btn-secondary bg-amber-400 hover:bg-amber-300 border-amber-400 text-slate-950 text-xs py-2 px-3 font-bold"
+          >
+            <MapPin className="w-3.5 h-3.5" />
+            <span>Hotspot Map</span>
+          </Link>
 
           <Link
             to="/staff/complaints"

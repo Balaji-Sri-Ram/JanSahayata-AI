@@ -161,6 +161,7 @@ export default function Header() {
   const staffNavLinks = [
     { name: t('staffNavWorkspace'), path: '/staff/dashboard' },
     { name: t('staffNavDeptComplaints'), path: '/staff/complaints' },
+    { name: 'Hotspot Map', path: '/staff/hotspots' },
     { name: t('staffNavEscalated'), path: '/staff/complaints?status=Escalated' },
   ];
 

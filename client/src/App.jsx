@@ -29,6 +29,7 @@ import VoiceHelpline from './pages/citizen/VoiceHelpline';
 import StaffDashboard from './pages/staff/StaffDashboard';
 import StaffComplaints from './pages/staff/StaffComplaints';
 import StaffComplaintDetail from './pages/staff/StaffComplaintDetail';
+import StaffHotspotMap from './pages/staff/StaffHotspotMap';
 
 // Admin Pages
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -155,6 +156,14 @@ export default function App() {
             element={
               <ProtectedRoute allowedRoles={['EMPLOYEE', 'SUPER_ADMIN']}>
                 <StaffComplaintDetail />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/staff/hotspots"
+            element={
+              <ProtectedRoute allowedRoles={['EMPLOYEE', 'SUPER_ADMIN']}>
+                <StaffHotspotMap />
               </ProtectedRoute>
             }
           />
