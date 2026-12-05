@@ -521,19 +521,19 @@ export default function CitizenHome() {
           </div>
 
           {/* Right: Heading, Description, and Explore 30+ States CTA */}
-          <div className="lg:col-span-5 space-y-5 lg:pl-4 text-center lg:text-left">
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+          <div className="lg:col-span-5 space-y-4 lg:pl-4 text-center lg:text-left">
+            <h2 className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight leading-snug">
               Problems Solved by States
             </h2>
 
-            <p className="text-base text-slate-600 leading-relaxed max-w-md mx-auto lg:mx-0">
+            <p className="text-sm sm:text-[15px] text-slate-600 leading-relaxed max-w-md mx-auto lg:mx-0">
               Explore grievances resolved across different States and Union Territories of India through JanSahayata!
             </p>
 
             <div className="pt-1">
               <Link
                 to="/states"
-                className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-lg bg-[#0b2545] hover:bg-[#163b6b] text-white text-base font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b2545]"
+                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-lg bg-[#0b2545] hover:bg-[#163b6b] text-white text-sm font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b2545]"
               >
                 <span>Explore 30+ States</span>
                 <ArrowRight className="w-4 h-4" />
