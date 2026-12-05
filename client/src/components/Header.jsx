@@ -167,6 +167,7 @@ export default function Header() {
 
   const citizenNavLinks = [
     { name: t('home'), path: '/' },
+    { name: t('citizenDashboard'), path: '/citizen/dashboard' },
     { name: t('fileComplaint'), path: '/report' },
     { name: t('voiceHelpline'), path: '/voice-helpline' },
     { name: t('trackStatus'), path: '/track' },
