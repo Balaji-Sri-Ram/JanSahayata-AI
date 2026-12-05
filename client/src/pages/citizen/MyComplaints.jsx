@@ -29,6 +29,7 @@ export default function MyComplaints() {
   const [complaints, setComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshCountdown, setRefreshCountdown] = useState(0);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [activeTab, setActiveTab] = useState(
     initialStatus && STATUS_TABS.includes(initialStatus) ? initialStatus : 'All'
@@ -62,14 +63,22 @@ export default function MyComplaints() {
   }, [user]);
 
   const fetchComplaints = async (isManual = false) => {
+    let countdownTimer = null;
     try {
       if (isManual) {
         setIsRefreshing(true);
+        setRefreshCountdown(3);
+        countdownTimer = setInterval(() => {
+          setRefreshCountdown(prev => (prev > 1 ? prev - 1 : 1));
+        }, 1000);
       } else {
         setLoading(true);
       }
       const citizenId = user?._id || 'current';
-      const res = await citizenApi.getMyComplaints(citizenId);
+      const [res] = await Promise.all([
+        citizenApi.getMyComplaints(citizenId),
+        isManual ? new Promise(r => setTimeout(r, 3000)) : Promise.resolve()
+      ]);
       if (res.data?.success) {
         setComplaints(res.data.data || []);
         setLastUpdated(new Date());
@@ -77,8 +86,10 @@ export default function MyComplaints() {
     } catch (err) {
       console.error('Error loading citizen complaints:', err);
     } finally {
+      if (countdownTimer) clearInterval(countdownTimer);
       setLoading(false);
       setIsRefreshing(false);
+      setRefreshCountdown(0);
     }
   };
 
@@ -141,7 +152,7 @@ export default function MyComplaints() {
             title="Refresh List"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing || loading ? 'animate-spin text-blue-600' : ''}`} />
-            <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
+            <span>{isRefreshing ? `Refreshing (${refreshCountdown || 3}s)...` : 'Refresh'}</span>
           </button>
         </div>
       </div>
