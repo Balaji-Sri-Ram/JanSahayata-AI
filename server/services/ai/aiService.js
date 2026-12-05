@@ -47,18 +47,27 @@ const STANDARD_CATEGORIES = [
   'Other'
 ];
 
+const VALID_URGENCIES = ['Low', 'Medium', 'High', 'Critical'];
+
+function normalizeUrgency(rawUrgency) {
+  const clean = String(rawUrgency || '').trim().toLowerCase();
+  const matched = VALID_URGENCIES.find((u) => u.toLowerCase() === clean);
+  return matched || 'Medium';
+}
+
 /**
  * Heuristic fallback when LLM API keys are not configured or offline
  */
 function buildRuleBasedFallback(description = '', category = 'Other', location = '') {
   const trimmed = description.trim();
+  const cleanLocation = location && location.trim() ? location.trim() : '';
   if (!trimmed) {
     return {
-      structuredProblemStatement: `Formal Grievance Report: Civic issue regarding ${category} logged for official department inspection.`,
+      structuredProblemStatement: `Formal Grievance Report: Civic issue regarding ${category} logged for departmental inspection.`,
       summary: `Reported ${category} grievance.`,
       extractedDetails: {
         specificIssue: category,
-        locationContext: location || 'Designated Premises',
+        locationContext: cleanLocation || 'Not specified yet',
         observedImpactOrRisk: 'Administrative remediation requested'
       },
       suggestedCategory: category,
@@ -69,18 +78,19 @@ function buildRuleBasedFallback(description = '', category = 'Other', location =
   }
 
   // Capitalize sentence starts and clean duplicate spaces
-  let cleaned = trimmed
+  const cleaned = trimmed
     .replace(/\s+/g, ' ')
-    .replace(/(^\w|\.\s+\w)/g, (c) => c.toUpperCase());
+    .replace(/(^\w|\.\s+\w)/g, (c) => c.toUpperCase())
+    .replace(/[.!?]+$/, '');
 
   // Detect urgency
   const lower = trimmed.toLowerCase();
   let urgency = 'Medium';
-  if (lower.includes('danger') || lower.includes('fire') || lower.includes('track') || lower.includes('hazard') || lower.includes('critical') || lower.includes('emergency') || lower.includes('severed')) {
+  if (lower.includes('danger') || lower.includes('fire') || lower.includes('track') || lower.includes('hazard') || lower.includes('critical') || lower.includes('emergency') || lower.includes('severed') || lower.includes('live wire') || lower.includes('collapse')) {
     urgency = 'Critical';
-  } else if (lower.includes('broken') || lower.includes('leak') || lower.includes('damage') || lower.includes('pothole') || lower.includes('urgent') || lower.includes('accident')) {
+  } else if (lower.includes('broken') || lower.includes('leak') || lower.includes('damage') || lower.includes('pothole') || lower.includes('urgent') || lower.includes('accident') || lower.includes('overflow') || lower.includes('outage')) {
     urgency = 'High';
-  } else if (lower.includes('clean') || lower.includes('garbage') || lower.includes('smell') || lower.includes('light')) {
+  } else if (lower.includes('clean') || lower.includes('garbage') || lower.includes('smell') || lower.includes('light') || lower.includes('delay')) {
     urgency = 'Medium';
   } else {
     urgency = 'Low';
@@ -90,19 +100,23 @@ function buildRuleBasedFallback(description = '', category = 'Other', location =
   let dept = { id: 'railway', code: 'RLY', name: 'Railway Department' };
   if (lower.includes('pipe') || lower.includes('sewage') || (lower.includes('water') && !lower.includes('station'))) {
     dept = { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' };
-  } else if (lower.includes('city') || lower.includes('municipal') || lower.includes('corporation')) {
+  } else if (lower.includes('city') || lower.includes('municipal') || lower.includes('corporation') || lower.includes('garbage')) {
     dept = { id: 'municipality', code: 'MUN', name: 'Municipal Corporation' };
+  } else if (lower.includes('pothole') || lower.includes('road') || lower.includes('footpath') || lower.includes('bridge')) {
+    dept = { id: 'roads_infra', code: 'RDS', name: 'Roads & Infrastructure (PWD)' };
+  } else if (lower.includes('electric') || lower.includes('streetlight') || lower.includes('power') || lower.includes('transformer') || lower.includes('wire')) {
+    dept = { id: 'electricity', code: 'ELE', name: 'Electricity Board (DISCOM)' };
   }
 
-  const locText = location ? ` at "${location}"` : '';
-  const statement = `Official Grievance Statement: A grievance has been registered regarding ${category}${locText}. Reported incident details: "${cleaned}". Immediate technical assessment, verification, and timely rectification are requested in accordance with administrative standards.\n\nKey Extracted Details:\n• Specific Issue: ${cleaned.length > 80 ? cleaned.slice(0, 77) + '...' : cleaned}\n• Location Context: ${location || 'Railway Premises'}\n• Priority / Urgency: ${urgency} Level Action Required`;
+  const locText = cleanLocation ? ` at ${cleanLocation}` : '';
+  const statement = `${category} Grievance${locText}: ${cleaned}. Priority assessment indicates ${urgency.toLowerCase()} urgency requiring timely departmental inspection and corrective action.`;
 
   return {
     structuredProblemStatement: statement,
-    summary: `${category} issue reported at ${location || 'Railway Premises'}: ${cleaned.slice(0, 60)}`,
+    summary: `${category} issue${locText}: ${cleaned.slice(0, 75)}`,
     extractedDetails: {
       specificIssue: cleaned,
-      locationContext: location || 'Premises',
+      locationContext: cleanLocation || 'Not specified yet',
       observedImpactOrRisk: `${urgency} priority attention required.`
     },
     suggestedCategory: category || 'Other',
@@ -117,7 +131,7 @@ function buildRuleBasedFallback(description = '', category = 'Other', location =
  * Call Google Gemini API
  */
 async function callGeminiAPI(apiKey, prompt) {
-  const models = ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro'];
+  const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-flash-latest'];
   let lastError = null;
 
   for (const model of models) {
@@ -147,6 +161,7 @@ async function callGeminiAPI(apiKey, prompt) {
       const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
       if (content) {
         const parsed = JSON.parse(content);
+        parsed.suggestedUrgency = normalizeUrgency(parsed.suggestedUrgency);
         parsed.provider = `Google Gemini (${model})`;
         console.log(`[aiService] Successfully analyzed with ${parsed.provider}!`);
         return parsed;
@@ -212,6 +227,7 @@ async function callOpenRouterAPI(apiKey, prompt) {
       if (rawText) {
         const cleanedText = rawText.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
         const parsed = JSON.parse(cleanedText);
+        parsed.suggestedUrgency = normalizeUrgency(parsed.suggestedUrgency);
         parsed.provider = `OpenRouter (${model})`;
         console.log(`[aiService] Successfully analyzed with ${parsed.provider}!`);
         return parsed;
@@ -352,7 +368,7 @@ async function callGeminiAudioSTT(apiKey, audioFilePath, mimeType = 'audio/webm'
   else if (audioFilePath.endsWith('.m4a')) actualMime = 'audio/m4a';
   else if (audioFilePath.endsWith('.webm')) actualMime = 'audio/webm';
 
-  const models = ['gemini-2.0-flash', 'gemini-1.5-flash'];
+  const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-flash-latest'];
   let lastError = null;
 
   for (const model of models) {
@@ -423,75 +439,76 @@ export const aiService = {
     const preferredProvider = (process.env.LLM_PROVIDER || 'auto').toLowerCase();
 
     const prompt = `
-You are the official AI Grievance Analysis and Natural Language Standardization engine for a Citizen-Government Public Grievance Portal.
+You are the official AI Grievance Analysis and Standardization engine for a Citizen-Government Public Grievance Portal.
 
-Analyze the citizen's grievance input and perform the following tasks:
-1. CORRECTION: Correct all spelling mistakes, typographical errors, slang, SMS language, abbreviations, and grammatical flaws.
-2. OFFICIAL FORMALIZATION: Convert informal, emotional, or conversational statements into clear, objective, professional, and formal administrative grievance language.
-3. FACTUAL INTEGRITY (CRITICAL): Do NOT invent, assume, or hallucinate facts, numbers, names, or events not present or directly implied in the raw text. Keep strictly to the facts provided.
-4. DETAIL EXTRACTION: Extract the core issue, specific location context, and observed safety hazard or public inconvenience.
-5. STRUCTURED PROBLEM STATEMENT: Construct a structured, comprehensive official problem statement suitable for departmental officers and field engineers.
-6. CLASSIFICATION: Suggest the most accurate Problem Category from the allowed list, determine the Urgency Rating (Low, Medium, High, Critical), and recommend the target Department (Railway Department, Municipal Corporation, or Water Supply & Sewerage Board).
+Analyze the citizen's raw grievance input and perform these tasks:
+1. CORRECTION & FORMALIZATION: Fix spelling/grammar errors and rewrite informal text into clear, formal, objective administrative language.
+2. CONCISE & STRUCTURED OUTPUT (IMPORTANT): Keep "structuredProblemStatement" concise, crisp, and easy to read (2–3 short sentences max, around 35–65 words total—do NOT write long boilerplate). State the core issue, affected location if given, and safety/public impact clearly.
+3. FACTUAL INTEGRITY: Do NOT invent or assume facts, names, dates, or locations not present in the input.
+4. PRIORITY PREDICTION: Predict the most accurate priority rating strictly from ["Low", "Medium", "High", "Critical"]:
+   - Critical: Immediate danger to life/safety (exposed live wire, track hazard, fire/gas leak, structural collapse, open manhole).
+   - High: Urgent risk of injury or major disruption (deep pothole on busy road, burst water main, broken streetlight in dark public area, sewage overflow).
+   - Medium: Standard civic inconvenience (garbage accumulation, leaking tap, minor drain clog, broken passenger seating).
+   - Low: Minor cosmetic or routine maintenance request.
+5. CLASSIFICATION: Suggest the best matching category and department.
 
 Allowed Categories: ${JSON.stringify(STANDARD_CATEGORIES)}
 Allowed Urgencies: ["Low", "Medium", "High", "Critical"]
+Allowed Departments:
+- railway / RLY / Railway Department
+- municipality / MUN / Municipal Corporation
+- water_supply / WTR / Water Supply & Sewerage Board
+- roads_infra / RDS / Roads & Infrastructure (PWD)
+- electricity / ELE / Electricity Board (DISCOM)
+- health_sanitation / HLT / Public Health & Sanitation
+- education / EDU / Department of Education
+- public_transport / TRN / State Public Transport (RTC / Metro)
 
 INPUT PROVIDED BY CITIZEN:
 - Raw Description: "${trimmed}"
 - Selected Category: "${category || 'Not specified'}"
-- Location / Station Details: "${location || 'Not specified'}"
+- Location Details: "${location || 'Not specified yet'}"
 
 Return STRICTLY a JSON object with this exact schema:
 {
-  "structuredProblemStatement": "Official Grievance Statement: <clear, professional paragraph>\n\nKey Extracted Details:\n• Specific Issue: <concise summary of exact issue>\n• Location Context: <location mentioned or context>\n• Observed Hazard / Impact: <impact or safety risk>",
-  "summary": "<1-sentence executive summary of the complaint>",
+  "structuredProblemStatement": "<Concise, structured 2-3 sentence official grievance statement (35-65 words max)>",
+  "summary": "<1-sentence executive summary>",
   "extractedDetails": {
-    "specificIssue": "<clear description of specific problem>",
-    "locationContext": "<extracted location or premises>",
-    "observedImpactOrRisk": "<factual impact or safety hazard>"
+    "specificIssue": "<concise specific issue>",
+    "locationContext": "<location from input or 'Not specified yet'>",
+    "observedImpactOrRisk": "<factual impact or safety risk>"
   },
   "suggestedCategory": "<one of the allowed categories>",
   "suggestedUrgency": "<Low | Medium | High | Critical>",
   "suggestedDepartment": {
-    "id": "<railway | municipality | water_supply>",
-    "code": "<RLY | MUN | WTR>",
-    "name": "<Railway Department | Municipal Corporation | Water Supply & Sewerage Board>"
+    "id": "<department id>",
+    "code": "<department code>",
+    "name": "<department name>"
   },
-  "correctionsApplied": "<brief note of spelling/grammar and wording adjustments made>"
+  "correctionsApplied": "<brief note of adjustments made>"
 }
 `;
 
-    // Attempt preferred or available LLM providers
-    if (preferredProvider === 'gemini' && geminiKey) {
-      try {
-        return await callGeminiAPI(geminiKey, prompt);
-      } catch (err) {
-        console.error('[aiService] Gemini API failed:', err.message);
-      }
-    }
+    // Attempt configured LLM providers without duplicate retries
+    const providersToTry =
+      preferredProvider === 'openrouter'
+        ? ['openrouter', 'gemini']
+        : ['gemini', 'openrouter'];
 
-    if (preferredProvider === 'openrouter' && openRouterKey) {
-      try {
-        return await callOpenRouterAPI(openRouterKey, prompt);
-      } catch (err) {
-        console.error('[aiService] OpenRouter API failed:', err.message);
+    for (const provider of providersToTry) {
+      if (provider === 'gemini' && geminiKey) {
+        try {
+          return await callGeminiAPI(geminiKey, prompt);
+        } catch (err) {
+          console.warn('[aiService] Gemini API failed:', err.message);
+        }
       }
-    }
-
-    // Auto mode: try Gemini first, then OpenRouter
-    if (geminiKey) {
-      try {
-        return await callGeminiAPI(geminiKey, prompt);
-      } catch (err) {
-        console.warn('[aiService] Gemini API failed, trying OpenRouter fallback if available:', err.message);
-      }
-    }
-
-    if (openRouterKey) {
-      try {
-        return await callOpenRouterAPI(openRouterKey, prompt);
-      } catch (err) {
-        console.warn('[aiService] OpenRouter API failed:', err.message);
+      if (provider === 'openrouter' && openRouterKey) {
+        try {
+          return await callOpenRouterAPI(openRouterKey, prompt);
+        } catch (err) {
+          console.warn('[aiService] OpenRouter API failed:', err.message);
+        }
       }
     }
 

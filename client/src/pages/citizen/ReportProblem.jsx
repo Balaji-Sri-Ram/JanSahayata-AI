@@ -157,8 +157,12 @@ export default function ReportProblem() {
   const [aiAnalysis, setAiAnalysis] = useState(null);
   const [aiGeneratedDescription, setAiGeneratedDescription] = useState('');
   const [aiPreviewLoading, setAiPreviewLoading] = useState(false);
+  const [aiAnalyzingStep1, setAiAnalyzingStep1] = useState(false);
+  const [aiPredictedUrgency, setAiPredictedUrgency] = useState(null);
+  const [urgencyModifiedByUser, setUrgencyModifiedByUser] = useState(false);
   const [isEditingAiText, setIsEditingAiText] = useState(false);
   const [userConfirmedReview, setUserConfirmedReview] = useState(false);
+  const lastAnalyzedDescRef = useRef('');
 
   // Submission
   const [submitting, setSubmitting] = useState(false);
@@ -361,33 +365,66 @@ export default function ReportProblem() {
     );
   };
 
-  // Fetch AI preview analysis when entering Step 3
+  // Shared helper: restructure problem statement & predict priority via backend LLM API
+  const runAiProblemAnalysis = async ({ force = false, preserveManualUrgency = false } = {}) => {
+    const trimmedDesc = description.trim();
+    if (!trimmedDesc) return null;
+
+    if (!force && lastAnalyzedDescRef.current === trimmedDesc && aiGeneratedDescription) {
+      return aiAnalysis;
+    }
+
+    try {
+      const locationContext = address.trim()
+        ? `${address.trim()}${landmark.trim() ? ', ' + landmark.trim() : ''}`
+        : '';
+
+      const res = await citizenApi.previewAiAnalysis({
+        description: trimmedDesc,
+        category,
+        location: locationContext
+      });
+
+      if (res.data?.success && res.data?.data) {
+        const data = res.data.data;
+        const structured =
+          data.aiGeneratedDescription ||
+          data.generatedProblemStatement ||
+          trimmedDesc;
+        const normalizedPriority = URGENCIES.includes(data.predictedUrgency)
+          ? data.predictedUrgency
+          : 'Medium';
+
+        setAiAnalysis(data);
+        setAiGeneratedDescription(structured);
+        setAiPredictedUrgency(normalizedPriority);
+        if (!preserveManualUrgency || !urgencyModifiedByUser) {
+          setUrgency(normalizedPriority);
+          setUrgencyModifiedByUser(false);
+        }
+        lastAnalyzedDescRef.current = trimmedDesc;
+        return data;
+      }
+    } catch (err) {
+      console.warn('AI analysis error:', err);
+      if (!aiGeneratedDescription) {
+        setAiGeneratedDescription(trimmedDesc);
+      }
+    }
+    return null;
+  };
+
+  // Regenerate AI review manually inside Step 3
   const prepareAiReview = async () => {
     try {
       setAiPreviewLoading(true);
-      const res = await citizenApi.previewAiAnalysis({
-        description,
-        category,
-        location: address ? `${address}${landmark ? ', ' + landmark : ''}` : 'Public Civic Location'
-      });
-
-      if (res.data?.success) {
-        const data = res.data.data;
-        setAiAnalysis(data);
-        setAiGeneratedDescription(data.aiGeneratedDescription || data.generatedProblemStatement || description);
-        if (data.predictedUrgency) {
-          setUrgency(data.predictedUrgency);
-        }
-      }
-    } catch (err) {
-      console.warn('AI preview fetch error:', err);
-      setAiGeneratedDescription(description);
+      await runAiProblemAnalysis({ force: true, preserveManualUrgency: urgencyModifiedByUser });
     } finally {
       setAiPreviewLoading(false);
     }
   };
 
-  const handleNextToStep2 = () => {
+  const handleNextToStep2 = async () => {
     if (!description.trim() || description.trim().length < 15) {
       if (audioFile) {
         toast.info('Please click "Transcribe with Whisper AI" on your voice recording above to convert your voice into text before proceeding.', {
@@ -402,6 +439,22 @@ export default function ReportProblem() {
       descriptionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
+
+    const descChanged = description.trim() !== lastAnalyzedDescRef.current;
+    if (descChanged || !aiGeneratedDescription) {
+      try {
+        setAiAnalyzingStep1(true);
+        const result = await runAiProblemAnalysis({ force: true, preserveManualUrgency: false });
+        if (result?.predictedUrgency) {
+          toast.info(`AI structured your statement & auto-detected priority: ${result.predictedUrgency}`, {
+            title: 'AI Analysis Ready'
+          });
+        }
+      } finally {
+        setAiAnalyzingStep1(false);
+      }
+    }
+
     setCurrentStep(2);
     window.scrollTo({ top: 120, behavior: 'smooth' });
   };
@@ -442,7 +495,9 @@ export default function ReportProblem() {
 
     setCurrentStep(3);
     window.scrollTo({ top: 120, behavior: 'smooth' });
-    await prepareAiReview();
+    if (!aiGeneratedDescription || lastAnalyzedDescRef.current !== description.trim()) {
+      await prepareAiReview();
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -632,10 +687,20 @@ export default function ReportProblem() {
             <button
               type="button"
               onClick={handleNextToStep2}
-              className="gov-btn-primary"
+              disabled={aiAnalyzingStep1}
+              className="gov-btn-primary cursor-pointer"
             >
-              <span>Continue to Location & Context</span>
-              <ArrowRight className="w-4 h-4" />
+              {aiAnalyzingStep1 ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Structuring Statement & Predicting Priority...</span>
+                </>
+              ) : (
+                <>
+                  <span>Continue to Location & Context</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -654,6 +719,27 @@ export default function ReportProblem() {
               Specify the department, category, and precise geographical location where remedial action is required.
             </p>
           </div>
+
+          {/* AI Restructured Preview & Auto-Detected Priority Strip */}
+          {aiGeneratedDescription && (
+            <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#0b2545] uppercase tracking-wider">
+                  <Sparkles className="w-3.5 h-3.5 text-[#0b2545]" />
+                  <span>AI-Restructured Problem Statement</span>
+                </span>
+                {aiPredictedUrgency && (
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+                    <span>AI Predicted Priority:</span>
+                    <UrgencyBadge urgency={aiPredictedUrgency} size="sm" />
+                  </div>
+                )}
+              </div>
+              <p className="text-xs text-slate-800 leading-relaxed">
+                {aiGeneratedDescription}
+              </p>
+            </div>
+          )}
 
           {/* Department Selection */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -737,13 +823,26 @@ export default function ReportProblem() {
               </div>
 
               <div>
-                <label htmlFor="urgency" className="block text-[11px] font-medium text-slate-600 mb-1">
-                  Reported Urgency / Severity
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+                  <label htmlFor="urgency" className="block text-[11px] font-medium text-slate-600">
+                    Reported Urgency / Severity (Priority)
+                  </label>
+                  {aiPredictedUrgency && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-[#0b2545] border border-blue-200 text-[10px] font-semibold">
+                      <Sparkles className="w-2.5 h-2.5" />
+                      <span>
+                        {urgencyModifiedByUser ? `AI Suggested: ${aiPredictedUrgency}` : 'AI Auto-Filled'}
+                      </span>
+                    </span>
+                  )}
+                </div>
                 <select
                   id="urgency"
                   value={urgency}
-                  onChange={(e) => setUrgency(e.target.value)}
+                  onChange={(e) => {
+                    setUrgency(e.target.value);
+                    setUrgencyModifiedByUser(true);
+                  }}
                   className="gov-select text-xs"
                 >
                   {URGENCIES.map((u) => (
@@ -842,18 +941,37 @@ export default function ReportProblem() {
                 
                 {/* Editable Problem Statement */}
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
-                      Structured Problem Statement
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setIsEditingAiText(!isEditingAiText)}
-                      className="text-xs font-semibold text-blue-700 hover:underline flex items-center gap-1"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>{isEditingAiText ? 'Done Editing' : 'Edit Statement'}</span>
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-center gap-2">
+                      <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
+                        Structured Problem Statement
+                      </label>
+                      {aiAnalysis?.provider && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-[#0b2545] border border-blue-200 text-[10px] font-semibold">
+                          <Sparkles className="w-2.5 h-2.5" />
+                          <span>{aiAnalysis.provider}</span>
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={prepareAiReview}
+                        disabled={aiPreviewLoading}
+                        className="text-xs font-semibold text-slate-600 hover:text-[#0b2545] hover:underline flex items-center gap-1 cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Regenerate</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingAiText(!isEditingAiText)}
+                        className="text-xs font-semibold text-blue-700 hover:underline flex items-center gap-1 cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>{isEditingAiText ? 'Done Editing' : 'Edit Statement'}</span>
+                      </button>
+                    </div>
                   </div>
 
                   {isEditingAiText ? (
@@ -884,8 +1002,15 @@ export default function ReportProblem() {
                     <strong className="text-slate-900 font-semibold">{category}</strong>
                   </div>
                   <div>
-                    <span className="text-slate-500 block text-[11px]">Urgency:</span>
-                    <UrgencyBadge urgency={urgency} size="sm" />
+                    <span className="text-slate-500 block text-[11px]">Priority / Urgency:</span>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                      <UrgencyBadge urgency={urgency} size="sm" />
+                      {aiPredictedUrgency && (
+                        <span className="text-[10px] font-semibold text-slate-500">
+                          {urgency === aiPredictedUrgency ? '(AI Predicted)' : `(AI: ${aiPredictedUrgency})`}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div>
                     <span className="text-slate-500 block text-[11px]">Evidence Attached:</span>
