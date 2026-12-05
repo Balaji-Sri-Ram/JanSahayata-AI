@@ -475,55 +475,53 @@ export default function CitizenHome() {
         </div>
       </section>
 
-      {/* 5.5 Problems Solved by States Showcase (Interactive 2x2 Staggered Grid + Explore 30+ States) */}
+      {/* 5.5 Problems Solved by States Showcase (Square Non-Clickable Cards + Explore 30+ States) */}
       <section className="rounded-2xl bg-slate-100/80 border border-slate-200/80 p-5 sm:p-8 lg:p-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-          {/* Left: Staggered 2x2 State Cards with Soft Slate Backdrop */}
+          {/* Left: Staggered 2x2 Square State Cards with Soft Slate Backdrop */}
           <div className="lg:col-span-7 relative">
             <div
-              className="hidden sm:block absolute -top-4 -left-4 w-[58%] h-[78%] bg-slate-200/80 rounded-3xl pointer-events-none"
+              className="hidden sm:block absolute -top-4 left-2 w-[56%] h-[78%] bg-slate-200/85 rounded-3xl pointer-events-none"
               aria-hidden="true"
             />
-            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 items-start">
+            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 max-w-[490px] mx-auto items-start">
               {/* Left Column (Delhi, Haryana) */}
               <div className="space-y-4 sm:space-y-5">
                 {FEATURED_HOME_STATES.filter((_, idx) => idx % 2 === 0).map((state) => (
-                  <Link
+                  <div
                     key={state.id}
-                    to={`/states?state=${state.id}`}
-                    className="group block rounded-2xl bg-white border border-slate-200 shadow-sm p-6 text-center transition-all duration-200 hover:bg-[#0b2545] hover:border-[#0b2545] hover:shadow-md hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b2545]"
+                    className="group aspect-square w-full max-w-[230px] mx-auto rounded-2xl bg-white border border-slate-200 shadow-sm p-5 flex flex-col items-center justify-center text-center cursor-default select-none transition-all duration-200 hover:bg-[#003a70] hover:border-[#003a70] hover:shadow-md hover:-translate-y-0.5"
                   >
-                    <div className="w-16 h-16 mx-auto rounded-full bg-slate-100 text-[#0b2545] flex items-center justify-center mb-3.5 transition-colors group-hover:bg-white/15 group-hover:text-white">
-                      <StateLandmarkIcon type={state.landmarkType} className="w-10 h-10" />
+                    <div className="w-20 h-20 rounded-full bg-slate-200/70 text-[#004c91] flex items-center justify-center mb-3.5 transition-colors group-hover:bg-white/15 group-hover:text-white">
+                      <StateLandmarkIcon type={state.landmarkType} className="w-12 h-12" />
                     </div>
-                    <h3 className="text-base sm:text-lg font-bold text-slate-900 group-hover:text-white transition-colors">
+                    <h3 className="text-base sm:text-lg font-semibold text-slate-900 group-hover:text-white transition-colors">
                       {state.name}
                     </h3>
-                    <span className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-[#0b2545] border border-blue-200 text-xs font-semibold transition-colors group-hover:bg-white/15 group-hover:text-amber-200 group-hover:border-white/25">
-                      <span>{state.solvedCount} Solved</span>
+                    <span className="mt-2 inline-flex items-center px-3 py-0.5 rounded-full bg-blue-50 text-[#004c91] border border-blue-200/80 text-xs font-semibold transition-colors group-hover:bg-white/15 group-hover:text-amber-200 group-hover:border-white/25">
+                      {state.solvedCount} Solved
                     </span>
-                  </Link>
+                  </div>
                 ))}
               </div>
 
               {/* Right Column Offset Downward (Gujarat, Maharashtra) */}
               <div className="space-y-4 sm:space-y-5 sm:mt-8">
                 {FEATURED_HOME_STATES.filter((_, idx) => idx % 2 === 1).map((state) => (
-                  <Link
+                  <div
                     key={state.id}
-                    to={`/states?state=${state.id}`}
-                    className="group block rounded-2xl bg-white border border-slate-200 shadow-sm p-6 text-center transition-all duration-200 hover:bg-[#0b2545] hover:border-[#0b2545] hover:shadow-md hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b2545]"
+                    className="group aspect-square w-full max-w-[230px] mx-auto rounded-2xl bg-white border border-slate-200 shadow-sm p-5 flex flex-col items-center justify-center text-center cursor-default select-none transition-all duration-200 hover:bg-[#003a70] hover:border-[#003a70] hover:shadow-md hover:-translate-y-0.5"
                   >
-                    <div className="w-16 h-16 mx-auto rounded-full bg-slate-100 text-[#0b2545] flex items-center justify-center mb-3.5 transition-colors group-hover:bg-white/15 group-hover:text-white">
-                      <StateLandmarkIcon type={state.landmarkType} className="w-10 h-10" />
+                    <div className="w-20 h-20 rounded-full bg-slate-200/70 text-[#004c91] flex items-center justify-center mb-3.5 transition-colors group-hover:bg-white/15 group-hover:text-white">
+                      <StateLandmarkIcon type={state.landmarkType} className="w-12 h-12" />
                     </div>
-                    <h3 className="text-base sm:text-lg font-bold text-slate-900 group-hover:text-white transition-colors">
+                    <h3 className="text-base sm:text-lg font-semibold text-slate-900 group-hover:text-white transition-colors">
                       {state.name}
                     </h3>
-                    <span className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-[#0b2545] border border-blue-200 text-xs font-semibold transition-colors group-hover:bg-white/15 group-hover:text-amber-200 group-hover:border-white/25">
-                      <span>{state.solvedCount} Solved</span>
+                    <span className="mt-2 inline-flex items-center px-3 py-0.5 rounded-full bg-blue-50 text-[#004c91] border border-blue-200/80 text-xs font-semibold transition-colors group-hover:bg-white/15 group-hover:text-amber-200 group-hover:border-white/25">
+                      {state.solvedCount} Solved
                     </span>
-                  </Link>
+                  </div>
                 ))}
               </div>
             </div>
@@ -547,7 +545,7 @@ export default function CitizenHome() {
             <div className="pt-1">
               <Link
                 to="/states"
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#0b2545] hover:bg-[#163b6b] text-white text-sm font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b2545]"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#004c91] hover:bg-[#003a70] text-white text-sm font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#004c91]"
               >
                 <span>Explore 30+ States</span>
                 <ArrowRight className="w-4 h-4" />

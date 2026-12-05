@@ -1,14 +1,14 @@
 import React from 'react';
 
 /**
- * Clean line-art Indian architectural landmark SVG icons using currentColor
- * so they transition smoothly between civic navy (#0b2545) and white on hover.
+ * Detailed blue-line architectural landmark SVG icons using currentColor
+ * so they match civic blueprint line art by default and transition cleanly to white on hover.
  */
-export default function StateLandmarkIcon({ type = 'civic-hall', className = 'w-11 h-11' }) {
+export default function StateLandmarkIcon({ type = 'civic-hall', className = 'w-12 h-12' }) {
   const strokeProps = {
     fill: 'none',
     stroke: 'currentColor',
-    strokeWidth: '1.6',
+    strokeWidth: '1.25',
     strokeLinecap: 'round',
     strokeLinejoin: 'round',
   };
@@ -17,32 +17,63 @@ export default function StateLandmarkIcon({ type = 'civic-hall', className = 'w-
     case 'india-gate':
       return (
         <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-          <path {...strokeProps} d="M10 54h44M14 54V22h36v32" />
-          <path {...strokeProps} d="M12 22h40M16 17h32v5H16zM22 12h20v5H22z" />
-          <path {...strokeProps} d="M25 54V37a7 7 0 0 1 14 0v17" />
-          <path {...strokeProps} d="M19 30h4M41 30h4M19 38h3M42 38h3M20 22v32M44 22v32" />
+          {/* Base steps & ground line */}
+          <path {...strokeProps} d="M8 55h48M13 55v-3h10v3M41 55v-3h10v3" />
+          {/* Main left & right piers */}
+          <path {...strokeProps} d="M15 52V25h34v27" />
+          <path {...strokeProps} d="M18 52V31M22 52V31M42 52V31M46 52V31" />
+          <path {...strokeProps} d="M15 39h9M40 39h9M15 34h9M40 34h9" />
+          {/* Central tall archway & keystone */}
+          <path {...strokeProps} d="M24 52V36a8 8 0 0 1 16 0v16" />
+          <path {...strokeProps} d="M26 52V37a6 6 0 0 1 12 0v15" />
+          <path {...strokeProps} d="M30 28h4v4h-4z" />
+          {/* Side medallions */}
+          <circle cx="19.5" cy="29" r="1.5" {...strokeProps} />
+          <circle cx="44.5" cy="29" r="1.5" {...strokeProps} />
+          {/* Cornice & frieze */}
+          <path {...strokeProps} d="M13 25h38M14 22h36v3H14z" />
+          <path {...strokeProps} d="M17 22v3M21 22v3M25 22v3M29 22v3M33 22v3M37 22v3M41 22v3M45 22v3" />
+          {/* Stepped upper attic & crown */}
+          <path {...strokeProps} d="M16 22v-4h32v4M19 18v-4h26v4M23 14v-3h18v3M27 11V9h10v2" />
+          <path {...strokeProps} d="M27 15.5h10v2H27z" />
+          <circle cx="22.5" cy="16" r="1.2" {...strokeProps} />
+          <circle cx="41.5" cy="16" r="1.2" {...strokeProps} />
         </svg>
       );
 
     case 'gateway-arch':
       return (
         <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-          <path {...strokeProps} d="M8 54h48M12 54V28h40v26" />
-          <path {...strokeProps} d="M12 28l6-6h28l6 6" />
-          <path {...strokeProps} d="M24 22V14a8 8 0 0 1 16 0v8" />
-          <path {...strokeProps} d="M15 22v-5M49 22v-5M26 54V38a6 6 0 0 1 12 0v16" />
-          <path {...strokeProps} d="M17 54V42a3 3 0 0 1 6 0v12M41 54V42a3 3 0 0 1 6 0v12" />
+          <path {...strokeProps} d="M8 55h48M11 55V29h42v26" />
+          {/* Side wings & arches */}
+          <path {...strokeProps} d="M15 55V41a4 4 0 0 1 8 0v14M41 55V41a4 4 0 0 1 8 0v14" />
+          <path {...strokeProps} d="M15 35h8M41 35h8" />
+          {/* Central monumental arch */}
+          <path {...strokeProps} d="M25 55V37a7 7 0 0 1 14 0v18" />
+          <path {...strokeProps} d="M27 55V38a5 5 0 0 1 10 0v17" />
+          {/* Cornice & upper central dome */}
+          <path {...strokeProps} d="M10 29h44M13 25h38v4H13z" />
+          <path {...strokeProps} d="M14 25v-5l2-2 2 2v5M46 25v-5l2-2 2 2v5" />
+          <path {...strokeProps} d="M22 25v-4h20v4M25 21a7 7 0 0 1 14 0" />
+          <path {...strokeProps} d="M32 10v4M30 12h4" />
+          <path {...strokeProps} d="M25 29v26M39 29v26" />
         </svg>
       );
 
     case 'heritage-pavilion':
       return (
         <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-          <path {...strokeProps} d="M10 54h44M14 54V26h36v28" />
-          <path {...strokeProps} d="M12 26h40M21 26V15h22v11" />
-          <path {...strokeProps} d="M28 15v-4h8v4M32 8v3" />
-          <path {...strokeProps} d="M27 54V40a5 5 0 0 1 10 0v14M18 54V43a3 3 0 0 1 6 0v11M40 54V43a3 3 0 0 1 6 0v11" />
-          <circle cx="32" cy="20.5" r="2" {...strokeProps} />
+          <path {...strokeProps} d="M8 55h48M13 55V27h38v28" />
+          <path {...strokeProps} d="M11 27h42M14 23h36v4H14z" />
+          {/* Upper clock tower / pavilion */}
+          <path {...strokeProps} d="M22 23V14h20v9M26 14v-3h12v3M32 7v4" />
+          <circle cx="32" cy="18.5" r="2.5" {...strokeProps} />
+          <path {...strokeProps} d="M32 17v1.5l1 1" />
+          {/* Side turrets */}
+          <path {...strokeProps} d="M15 23v-4h4v4M45 23v-4h4v4" />
+          {/* Triple lower arches & columns */}
+          <path {...strokeProps} d="M17 55V41a3 3 0 0 1 6 0v14M28 55V39a4 4 0 0 1 8 0v16M41 55V41a3 3 0 0 1 6 0v14" />
+          <path {...strokeProps} d="M17 33h6M28 31h8M41 33h6M25 27v28M39 27v28" />
         </svg>
       );
 
@@ -50,21 +81,24 @@ export default function StateLandmarkIcon({ type = 'civic-hall', className = 'w-
     case 'charminar-arch':
       return (
         <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-          <path {...strokeProps} d="M10 54h44M16 54V26h32v28" />
-          <path {...strokeProps} d="M16 26V14l3-4 3 4v12M42 26V14l3-4 3 4v12" />
-          <path {...strokeProps} d="M24 26c0-5 3.6-9 8-9s8 4 8 9" />
-          <path {...strokeProps} d="M32 14v3M26 54V39a6 6 0 0 1 12 0v15" />
-          <path {...strokeProps} d="M16 32h32M21 44h2M41 44h2" />
+          <path {...strokeProps} d="M8 55h48M16 55V28h32v27" />
+          {/* Left & right minarets */}
+          <path {...strokeProps} d="M13 55V17h5v38M46 55V17h5v38" />
+          <path {...strokeProps} d="M12.5 17l3-6 3 6M45.5 17l3-6 3 6M13 28h5M46 28h5M13 40h5M46 40h5" />
+          {/* Central facade & domes */}
+          <path {...strokeProps} d="M18 28h28M20 24h24v4H20z" />
+          <path {...strokeProps} d="M25 24c0-4.5 3.1-8 7-8s7 3.5 7 8M32 13v3" />
+          <path {...strokeProps} d="M26 55V38a6 6 0 0 1 12 0v17M22 33h20" />
         </svg>
       );
 
     case 'temple-gopuram':
       return (
         <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-          <path {...strokeProps} d="M10 54h44M16 54l4-32h24l4 32" />
-          <path {...strokeProps} d="M18 44h28M19 36h26M20 28h24" />
-          <path {...strokeProps} d="M24 22v-5h16v5M28 13h8M32 9v4" />
-          <path {...strokeProps} d="M27 54V42h10v12" />
+          <path {...strokeProps} d="M8 55h48M15 55l4-34h26l4 34" />
+          <path {...strokeProps} d="M17 47h30M18 40h28M19 33h26M20 26h24" />
+          <path {...strokeProps} d="M22 21v-5h20v5M25 16v-4h14v4M29 10h6M32 7v5" />
+          <path {...strokeProps} d="M27 55V42h10v13M23 55V48M41 55V48" />
         </svg>
       );
 
@@ -72,39 +106,40 @@ export default function StateLandmarkIcon({ type = 'civic-hall', className = 'w-
     case 'memorial-hall':
       return (
         <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-          <path {...strokeProps} d="M8 54h48M12 54V30h40v24" />
-          <path {...strokeProps} d="M10 30h44M22 30c0-7 4.5-12 10-12s10 5 10 12" />
-          <path {...strokeProps} d="M32 12v6M15 30v-6M49 30v-6" />
-          <path {...strokeProps} d="M20 54V38M26 54V38M32 54V38M38 54V38M44 54V38" />
+          <path {...strokeProps} d="M8 55h48M12 55V31h40v24" />
+          <path {...strokeProps} d="M10 31h44M21 31c0-6.5 4.9-12 11-12s11 5.5 11 12" />
+          <path {...strokeProps} d="M32 13v6M14 31v-6h4v6M46 31v-6h4v6" />
+          <path {...strokeProps} d="M19 55V38M25 55V38M32 55V38M39 55V38M45 55V38" />
+          <path {...strokeProps} d="M16 38h32" />
         </svg>
       );
 
     case 'stupa-dome':
       return (
         <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-          <path {...strokeProps} d="M10 54h44M14 54V42h36v12" />
-          <path {...strokeProps} d="M18 42c0-10 6.3-18 14-18s14 8 14 18" />
-          <path {...strokeProps} d="M27 24v-5h10v5M32 12v7M28 15h8" />
-          <path {...strokeProps} d="M28 54v-8h8v8" />
+          <path {...strokeProps} d="M8 55h48M14 55V42h36v13" />
+          <path {...strokeProps} d="M17 42c0-10 6.7-18 15-18s15 8 15 18" />
+          <path {...strokeProps} d="M26 24v-5h12v5M32 11v8M28 14h8M29 17h6" />
+          <path {...strokeProps} d="M27 55v-9h10v9M19 46h26" />
         </svg>
       );
 
     case 'hill-pavilion':
       return (
         <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-          <path {...strokeProps} d="M8 54h48M10 46l12-16 8 9 10-14 14 21" />
-          <path {...strokeProps} d="M22 54V38h20v16M19 38l13-8 13 8" />
-          <path {...strokeProps} d="M29 54v-9h6v9" />
+          <path {...strokeProps} d="M8 55h48M10 47l12-16 8 9 10-14 14 21" />
+          <path {...strokeProps} d="M21 55V38h22v17M18 38l14-8 14 8" />
+          <path {...strokeProps} d="M29 55v-9h6v9M24 44h3M37 44h3" />
         </svg>
       );
 
     case 'coastal-arch':
       return (
         <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-          <path {...strokeProps} d="M8 50c6-3 12 3 18 0s12 3 18 0 10-2 12 0" />
-          <path {...strokeProps} d="M16 44V26h32v18M14 26l18-10 18 10" />
-          <path {...strokeProps} d="M27 44V34a5 5 0 0 1 10 0v10" />
-          <path {...strokeProps} d="M32 12v4" />
+          <path {...strokeProps} d="M8 51c6-3 12 3 18 0s12 3 18 0 10-2 12 0" />
+          <path {...strokeProps} d="M15 45V27h34v18M13 27l19-11 19 11" />
+          <path {...strokeProps} d="M27 45V35a5 5 0 0 1 10 0v10M20 45V34M44 45V34" />
+          <path {...strokeProps} d="M32 11v5" />
         </svg>
       );
 
@@ -112,9 +147,9 @@ export default function StateLandmarkIcon({ type = 'civic-hall', className = 'w-
     default:
       return (
         <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-          <path {...strokeProps} d="M10 54h44M14 54V30h36v24" />
-          <path {...strokeProps} d="M10 30l22-13 22 13" />
-          <path {...strokeProps} d="M32 11v6M20 54V36M28 54V36M36 54V36M44 54V36" />
+          <path {...strokeProps} d="M8 55h48M13 55V30h38v25" />
+          <path {...strokeProps} d="M10 30l22-13 22 13M13 34h38" />
+          <path {...strokeProps} d="M32 11v6M20 55V37M28 55V37M36 55V37M44 55V37" />
         </svg>
       );
   }
