@@ -27,6 +27,7 @@ import { staffApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
+import SlaBadge from '../../components/SlaBadge';
 import Timeline from '../../components/Timeline';
 
 export default function StaffComplaintDetail() {
@@ -255,9 +256,10 @@ export default function StaffComplaintDetail() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <UrgencyBadge urgency={complaint.urgency} />
             <StatusBadge status={complaint.status} size="lg" />
+            <SlaBadge slaDueAt={complaint.slaDueAt} urgency={complaint.urgency} status={complaint.status} size="md" />
           </div>
         </div>
 
@@ -275,7 +277,17 @@ export default function StaffComplaintDetail() {
             </button>
           )}
 
-          {['Submitted', 'Under Review', 'Accepted'].includes(complaint.status) && (
+          {['Submitted', 'Escalated'].includes(complaint.status) && (
+            <button
+              onClick={() => handleStatusChange('Under Review')}
+              disabled={updatingStatus}
+              className="gov-btn-secondary text-xs py-1.5 px-3"
+            >
+              Mark Under Review
+            </button>
+          )}
+
+          {['Under Review', 'Accepted', 'Escalated'].includes(complaint.status) && (
             <button
               onClick={() => handleStatusChange('In Progress')}
               disabled={updatingStatus}

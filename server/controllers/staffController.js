@@ -24,6 +24,8 @@ export const getStaffDashboardStats = async (req, res) => {
 
     const filter = { 'department.id': userDeptId };
 
+    const now = new Date();
+
     const [
       total,
       submitted,
@@ -35,6 +37,8 @@ export const getStaffDashboardStats = async (req, res) => {
       escalated,
       closed,
       urgentCritical,
+      overdue,
+      needsAttention,
       recentComplaints
     ] = await Promise.all([
       Complaint.countDocuments(filter),
@@ -47,6 +51,41 @@ export const getStaffDashboardStats = async (req, res) => {
       Complaint.countDocuments({ ...filter, status: 'Escalated' }),
       Complaint.countDocuments({ ...filter, status: 'Closed' }),
       Complaint.countDocuments({ ...filter, urgency: { $in: ['High', 'Critical'] }, status: { $nin: ['Resolved', 'Closed'] } }),
+      Complaint.countDocuments({
+        ...filter,
+        status: { $nin: ['Resolved', 'Closed'] },
+        slaDueAt: { $ne: null, $lt: now }
+      }),
+      Complaint.aggregate([
+        {
+          $match: {
+            ...filter,
+            status: { $nin: ['Resolved', 'Closed'] },
+            $or: [
+              { urgency: { $in: ['Critical', 'High'] } },
+              { slaDueAt: { $ne: null, $lt: now } },
+              { status: 'Disputed' }
+            ]
+          }
+        },
+        {
+          $addFields: {
+            _missingSla: { $cond: [{ $ifNull: ['$slaDueAt', false] }, 0, 1] }
+          }
+        },
+        { $sort: { _missingSla: 1, slaDueAt: 1, createdAt: 1 } },
+        { $limit: 5 },
+        {
+          $project: {
+            complaintId: 1,
+            category: 1,
+            urgency: 1,
+            status: 1,
+            slaDueAt: 1,
+            createdAt: 1
+          }
+        }
+      ]),
       Complaint.find(filter).sort({ createdAt: -1 }).limit(6)
     ]);
 
@@ -77,9 +116,11 @@ export const getStaffDashboardStats = async (req, res) => {
           disputed,
           escalated,
           closed,
-          urgentCritical
+          urgentCritical,
+          overdue
         },
         categoryStats,
+        needsAttention,
         recentComplaints
       }
     });
@@ -105,8 +146,14 @@ export const getStaffComplaints = async (req, res) => {
       category,
       search,
       sortBy = 'createdAt',
-      sortOrder = 'desc'
+      sortOrder = 'desc',
+      page: rawPage = '1',
+      limit: rawLimit = '20'
     } = req.query;
+
+    const page = Math.max(1, parseInt(rawPage, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(rawLimit, 10) || 20));
+    const skip = (page - 1) * limit;
 
     const filter = {};
     if (userDeptId) {
@@ -129,14 +176,53 @@ export const getStaffComplaints = async (req, res) => {
       ];
     }
 
-    const sort = {};
-    sort[sortBy] = sortOrder === 'asc' ? 1 : -1;
+    let total = 0;
+    let complaints = [];
 
-    const complaints = await Complaint.find(filter).sort(sort);
+    if (sortBy === 'overdue') {
+      const [aggTotal, aggComplaints] = await Promise.all([
+        Complaint.countDocuments(filter),
+        Complaint.aggregate([
+          { $match: filter },
+          {
+            $addFields: {
+              _isClosedOrResolved: {
+                $cond: [{ $in: ['$status', ['Resolved', 'Closed']] }, 1, 0]
+              },
+              _missingSla: {
+                $cond: [{ $ifNull: ['$slaDueAt', false] }, 0, 1]
+              }
+            }
+          },
+          { $sort: { _isClosedOrResolved: 1, _missingSla: 1, slaDueAt: 1, createdAt: -1 } },
+          { $skip: skip },
+          { $limit: limit },
+          { $project: { _isClosedOrResolved: 0, _missingSla: 0 } }
+        ])
+      ]);
+      total = aggTotal;
+      complaints = aggComplaints;
+    } else {
+      const sort = {};
+      sort[sortBy] = sortOrder === 'asc' ? 1 : -1;
+
+      const [countRes, listRes] = await Promise.all([
+        Complaint.countDocuments(filter),
+        Complaint.find(filter).sort(sort).skip(skip).limit(limit)
+      ]);
+      total = countRes;
+      complaints = listRes;
+    }
+
+    const totalPages = Math.max(1, Math.ceil(total / limit));
 
     return res.status(200).json({
       success: true,
       count: complaints.length,
+      total,
+      page,
+      limit,
+      totalPages,
       data: complaints
     });
   } catch (error) {
@@ -179,6 +265,14 @@ export const getStaffComplaintById = async (req, res) => {
   }
 };
 
+const ALLOWED_STAFF_TRANSITIONS = {
+  Submitted: ['Under Review', 'Accepted', 'Escalated'],
+  'Under Review': ['Accepted', 'In Progress', 'Escalated'],
+  Accepted: ['In Progress', 'Escalated'],
+  'In Progress': ['Resolved', 'Escalated'],
+  Escalated: ['Under Review', 'In Progress', 'Resolved']
+};
+
 /**
  * PATCH /api/staff/complaints/:id/status (Update Complaint Status)
  */
@@ -187,9 +281,16 @@ export const updateStaffStatus = async (req, res) => {
     const { id } = req.params;
     const { status, message } = req.body;
 
-    const validTransitions = ['Submitted', 'Under Review', 'Accepted', 'In Progress', 'Resolved', 'Disputed', 'Escalated', 'Closed'];
-    if (!validTransitions.includes(status)) {
+    const allStatuses = ['Submitted', 'Under Review', 'Accepted', 'In Progress', 'Resolved', 'Disputed', 'Escalated', 'Closed'];
+    if (!allStatuses.includes(status)) {
       return res.status(400).json({ success: false, message: 'Invalid status provided.' });
+    }
+
+    if (status === 'Disputed' || status === 'Closed') {
+      return res.status(400).json({
+        success: false,
+        message: `Officers cannot set status to "${status}". Disputed and Closed statuses belong to the citizen verification flow.`
+      });
     }
 
     const query = id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-')
@@ -210,6 +311,16 @@ export const updateStaffStatus = async (req, res) => {
     }
 
     const prevStatus = complaint.status;
+    const allowedNext = ALLOWED_STAFF_TRANSITIONS[prevStatus] || [];
+    if (!allowedNext.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid status transition from "${prevStatus}" to "${status}".${
+          allowedNext.length > 0 ? ` Allowed transitions: ${allowedNext.join(', ')}.` : ' No further officer transitions allowed.'
+        }`
+      });
+    }
+
     complaint.status = status;
 
     const officerName = req.user?.name || 'Government Officer';

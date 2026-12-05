@@ -88,6 +88,11 @@ const ComplaintSchema = new mongoose.Schema({
     default: 'Medium',
     index: true
   },
+  slaDueAt: {
+    type: Date,
+    default: null,
+    index: true
+  },
   location: {
     address: { type: String, default: 'Public Premises' },
     latitude: { type: Number, default: null },
@@ -164,6 +169,27 @@ const ComplaintSchema = new mongoose.Schema({
   }
 }, {
   timestamps: true
+});
+
+// SLA duration in hours by urgency
+export const SLA_HOURS_BY_URGENCY = {
+  Critical: 24,
+  High: 72,
+  Medium: 168,
+  Low: 360
+};
+
+export const computeSlaDueAt = (urgency = 'Medium', baseDate = new Date()) => {
+  const hours = SLA_HOURS_BY_URGENCY[urgency] || SLA_HOURS_BY_URGENCY.Medium;
+  const startMs = new Date(baseDate).getTime();
+  return new Date(startMs + hours * 60 * 60 * 1000);
+};
+
+ComplaintSchema.pre('save', function (next) {
+  if (this.isNew && !this.slaDueAt) {
+    this.slaDueAt = computeSlaDueAt(this.urgency, this.createdAt || new Date());
+  }
+  next();
 });
 
 // Helper static to generate formatted dynamic complaint ID (e.g. JNS-2026-000001 or RLY-2026-000001)
