@@ -113,22 +113,24 @@ export default function TrackComplaint() {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-500">
-            <span className="font-medium">Official Reference Numbers (Sample records):</span>
-            {sampleIds.map((id) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  setComplaintId(id);
-                  goToComplaint(id);
-                }}
-                className="px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-100 hover:text-[#0b2545] text-slate-800 font-mono text-[11px] border border-slate-200 transition-colors"
-              >
-                {id}
-              </button>
-            ))}
-          </div>
+          {!isAuthenticated && (
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-500">
+              <span className="font-medium">Official Reference Numbers (Sample records):</span>
+              {sampleIds.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setComplaintId(id);
+                    goToComplaint(id);
+                  }}
+                  className="px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-100 hover:text-[#0b2545] text-slate-800 font-mono text-[11px] border border-slate-200 transition-colors"
+                >
+                  {id}
+                </button>
+              ))}
+            </div>
+          )}
         </form>
       </div>
 
