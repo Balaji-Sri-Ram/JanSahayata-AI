@@ -42,7 +42,7 @@ const FALLBACK_CATEGORIES = [
 export default function ComplaintDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, isSuperAdmin } = useAuth();
   const toast = useToast();
   const [complaint, setComplaint] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -360,17 +360,20 @@ export default function ComplaintDetails() {
     <div className="max-w-4xl mx-auto space-y-6 pb-16">
       
       {/* Top Bar: Back Link Left + Clean Text-Type Edit/Delete with Icons Right (Before Accepted Stage Only) */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          to="/my-complaints"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to Complaints</span>
-        </Link>
+      {(!isSuperAdmin || canModifyBeforeAccepted) && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {!isSuperAdmin && (
+            <Link
+              to="/my-complaints"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Complaints</span>
+            </Link>
+          )}
 
-        {canModifyBeforeAccepted && (
-          <div className="inline-flex items-center gap-3.5 text-xs font-semibold">
+          {canModifyBeforeAccepted && (
+            <div className="inline-flex items-center gap-3.5 text-xs font-semibold">
             <button
               type="button"
               onClick={openEditModal}
@@ -392,9 +395,10 @@ export default function ComplaintDetails() {
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete</span>
             </button>
-          </div>
-        )}
-      </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Main Grievance Header Card */}
       <div className="gov-card p-6 space-y-5">
