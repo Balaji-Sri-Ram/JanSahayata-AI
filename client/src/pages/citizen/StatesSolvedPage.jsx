@@ -146,9 +146,9 @@ export default function StatesSolvedPage() {
           {filteredStates.map((state) => (
             <div
               key={state.id}
-              className="group aspect-square rounded-2xl bg-white border border-slate-200 shadow-xs p-4 flex flex-col items-center justify-center text-center cursor-default select-none transition-all duration-200 hover:bg-[#003a70] hover:border-[#003a70] hover:shadow-md hover:-translate-y-0.5"
+              className="group aspect-square rounded-2xl bg-white border border-slate-200 shadow-xs p-4 flex flex-col items-center justify-center text-center cursor-default select-none transition-all duration-200 hover:bg-[#0b2545] hover:border-[#0b2545] hover:shadow-md hover:-translate-y-0.5"
             >
-              <div className="w-16 h-16 rounded-full bg-slate-200/70 border border-slate-200/80 text-[#004c91] flex items-center justify-center mb-2.5 transition-colors group-hover:bg-white/15 group-hover:border-white/25 group-hover:text-white shrink-0">
+              <div className="w-16 h-16 rounded-full bg-slate-200/70 text-[#004c91] flex items-center justify-center mb-2.5 transition-colors group-hover:bg-white/15 group-hover:text-white shrink-0">
                 <StateLandmarkIcon type={state.landmarkType} className="w-10 h-10" />
               </div>
 
@@ -156,7 +156,7 @@ export default function StatesSolvedPage() {
                 {state.name}
               </h2>
 
-              <span className="px-3 py-0.5 rounded-full bg-blue-50 text-[#004c91] border border-blue-200/80 text-[11px] font-semibold transition-colors group-hover:bg-white/15 group-hover:text-amber-200 group-hover:border-white/25">
+              <span className="px-3 py-0.5 rounded-full bg-blue-50 text-[#0b2545] border border-blue-200 text-[11px] font-semibold transition-colors group-hover:bg-white/15 group-hover:text-amber-200 group-hover:border-white/25">
                 {state.solvedCount} Solved
               </span>
             </div>
