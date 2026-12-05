@@ -91,7 +91,7 @@ export default function TrackComplaint() {
             </div>
           </div>
 
-          {recentIds.length > 0 && (
+          {isAuthenticated && recentIds.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 pt-2 text-xs text-slate-600">
               <span className="font-semibold inline-flex items-center gap-1 text-[#0b2545]">
                 <History className="w-3.5 h-3.5" />
