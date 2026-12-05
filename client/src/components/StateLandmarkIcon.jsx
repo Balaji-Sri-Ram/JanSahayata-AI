@@ -4,11 +4,15 @@ import React from 'react';
  * Detailed blue-line architectural landmark SVG icons using currentColor
  * so they match civic blueprint line art by default and transition cleanly to white on hover.
  */
-export default function StateLandmarkIcon({ type = 'civic-hall', className = 'w-12 h-12' }) {
+export default function StateLandmarkIcon({
+  type = 'civic-hall',
+  className = 'w-12 h-12',
+  strokeWidth = '1.25',
+}) {
   const strokeProps = {
     fill: 'none',
     stroke: 'currentColor',
-    strokeWidth: '1.25',
+    strokeWidth,
     strokeLinecap: 'round',
     strokeLinejoin: 'round',
   };
