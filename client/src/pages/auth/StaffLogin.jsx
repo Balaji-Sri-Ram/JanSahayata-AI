@@ -15,8 +15,86 @@ import {
   Loader2, 
   KeyRound,
   Eye,
-  EyeOff
+  EyeOff,
+  ChevronDown,
+  ChevronUp,
+  Check
 } from 'lucide-react';
+
+const DEMO_ACCOUNTS = [
+  {
+    id: 'admin',
+    badge: 'ADMIN',
+    title: 'Super Admin',
+    subtitle: 'phaniswarjanyavula@gmail.com',
+    email: 'phaniswarjanyavula@gmail.com',
+    pass: '1p2h3a4n5i',
+    cardClass: 'bg-amber-50/80 hover:bg-amber-100/80 border-amber-200/90 text-amber-950',
+    badgeClass: 'bg-amber-200/80 text-amber-900',
+    subClass: 'text-amber-700',
+    ringClass: 'ring-2 ring-amber-400 border-amber-400'
+  },
+  {
+    id: 'railway',
+    badge: 'RLY',
+    title: 'Railway Officer',
+    subtitle: 'Station Superintendent',
+    email: 'officer.railway@jansahayata.gov.in',
+    pass: 'Officer@2026!',
+    cardClass: 'bg-blue-50/80 hover:bg-blue-100/80 border-blue-200/90 text-blue-950',
+    badgeClass: 'bg-blue-200/80 text-blue-900',
+    subClass: 'text-blue-700',
+    ringClass: 'ring-2 ring-blue-400 border-blue-400'
+  },
+  {
+    id: 'water',
+    badge: 'WTR',
+    title: 'Water Board',
+    subtitle: 'Assistant Exec Engineer',
+    email: 'officer.water@jansahayata.gov.in',
+    pass: 'Officer@2026!',
+    cardClass: 'bg-sky-50/80 hover:bg-sky-100/80 border-sky-200/90 text-sky-950',
+    badgeClass: 'bg-sky-200/80 text-sky-900',
+    subClass: 'text-sky-700',
+    ringClass: 'ring-2 ring-sky-400 border-sky-400'
+  },
+  {
+    id: 'municipal',
+    badge: 'MUN',
+    title: 'Municipal Officer',
+    subtitle: 'Chief Sanitary Inspector',
+    email: 'officer.muni@jansahayata.gov.in',
+    pass: 'Officer@2026!',
+    cardClass: 'bg-emerald-50/80 hover:bg-emerald-100/80 border-emerald-200/90 text-emerald-950',
+    badgeClass: 'bg-emerald-200/80 text-emerald-900',
+    subClass: 'text-emerald-700',
+    ringClass: 'ring-2 ring-emerald-400 border-emerald-400'
+  },
+  {
+    id: 'roads',
+    badge: 'RDS',
+    title: 'Roads & PWD',
+    subtitle: 'Asst. Engineer (Civil)',
+    email: 'officer.roads@jansahayata.gov.in',
+    pass: 'Officer@2026!',
+    cardClass: 'bg-violet-50/80 hover:bg-violet-100/80 border-violet-200/90 text-violet-950',
+    badgeClass: 'bg-violet-200/80 text-violet-900',
+    subClass: 'text-violet-700',
+    ringClass: 'ring-2 ring-violet-400 border-violet-400'
+  },
+  {
+    id: 'electricity',
+    badge: 'ELE',
+    title: 'Electricity (DISCOM)',
+    subtitle: 'Asst. Divisional Engineer',
+    email: 'officer.electricity@jansahayata.gov.in',
+    pass: 'Officer@2026!',
+    cardClass: 'bg-rose-50/80 hover:bg-rose-100/80 border-rose-200/90 text-rose-950',
+    badgeClass: 'bg-rose-200/80 text-rose-900',
+    subClass: 'text-rose-700',
+    ringClass: 'ring-2 ring-rose-400 border-rose-400'
+  }
+];
 
 export default function StaffLogin() {
   const navigate = useNavigate();
@@ -33,6 +111,7 @@ export default function StaffLogin() {
   const [lockSecondsLeft, setLockSecondsLeft] = useState(0);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [successNotice, setSuccessNotice] = useState(null);
+  const [showAllDemo, setShowAllDemo] = useState(false);
 
   useEffect(() => {
     if (lockSecondsLeft <= 0) return;
@@ -291,49 +370,63 @@ export default function StaffLogin() {
         </form>
 
         {/* Quick Demo Credentials Panel for Capstone Evaluators */}
-        <div className="pt-4 border-t border-slate-200">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-2">
-            <KeyRound className="w-3.5 h-3.5 text-blue-700" />
-            <span>Capstone Test Accounts (Click to Fill):</span>
+        <div className="pt-4 border-t border-slate-200/80 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+              <KeyRound className="w-3.5 h-3.5 text-blue-700" />
+              <span>Capstone Test Accounts (Click to Fill)</span>
+            </div>
+            <span className="text-[10px] font-medium text-slate-400">
+              {showAllDemo ? `${DEMO_ACCOUNTS.length} of ${DEMO_ACCOUNTS.length}` : `4 of ${DEMO_ACCOUNTS.length}`}
+            </span>
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-[11px]">
-            <button
-              type="button"
-              onClick={() => fillQuickDemo('phaniswarjanyavula@gmail.com', '1p2h3a4n5i')}
-              className="p-2 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-left text-amber-900 transition-colors cursor-pointer"
-            >
-              <strong className="block font-bold">1. Super Admin</strong>
-              <span className="text-[10px] text-amber-700">phaniswarjanyavula@gmail.com</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => fillQuickDemo('officer.railway@jansahayata.gov.in', 'Officer@2026!')}
-              className="p-2 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-left text-blue-900 transition-colors cursor-pointer"
-            >
-              <strong className="block font-bold">2. Railway Officer</strong>
-              <span className="text-[10px] text-blue-700">Station Superintendent</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => fillQuickDemo('officer.water@jansahayata.gov.in', 'Officer@2026!')}
-              className="p-2 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-left text-sky-900 transition-colors cursor-pointer"
-            >
-              <strong className="block font-bold">3. Water Board</strong>
-              <span className="text-[10px] text-sky-700">Assistant Exec Engineer</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => fillQuickDemo('officer.muni@jansahayata.gov.in', 'Officer@2026!')}
-              className="p-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-left text-emerald-900 transition-colors cursor-pointer"
-            >
-              <strong className="block font-bold">4. Municipal Officer</strong>
-              <span className="text-[10px] text-emerald-700">Chief Sanitary Inspector</span>
-            </button>
+            {(showAllDemo ? DEMO_ACCOUNTS : DEMO_ACCOUNTS.slice(0, 4)).map((acc, idx) => {
+              const isSelected = identifier.trim().toLowerCase() === acc.email.toLowerCase();
+              return (
+                <button
+                  key={acc.id}
+                  type="button"
+                  onClick={() => fillQuickDemo(acc.email, acc.pass)}
+                  className={`group relative p-2.5 rounded-xl border text-left transition-all duration-150 cursor-pointer shadow-2xs hover:shadow-xs ${
+                    acc.cardClass
+                  } ${isSelected ? acc.ringClass : ''}`}
+                >
+                  <div className="flex items-center justify-between gap-1 mb-0.5">
+                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-wide ${acc.badgeClass}`}>
+                      {idx + 1}. {acc.badge}
+                    </span>
+                    {isSelected && <Check className="w-3.5 h-3.5 shrink-0 opacity-80" />}
+                  </div>
+                  <strong className="block font-bold truncate">{acc.title}</strong>
+                  <span className={`block text-[10px] truncate ${acc.subClass}`}>
+                    {acc.subtitle}
+                  </span>
+                </button>
+              );
+            })}
           </div>
+
+          {DEMO_ACCOUNTS.length > 4 && (
+            <button
+              type="button"
+              onClick={() => setShowAllDemo((prev) => !prev)}
+              className="w-full py-1.5 px-3 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-slate-100 text-[11px] font-semibold text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              {showAllDemo ? (
+                <>
+                  <span>Show less</span>
+                  <ChevronUp className="w-3.5 h-3.5" />
+                </>
+              ) : (
+                <>
+                  <span>Show {DEMO_ACCOUNTS.length - 4} more departments</span>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </>
+              )}
+            </button>
+          )}
         </div>
 
         <div className="pt-2 text-center text-xs text-slate-500">
