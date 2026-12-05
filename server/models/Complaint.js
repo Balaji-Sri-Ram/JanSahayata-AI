@@ -9,6 +9,7 @@ const ProgressUpdateSchema = new mongoose.Schema({
       'Under Review',
       'Accepted',
       'In Progress',
+      'Awaiting Citizen',
       'Resolved',
       'Disputed',
       'Escalated',
@@ -96,7 +97,16 @@ const ComplaintSchema = new mongoose.Schema({
   location: {
     address: { type: String, default: 'Public Premises' },
     latitude: { type: Number, default: null },
-    longitude: { type: Number, default: null }
+    longitude: { type: Number, default: null },
+    geo: {
+      type: {
+        type: String,
+        enum: ['Point']
+      },
+      coordinates: {
+        type: [Number]
+      }
+    }
   },
   attachments: {
     images: [{ type: String }],
@@ -123,6 +133,7 @@ const ComplaintSchema = new mongoose.Schema({
       'Under Review',
       'Accepted',
       'In Progress',
+      'Awaiting Citizen',
       'Resolved',
       'Disputed',
       'Escalated',
@@ -141,6 +152,14 @@ const ComplaintSchema = new mongoose.Schema({
   investigationNotes: {
     type: String,
     default: ''
+  },
+  infoRequest: {
+    message: { type: String, default: '' },
+    requestedAt: { type: Date, default: null },
+    requestedBy: { type: String, default: '' },
+    respondedAt: { type: Date, default: null },
+    response: { type: String, default: '' },
+    attachments: [{ type: String }]
   },
   progressUpdates: [ProgressUpdateSchema],
   dispute: {
@@ -161,6 +180,11 @@ const ComplaintSchema = new mongoose.Schema({
     resolvedAt: { type: Date, default: null },
     officer: { type: String, default: '' },
     media: [{ type: String }]
+  },
+  proofVerification: {
+    distanceMeters: { type: Number, default: null },
+    withinRange: { type: Boolean, default: false },
+    checkedAt: { type: Date, default: null }
   },
   verification: {
     isVerified: { type: Boolean, default: false },
@@ -185,9 +209,30 @@ export const computeSlaDueAt = (urgency = 'Medium', baseDate = new Date()) => {
   return new Date(startMs + hours * 60 * 60 * 1000);
 };
 
+ComplaintSchema.index({ 'location.geo': '2dsphere' }, { sparse: true });
+
 ComplaintSchema.pre('save', function (next) {
   if (this.isNew && !this.slaDueAt) {
     this.slaDueAt = computeSlaDueAt(this.urgency, this.createdAt || new Date());
+  }
+  const lat = Number(this.location?.latitude);
+  const lng = Number(this.location?.longitude);
+  if (
+    this.location?.latitude != null &&
+    this.location?.longitude != null &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  ) {
+    this.location.geo = {
+      type: 'Point',
+      coordinates: [lng, lat]
+    };
+  } else if (this.location) {
+    this.location.geo = undefined;
   }
   next();
 });

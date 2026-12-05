@@ -21,14 +21,18 @@ import {
   User,
   PlusCircle,
   RefreshCw,
-  Clock
+  Clock,
+  MessageSquarePlus
 } from 'lucide-react';
 import { staffApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
 import SlaBadge from '../../components/SlaBadge';
+import ProofVerificationBadge from '../../components/ProofVerificationBadge';
+import ChronicAlertBadge from '../../components/ChronicAlertBadge';
 import Timeline from '../../components/Timeline';
+import RequestInfoModal from '../../components/RequestInfoModal';
 
 export default function StaffComplaintDetail() {
   const { id } = useParams();
@@ -55,12 +59,18 @@ export default function StaffComplaintDetail() {
   const [resolutionText, setResolutionText] = useState('');
   const [resolutionFiles, setResolutionFiles] = useState([]);
   const [resolving, setResolving] = useState(false);
+  const [proofLocation, setProofLocation] = useState(null);
+  const [geoStatus, setGeoStatus] = useState('idle');
+  const [geoMessage, setGeoMessage] = useState('');
 
   // Escalate Modal
   const [showEscalateModal, setShowEscalateModal] = useState(false);
   const [escalationReason, setEscalationReason] = useState('');
   const [escalatedTo, setEscalatedTo] = useState('Divisional Grievance Cell / Directorate');
   const [escalating, setEscalating] = useState(false);
+
+  // Request Info Modal
+  const [showRequestInfoModal, setShowRequestInfoModal] = useState(false);
 
   useEffect(() => {
     fetchComplaint();
@@ -130,6 +140,45 @@ export default function StaffComplaintDetail() {
     }
   };
 
+  const captureProofLocation = () => {
+    if (!navigator?.geolocation) {
+      setGeoStatus('unavailable');
+      setGeoMessage('Browser geolocation is unavailable. Resolution will be marked "Location not verified".');
+      setProofLocation(null);
+      return;
+    }
+    setGeoStatus('locating');
+    setGeoMessage('Requesting current GPS coordinates...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = {
+          lat: Number(pos.coords.latitude.toFixed(6)),
+          lng: Number(pos.coords.longitude.toFixed(6))
+        };
+        setProofLocation(coords);
+        setGeoStatus('captured');
+        setGeoMessage(`GPS captured (${coords.lat}, ${coords.lng}). Distance will be verified on submit.`);
+      },
+      (err) => {
+        setProofLocation(null);
+        if (err.code === 1) {
+          setGeoStatus('denied');
+          setGeoMessage('Location permission denied. You can still resolve, but it will be marked "Location not verified".');
+        } else {
+          setGeoStatus('unavailable');
+          setGeoMessage('Could not determine location. You can still resolve, but it will be marked "Location not verified".');
+        }
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+    );
+  };
+
+  useEffect(() => {
+    if (showResolveForm) {
+      captureProofLocation();
+    }
+  }, [showResolveForm]);
+
   const handleResolveComplaint = async (e) => {
     e.preventDefault();
     if (!resolutionText.trim()) {
@@ -141,6 +190,9 @@ export default function StaffComplaintDetail() {
       setResolving(true);
       const formData = new FormData();
       formData.append('resolutionDescription', resolutionText.trim());
+      if (proofLocation) {
+        formData.append('proofLocation', JSON.stringify(proofLocation));
+      }
       resolutionFiles.forEach(f => formData.append('resolutionMedia', f));
 
       const res = await staffApi.resolveComplaint(id, formData);
@@ -149,6 +201,8 @@ export default function StaffComplaintDetail() {
         setShowResolveForm(false);
         setResolutionText('');
         setResolutionFiles([]);
+        setProofLocation(null);
+        setGeoStatus('idle');
       }
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to submit resolution.');
@@ -260,6 +314,8 @@ export default function StaffComplaintDetail() {
             <UrgencyBadge urgency={complaint.urgency} />
             <StatusBadge status={complaint.status} size="lg" />
             <SlaBadge slaDueAt={complaint.slaDueAt} urgency={complaint.urgency} status={complaint.status} size="md" />
+            <ProofVerificationBadge proofVerification={complaint.proofVerification} size="md" />
+            <ChronicAlertBadge chronicAlert={complaint.chronicAlert} size="md" />
           </div>
         </div>
 
@@ -304,6 +360,16 @@ export default function StaffComplaintDetail() {
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Mark Resolved</span>
+            </button>
+          )}
+
+          {!['Resolved', 'Closed', 'Awaiting Citizen'].includes(complaint.status) && (
+            <button
+              onClick={() => setShowRequestInfoModal(true)}
+              className="gov-btn-secondary text-amber-800 border-amber-300 bg-amber-50 hover:bg-amber-100 text-xs py-1.5 px-3"
+            >
+              <MessageSquarePlus className="w-3.5 h-3.5 text-amber-700" />
+              <span>Request Info</span>
             </button>
           )}
 
@@ -568,6 +634,30 @@ export default function StaffComplaintDetail() {
                 />
               </div>
 
+              <div
+                className={`p-3 rounded-lg border text-xs flex items-start justify-between gap-2 ${
+                  geoStatus === 'captured'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : geoStatus === 'denied' || geoStatus === 'unavailable'
+                      ? 'bg-amber-50 border-amber-200 text-amber-900'
+                      : 'bg-slate-50 border-slate-200 text-slate-700'
+                }`}
+              >
+                <div className="flex items-start gap-2">
+                  <MapPin className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{geoMessage || 'Checking GPS location for proof verification...'}</span>
+                </div>
+                {(geoStatus === 'denied' || geoStatus === 'unavailable') && (
+                  <button
+                    type="button"
+                    onClick={captureProofLocation}
+                    className="px-2 py-1 rounded bg-white border border-amber-300 text-[11px] font-semibold hover:bg-amber-100 shrink-0"
+                  >
+                    Retry GPS
+                  </button>
+                )}
+              </div>
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -650,6 +740,13 @@ export default function StaffComplaintDetail() {
           </div>
         </div>
       )}
+
+      <RequestInfoModal
+        isOpen={showRequestInfoModal}
+        onClose={() => setShowRequestInfoModal(false)}
+        complaintId={id}
+        onSuccess={(updated) => setComplaint(updated)}
+      />
 
     </div>
   );

@@ -20,6 +20,8 @@ import { useToast } from '../../context/ToastContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
 import Timeline from '../../components/Timeline';
+import CitizenInfoRequestBanner from '../../components/CitizenInfoRequestBanner';
+import ProofVerificationBadge from '../../components/ProofVerificationBadge';
 
 const FALLBACK_CATEGORIES = [
   'Pothole / Road Damage',
@@ -414,6 +416,14 @@ export default function ComplaintDetails() {
           </div>
         </div>
 
+        {/* Citizen Information Request Banner (owner view) */}
+        {!complaint.isPublicTrackView && (
+          <CitizenInfoRequestBanner
+            complaint={complaint}
+            onSuccess={(updated) => setComplaint(updated)}
+          />
+        )}
+
         {/* Action Banner if RESOLVED (owner / authorized view only) */}
         {complaint.status === 'Resolved' && !complaint.isPublicTrackView && (
           <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-xl space-y-3">
@@ -430,6 +440,11 @@ export default function ComplaintDetails() {
                   <p className="text-xs bg-white p-2.5 rounded-lg border border-emerald-200 text-slate-800 mt-2 font-medium">
                     "{complaint.resolution.notes}"
                   </p>
+                )}
+                {complaint.proofVerification?.checkedAt && (
+                  <div className="pt-1.5">
+                    <ProofVerificationBadge proofVerification={complaint.proofVerification} size="sm" />
+                  </div>
                 )}
               </div>
             </div>

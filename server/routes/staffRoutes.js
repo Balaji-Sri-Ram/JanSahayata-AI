@@ -7,6 +7,7 @@ import {
   addStaffProgressUpdate,
   resolveStaffComplaint,
   escalateStaffComplaint,
+  requestMoreInfo,
   submitEmailChangeRequest,
   getEmailChangeRequestStatus
 } from '../controllers/staffController.js';
@@ -25,6 +26,7 @@ router.patch('/complaints/:id/status', updateStaffStatus);
 router.post('/complaints/:id/progress', complaintUpload, validateUploadedFiles, addStaffProgressUpdate);
 router.post('/complaints/:id/resolve', complaintUpload, validateUploadedFiles, resolveStaffComplaint);
 router.post('/complaints/:id/escalate', escalateStaffComplaint);
+router.post('/complaints/:id/request-info', requestMoreInfo);
 
 // Officer Email Change Requests
 router.post('/email-change-request', submitEmailChangeRequest);

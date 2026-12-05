@@ -14,8 +14,9 @@ import { useAuth } from '../../context/AuthContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
 import SlaBadge from '../../components/SlaBadge';
+import ChronicAlertBadge from '../../components/ChronicAlertBadge';
 
-const STATUS_TABS = ['All', 'Submitted', 'Under Review', 'Accepted', 'In Progress', 'Resolved', 'Disputed', 'Escalated', 'Closed'];
+const STATUS_TABS = ['All', 'Submitted', 'Under Review', 'Accepted', 'In Progress', 'Awaiting Citizen', 'Resolved', 'Disputed', 'Escalated', 'Closed'];
 
 export default function StaffComplaints() {
   const { user } = useAuth();
@@ -276,6 +277,7 @@ export default function StaffComplaints() {
                         <div className="flex flex-wrap items-center gap-1.5">
                           <UrgencyBadge urgency={c.urgency} size="sm" />
                           <SlaBadge slaDueAt={c.slaDueAt} urgency={c.urgency} status={c.status} size="sm" />
+                          <ChronicAlertBadge chronicAlert={c.chronicAlert} size="sm" />
                         </div>
                       </td>
 

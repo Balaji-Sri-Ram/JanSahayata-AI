@@ -1574,5 +1574,89 @@ Toll Free: 1800-11-4000`;
   }
 };
 
+/**
+ * Send email to citizen when an officer requests additional information
+ */
+export const sendInfoRequestEmail = async ({
+  complaintId,
+  recipientEmail,
+  recipientName = 'Citizen',
+  departmentName = 'Public Department',
+  officerName = 'Department Officer',
+  message
+}) => {
+  try {
+    if (!recipientEmail) return { success: false, skipped: true };
+    const transporter = createTransporter();
+    const sender = getSenderAddress();
+    const gmailUser = process.env.GMAIL_USER ? process.env.GMAIL_USER.trim() : null;
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const detailUrl = `${frontendUrl}/complaint/${complaintId}`;
+
+    const mailOptions = {
+      from: sender,
+      to: recipientEmail,
+      replyTo: gmailUser || sender,
+      subject: `Action Required: Additional Information Requested for ${complaintId}`,
+      text: `Dear ${recipientName},\n\n${officerName} (${departmentName}) has requested additional information regarding your grievance ${complaintId}:\n\n"${message}"\n\nPlease sign in and submit your response here:\n${detailUrl}\n\nGovernment of India • JanSahayata (CPGRAMS)`,
+      html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;border:1px solid #e2e8f0;border-radius:8px;">
+        <h2 style="color:#0b2545;margin-top:0;">Additional Information Requested</h2>
+        <p style="color:#334155;font-size:14px;">Dear ${recipientName},</p>
+        <p style="color:#334155;font-size:14px;"><strong>${officerName}</strong> (${departmentName}) requires additional details for your grievance <strong>${complaintId}</strong>:</p>
+        <blockquote style="background:#fffbeb;border-left:4px solid #f59e0b;padding:12px 16px;margin:16px 0;color:#1e293b;font-size:14px;">${message}</blockquote>
+        <p style="margin:20px 0;"><a href="${detailUrl}" style="background:#0b2545;color:#ffffff;padding:10px 18px;text-decoration:none;border-radius:6px;font-weight:bold;font-size:14px;">Reply to Officer</a></p>
+        <p style="color:#64748b;font-size:12px;">Government of India • JanSahayata (CPGRAMS)</p>
+      </div>`
+    };
+
+    const hasGmailConfig = Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
+    if (hasGmailConfig) {
+      const info = await transporter.sendMail(mailOptions);
+      return { success: true, mode: 'live_gmail', messageId: info.messageId };
+    }
+    console.log(`[EmailService - DEV PREVIEW (INFO REQUEST)] To: ${recipientEmail} | ${complaintId}: ${message}`);
+    return { success: true, mode: 'preview_mode' };
+  } catch (error) {
+    console.error('[sendInfoRequestEmail Error]', error.message);
+    return { success: false, error: error.message };
+  }
+};
+
+/**
+ * Notify department when a citizen responds to an information request
+ */
+export const sendInfoResponseNotificationEmail = async ({
+  complaintId,
+  departmentEmail,
+  departmentName = 'Public Department',
+  responseMessage
+}) => {
+  try {
+    if (!departmentEmail) {
+      console.log(`[EmailService - DEPT NOTICE (INFO RESPONSE)] ${departmentName} | ${complaintId}: Citizen replied.`);
+      return { success: true, mode: 'log_only' };
+    }
+    const transporter = createTransporter();
+    const sender = getSenderAddress();
+    const mailOptions = {
+      from: sender,
+      to: departmentEmail,
+      subject: `Citizen Replied to Information Request: ${complaintId}`,
+      text: `Citizen submitted additional information for grievance ${complaintId} (${departmentName}):\n\n"${responseMessage}"\n\nStatus has returned to Under Review.`
+    };
+
+    const hasGmailConfig = Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
+    if (hasGmailConfig) {
+      const info = await transporter.sendMail(mailOptions);
+      return { success: true, mode: 'live_gmail', messageId: info.messageId };
+    }
+    console.log(`[EmailService - DEV PREVIEW (INFO RESPONSE)] To: ${departmentEmail} | ${complaintId}`);
+    return { success: true, mode: 'preview_mode' };
+  } catch (error) {
+    console.error('[sendInfoResponseNotificationEmail Error]', error.message);
+    return { success: false, error: error.message };
+  }
+};
+
 
 
