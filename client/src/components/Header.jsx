@@ -378,6 +378,11 @@ export default function Header() {
                     <div className="px-4 py-2.5 border-b border-slate-100 bg-slate-50">
                       <p className="text-xs font-bold text-slate-900 truncate">{displayName}</p>
                       <p className="text-[11px] text-slate-500 truncate">{user?.email}</p>
+                      {user?.employeeId && (
+                        <p className="text-[11px] font-mono font-semibold text-slate-600 mt-0.5 truncate">
+                          Emp ID: {user.employeeId}
+                        </p>
+                      )}
                       {user?.department?.name && (
                         <span className="inline-block px-1.5 py-0.5 rounded bg-blue-100 text-[#0b2545] text-[10px] font-semibold mt-1">
                           {user.department.name}
@@ -621,6 +626,11 @@ export default function Header() {
                 <div className="min-w-0">
                   <p className="font-bold text-xs text-slate-900 truncate">{displayName}</p>
                   <p className="text-[10px] text-slate-500 font-mono truncate">{user?.email}</p>
+                  {user?.employeeId && (
+                    <p className="text-[10px] font-mono font-semibold text-slate-600 truncate">
+                      Emp ID: {user.employeeId}
+                    </p>
+                  )}
                 </div>
               </div>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0b2545] text-white">
