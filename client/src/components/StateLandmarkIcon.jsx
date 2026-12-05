@@ -147,6 +147,69 @@ export default function StateLandmarkIcon({
         </svg>
       );
 
+    case 'taj-mahal':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <path {...strokeProps} d="M8 55h48M14 55v-4h36v4" />
+          {/* Flanking minarets */}
+          <path {...strokeProps} d="M11 51V25h3v26M50 51V25h3v26M10.5 34h4M10.5 42h4M49.5 34h4M49.5 42h4" />
+          <path {...strokeProps} d="M11 25a1.5 1.5 0 0 1 3 0M50 25a1.5 1.5 0 0 1 3 0M12.5 21.5v2M51.5 21.5v2" />
+          {/* Main mausoleum & central iwan arch */}
+          <path {...strokeProps} d="M19 51V31h26v20M27 51V38a5 5 0 0 1 10 0v13" />
+          <path {...strokeProps} d="M21.5 37h3.5v5h-3.5zM39 37h3.5v5H39zM21.5 44h3.5v5h-3.5zM39 44h3.5v5H39z" />
+          {/* Onion dome & side chhatris */}
+          <path {...strokeProps} d="M24 31v-3h16v3M25 28c0-6 3-11 7-13 4 2 7 7 7 13M32 10v5" />
+          <path {...strokeProps} d="M20 31v-4h3v4M41 31v-4h3v4M20 27a1.5 1.5 0 0 1 3 0M41 27a1.5 1.5 0 0 1 3 0" />
+        </svg>
+      );
+
+    case 'golden-temple':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          {/* Sarovar water & causeway */}
+          <path {...strokeProps} d="M8 53c6-2 12 2 18 0s12 2 18 0 8-1 12 0" />
+          <path {...strokeProps} d="M12 49h40M28 49v4M36 49v4" />
+          {/* Two-tier Harmandir pavilion */}
+          <path {...strokeProps} d="M17 49V31h30v18M15 31h34M19 39h26" />
+          <path {...strokeProps} d="M21 49v-6a2.5 2.5 0 0 1 5 0v6M29.5 49v-6a2.5 2.5 0 0 1 5 0v6M38 49v-6a2.5 2.5 0 0 1 5 0v6" />
+          <path {...strokeProps} d="M22 39v-5h4v5M30 39v-5h4v5M38 39v-5h4v5" />
+          {/* Lotus dome & kalash */}
+          <path {...strokeProps} d="M24 31v-4h16v4M25 27c0-5 3-9 7-11 4 2 7 6 7 11M32 11v5" />
+          <path {...strokeProps} d="M18 31v-4h3v4M43 31v-4h3v4" />
+        </svg>
+      );
+
+    case 'hawa-mahal':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          <path {...strokeProps} d="M8 55h48M13 55V37h38v18" />
+          {/* Tiered pyramid facade */}
+          <path {...strokeProps} d="M16 37V28h32v9M20 28V20h24v8M25 20v-6h14v6" />
+          {/* Top Bangla chhatris */}
+          <path {...strokeProps} d="M25 14c2-3 5-3 7 0 2-3 5-3 7 0M32 10v2" />
+          {/* Honeycomb jharokha arched windows */}
+          <path {...strokeProps} d="M17 55v-7h5v7M25 55v-7h5v7M34 55v-7h5v7M42 55v-7h5v7" />
+          <path {...strokeProps} d="M19 34h4v3h-4zM26 34h4v3h-4zM34 34h4v3h-4zM41 34h4v3h-4z" />
+          <path {...strokeProps} d="M23 25h4v3h-4zM30 25h4v3h-4zM37 25h4v3h-4zM28 16.5h3v3.5h-3zM33 16.5h3v3.5h-3z" />
+        </svg>
+      );
+
+    case 'kerala-houseboat':
+      return (
+        <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+          {/* Backwater waves */}
+          <path {...strokeProps} d="M8 53c5-2.5 10 2.5 16 0s11 2.5 16 0 11 2.5 16 0" />
+          {/* Kettuvallam hull */}
+          <path {...strokeProps} d="M10 42l5 7h34l5-7zM14 45.5h36" />
+          {/* Curved thatched canopy */}
+          <path {...strokeProps} d="M18 42c0-10 4.5-16 14-16s14 6 14 16" />
+          <path {...strokeProps} d="M23 42c0-8 3-13 9-14M32 26v16M41 42c0-8-3-13-9-14" />
+          <path {...strokeProps} d="M25 36h4v4h-4zM35 36h4v4h-4z" />
+          {/* Coconut palm accent */}
+          <path {...strokeProps} d="M49 42c1-7 1-14-1-20M48 22c-4-2-7 0-9 2M48 22c4-2 7 0 8 3M48 22c-2-4-5-4-7-3" />
+        </svg>
+      );
+
     case 'civic-hall':
     default:
       return (
