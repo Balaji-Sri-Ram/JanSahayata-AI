@@ -175,9 +175,20 @@ export default function CitizenHome() {
                 Government of India • Citizen Redressal Service
               </span>
             </div>
-            <div className="text-[10px] sm:text-[11px] text-amber-300 font-medium shrink-0">
-              24x7 Public Assistance
-            </div>
+            {isAuthenticated && !isSuperAdmin && !isEmployee ? (
+              <Link
+                to="/citizen/dashboard"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-amber-400 hover:bg-amber-300 text-[#0b2545] text-[11px] font-bold shadow-sm transition-colors shrink-0"
+              >
+                <LayoutDashboard className="w-3.5 h-3.5" />
+                <span>{t('citizenDashboard')}</span>
+                <ArrowRight className="w-3 h-3" />
+              </Link>
+            ) : (
+              <div className="text-[10px] sm:text-[11px] text-amber-300 font-medium shrink-0">
+                24x7 Public Assistance
+              </div>
+            )}
           </div>
 
           {/* Hero Content */}
@@ -208,7 +219,7 @@ export default function CitizenHome() {
             </p>
 
             {/* Clean Action Buttons (Simple English, No Hindi Brackets) */}
-            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 mb-8">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-8">
               <Link
                 to="/report"
                 id="hero-file-complaint-btn"
@@ -217,16 +228,6 @@ export default function CitizenHome() {
                 <PlusCircle className="w-4 h-4" />
                 <span>{t('fileComplaintBtn')}</span>
               </Link>
-
-              {isAuthenticated && !isSuperAdmin && !isEmployee && (
-                <Link
-                  to="/citizen/dashboard"
-                  className="gov-btn-primary px-5 py-3 text-sm flex items-center justify-center gap-2 font-semibold"
-                >
-                  <LayoutDashboard className="w-4 h-4 text-amber-300" />
-                  <span>{t('citizenDashboard')}</span>
-                </Link>
-              )}
 
               <Link
                 to="/track"
