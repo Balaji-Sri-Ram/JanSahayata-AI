@@ -143,14 +143,6 @@ export default function MyComplaints() {
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing || loading ? 'animate-spin text-blue-600' : ''}`} />
             <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
           </button>
-
-          <Link
-            to="/report"
-            className="gov-btn-saffron text-xs py-2 px-3.5 min-h-[40px]"
-          >
-            <PlusCircle className="w-3.5 h-3.5" />
-            <span>{t('fileComplaint')}</span>
-          </Link>
         </div>
       </div>
 
