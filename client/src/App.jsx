@@ -72,8 +72,12 @@ export default function App() {
     '/voice-helpline',
     '/ai-helpline',
     '/my-complaints',
+    '/track',
   ];
-  const shouldHideFooter = isPolicyDocPage || hideFooterRoutes.includes(location.pathname);
+  const shouldHideFooter =
+    isPolicyDocPage ||
+    hideFooterRoutes.includes(location.pathname) ||
+    location.pathname.startsWith('/complaint/');
 
   if (loading) {
     return (
