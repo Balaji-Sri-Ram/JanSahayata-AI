@@ -198,7 +198,11 @@ export default function Header() {
     { name: t('citizenCharter'), path: '/help' },
   ];
 
-  const navLinks = isSuperAdmin ? adminNavLinks : isEmployee ? staffNavLinks : citizenNavLinks;
+  const navLinks = isSuperAdmin
+    ? adminNavLinks
+    : isEmployee
+    ? staffNavLinks
+    : citizenNavLinks.filter((item) => !item.requiresAuth || isAuthenticated);
 
   return (
     <header 
