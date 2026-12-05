@@ -19,6 +19,16 @@ import {
   WELCOME_LANGUAGE_SEGMENTS,
 } from '../services/helplineStateMachine';
 
+const RECORDING_LIMIT_SECONDS = 20;
+
+function mergeTranscriptSegments(base = '', addition = '') {
+  const b = String(base || '').trim();
+  const a = String(addition || '').trim();
+  if (!b) return a;
+  if (!a) return b;
+  return `${b} ${a}`;
+}
+
 function nowTimeLabel() {
   return new Date().toLocaleTimeString('en-IN', {
     hour: 'numeric',
@@ -57,11 +67,14 @@ export function useVoiceCall() {
   const [grievanceText, setGrievanceText] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
   const [manualInput, setManualInput] = useState('');
+  const [recordingSecondsLeft, setRecordingSecondsLeft] = useState(RECORDING_LIMIT_SECONDS);
+  const [recordingEndedReason, setRecordingEndedReason] = useState(null);
 
   // Metadata & enrichment
   const [departmentsDirectory, setDepartmentsDirectory] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState('Other');
   const [selectedUrgency, setSelectedUrgency] = useState('Medium');
+  const [aiSuggestedUrgency, setAiSuggestedUrgency] = useState(null);
   const [locationAddress, setLocationAddress] = useState('');
   const [locatingGps, setLocatingGps] = useState(false);
   const [gpsSuccess, setGpsSuccess] = useState(false);
@@ -83,10 +96,14 @@ export function useVoiceCall() {
   const speakerOnRef = useRef(speakerOn);
   const isMutedRef = useRef(isMuted);
   const timerIntervalRef = useRef(null);
+  const recordingCountdownRef = useRef(null);
   const keyFlashTimeoutRef = useRef(null);
   const micCheckTimerRef = useRef(null);
   const micCheckIntervalRef = useRef(null);
   const lastSubmittedSpeechRef = useRef('');
+  const manualInputRef = useRef('');
+  const interimTranscriptRef = useRef('');
+  const baseBeforeRecordRef = useRef('');
 
   useEffect(() => {
     speakerOnRef.current = speakerOn;
@@ -95,6 +112,14 @@ export function useVoiceCall() {
   useEffect(() => {
     isMutedRef.current = isMuted;
   }, [isMuted]);
+
+  useEffect(() => {
+    manualInputRef.current = manualInput;
+  }, [manualInput]);
+
+  useEffect(() => {
+    interimTranscriptRef.current = interimTranscript;
+  }, [interimTranscript]);
 
   // Fetch department categories + cleanup on unmount
   useEffect(() => {
@@ -112,6 +137,7 @@ export function useVoiceCall() {
       callSessionRef.current += 1;
       promptTokenRef.current += 1;
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+      if (recordingCountdownRef.current) clearInterval(recordingCountdownRef.current);
       if (keyFlashTimeoutRef.current) clearTimeout(keyFlashTimeoutRef.current);
       if (micCheckTimerRef.current) clearTimeout(micCheckTimerRef.current);
       if (micCheckIntervalRef.current) clearInterval(micCheckIntervalRef.current);
@@ -163,12 +189,20 @@ export function useVoiceCall() {
     keyFlashTimeoutRef.current = setTimeout(() => setActiveKey(null), 180);
   }, []);
 
+  const clearRecordingCountdown = useCallback(() => {
+    if (recordingCountdownRef.current) {
+      clearInterval(recordingCountdownRef.current);
+      recordingCountdownRef.current = null;
+    }
+  }, []);
+
   const bargeIn = useCallback(() => {
     promptTokenRef.current += 1;
+    clearRecordingCountdown();
     voiceService.stopSpeaking();
     voiceService.stopListening();
     setAudioLevel(0);
-  }, []);
+  }, [clearRecordingCountdown]);
 
   const speakPrompt = useCallback(
     async (
@@ -323,6 +357,9 @@ export function useVoiceCall() {
           );
           if (data.predictedUrgency) {
             setSelectedUrgency(data.predictedUrgency);
+            setAiSuggestedUrgency(data.predictedUrgency);
+          } else {
+            setAiSuggestedUrgency(null);
           }
           if (
             data.predictedCategory &&
@@ -332,16 +369,17 @@ export function useVoiceCall() {
           }
         } else {
           setAiGeneratedDescription(cleaned);
+          setAiSuggestedUrgency(null);
         }
       } catch {
         setAiGeneratedDescription(cleaned);
+        setAiSuggestedUrgency(null);
       }
 
       await speakPrompt(
         DIALOGUES.grievanceConfirmation[langCode] ||
           DIALOGUES.grievanceConfirmation.en,
-        langCode,
-        { staticKey: STATIC_VOICE_KEYS.CONFIRM_PROBLEM }
+        langCode
       );
     },
     [
@@ -355,13 +393,52 @@ export function useVoiceCall() {
     ]
   );
 
+  const stopProblemRecording = useCallback(
+    (reason = 'manual') => {
+      clearRecordingCountdown();
+      voiceService.stopListening();
+
+      const merged = (
+        interimTranscriptRef.current ||
+        manualInputRef.current ||
+        baseBeforeRecordRef.current ||
+        ''
+      ).trim();
+
+      if (merged) {
+        setManualInput(merged);
+        manualInputRef.current = merged;
+      }
+      setInterimTranscript('');
+      interimTranscriptRef.current = '';
+      setAudioLevel(0);
+      setOrbState('waiting');
+      setRecordingEndedReason(reason);
+
+      if (reason === 'timeout') {
+        voiceService.playBeepCue(speakerOnRef.current);
+      }
+    },
+    [clearRecordingCountdown]
+  );
+
   const beginProblemListening = useCallback(
-    async (langObj = selectedLanguage, deptObj = selectedDepartment) => {
+    async (
+      langObj = selectedLanguage,
+      deptObj = selectedDepartment,
+      { append = false } = {}
+    ) => {
       const mySession = callSessionRef.current;
       const langCode = langObj?.code || 'en';
       lastSubmittedSpeechRef.current = '';
+      clearRecordingCountdown();
       setVoiceError(null);
       setInterimTranscript('');
+      interimTranscriptRef.current = '';
+      setRecordingEndedReason(null);
+      setRecordingSecondsLeft(RECORDING_LIMIT_SECONDS);
+
+      baseBeforeRecordRef.current = append ? manualInputRef.current.trim() : '';
 
       if (isMutedRef.current) {
         setOrbState('waiting');
@@ -387,10 +464,24 @@ export function useVoiceCall() {
         muted: isMutedRef.current,
         continuous: true,
         onStart: () => {
-          if (callSessionRef.current === mySession) {
-            setMicStatus('ready');
-            setOrbState('listening');
-          }
+          if (callSessionRef.current !== mySession) return;
+          setMicStatus('ready');
+          setOrbState('listening');
+          setRecordingSecondsLeft(RECORDING_LIMIT_SECONDS);
+
+          let remaining = RECORDING_LIMIT_SECONDS;
+          clearRecordingCountdown();
+          recordingCountdownRef.current = setInterval(() => {
+            if (callSessionRef.current !== mySession) {
+              clearRecordingCountdown();
+              return;
+            }
+            remaining -= 1;
+            setRecordingSecondsLeft(Math.max(0, remaining));
+            if (remaining <= 0) {
+              stopProblemRecording('timeout');
+            }
+          }, 1000);
         },
         onLevel: (lvl) => {
           if (callSessionRef.current === mySession) {
@@ -399,17 +490,33 @@ export function useVoiceCall() {
         },
         onInterim: (combined, finalSoFar) => {
           if (callSessionRef.current !== mySession) return;
-          setInterimTranscript(combined);
+          const mergedPreview = mergeTranscriptSegments(
+            baseBeforeRecordRef.current,
+            combined
+          );
+          setInterimTranscript(mergedPreview);
+          interimTranscriptRef.current = mergedPreview;
           if (finalSoFar) {
-            setManualInput(finalSoFar);
+            const mergedFinal = mergeTranscriptSegments(
+              baseBeforeRecordRef.current,
+              finalSoFar
+            );
+            setManualInput(mergedFinal);
+            manualInputRef.current = mergedFinal;
           }
         },
         onFinalTranscript: (finalText) => {
           if (callSessionRef.current !== mySession) return;
-          setManualInput(finalText);
+          const mergedFinal = mergeTranscriptSegments(
+            baseBeforeRecordRef.current,
+            finalText
+          );
+          setManualInput(mergedFinal);
+          manualInputRef.current = mergedFinal;
         },
         onError: (errMsg, errType) => {
           if (callSessionRef.current !== mySession) return;
+          clearRecordingCountdown();
           setAudioLevel(0);
           setOrbState('waiting');
           if (errType === 'permission_denied' || errType === 'not-allowed') {
@@ -419,17 +526,36 @@ export function useVoiceCall() {
         },
         onEnd: (finalText) => {
           if (callSessionRef.current !== mySession) return;
+          clearRecordingCountdown();
           setAudioLevel(0);
           setOrbState('waiting');
-          const textReady = (finalText || '').trim();
-          if (textReady && textReady.length >= 5) {
-            enterReview(textReady, langObj, deptObj);
+          const merged = mergeTranscriptSegments(
+            baseBeforeRecordRef.current,
+            finalText || ''
+          );
+          if (merged) {
+            setManualInput(merged);
+            manualInputRef.current = merged;
           }
+          setInterimTranscript('');
+          interimTranscriptRef.current = '';
+          setRecordingEndedReason('ended');
         },
       });
     },
-    [enterReview, selectedDepartment, selectedLanguage]
+    [
+      clearRecordingCountdown,
+      selectedDepartment,
+      selectedLanguage,
+      stopProblemRecording,
+    ]
   );
+
+  const recordMoreProblem = useCallback(() => {
+    return beginProblemListening(selectedLanguage, selectedDepartment, {
+      append: true,
+    });
+  }, [beginProblemListening, selectedDepartment, selectedLanguage]);
 
   const enterGreeting = useCallback(
     async (langCode = selectedLanguage?.code || 'en') => {
@@ -569,16 +695,39 @@ export function useVoiceCall() {
   );
 
   const enterListening = useCallback(
-    async (langObj = selectedLanguage, deptObj = selectedDepartment) => {
+    async (
+      langObj = selectedLanguage,
+      deptObj = selectedDepartment,
+      { preserveText = false } = {}
+    ) => {
       const mySession = callSessionRef.current;
       bargeIn();
       const code = langObj?.code || 'en';
       lastSubmittedSpeechRef.current = '';
-      setGrievanceText('');
-      setManualInput('');
       setInterimTranscript('');
+      interimTranscriptRef.current = '';
       setVoiceError(null);
+      setRecordingEndedReason(null);
+      setRecordingSecondsLeft(RECORDING_LIMIT_SECONDS);
+
+      if (!preserveText) {
+        setGrievanceText('');
+        setManualInput('');
+        manualInputRef.current = '';
+        baseBeforeRecordRef.current = '';
+      } else {
+        const existing = (grievanceText || manualInputRef.current || '').trim();
+        setManualInput(existing);
+        manualInputRef.current = existing;
+        baseBeforeRecordRef.current = existing;
+      }
+
       setPhase(CALL_PHASES.LISTENING);
+
+      if (preserveText) {
+        setOrbState('waiting');
+        return;
+      }
 
       await speakPrompt(
         DIALOGUES.grievanceInput[code] || DIALOGUES.grievanceInput.en,
@@ -587,13 +736,26 @@ export function useVoiceCall() {
           staticKey: STATIC_VOICE_KEYS.SPEAK_PROBLEM,
           onSpeechDone: async () => {
             if (callSessionRef.current !== mySession) return;
-            await beginProblemListening(langObj, deptObj);
+            await beginProblemListening(langObj, deptObj, { append: false });
           },
         }
       );
     },
-    [bargeIn, beginProblemListening, selectedDepartment, selectedLanguage, speakPrompt]
+    [
+      bargeIn,
+      beginProblemListening,
+      grievanceText,
+      selectedDepartment,
+      selectedLanguage,
+      speakPrompt,
+    ]
   );
+
+  const editProblemFromReview = useCallback(() => {
+    return enterListening(selectedLanguage, selectedDepartment, {
+      preserveText: true,
+    });
+  }, [enterListening, selectedDepartment, selectedLanguage]);
 
   const submitComplaint = useCallback(async () => {
     const mySession = callSessionRef.current;
@@ -712,8 +874,14 @@ export function useVoiceCall() {
       setSelectedDepartment(null);
       setGrievanceText('');
       setInterimTranscript('');
+      interimTranscriptRef.current = '';
       setManualInput('');
+      manualInputRef.current = '';
+      baseBeforeRecordRef.current = '';
+      setRecordingSecondsLeft(RECORDING_LIMIT_SECONDS);
+      setRecordingEndedReason(null);
       setAiGeneratedDescription('');
+      setAiSuggestedUrgency(null);
       setLocationAddress('');
       setLocatingGps(false);
       setGpsSuccess(false);
@@ -783,14 +951,24 @@ export function useVoiceCall() {
 
     if (next) {
       if (voiceService.isListening) {
+        clearRecordingCountdown();
         voiceService.stopListening();
         setAudioLevel(0);
         setOrbState('waiting');
       }
     } else if (phase === CALL_PHASES.LISTENING && orbState !== 'speaking') {
-      beginProblemListening();
+      beginProblemListening(selectedLanguage, selectedDepartment, {
+        append: Boolean(manualInputRef.current.trim()),
+      });
     }
-  }, [beginProblemListening, orbState, phase]);
+  }, [
+    beginProblemListening,
+    clearRecordingCountdown,
+    orbState,
+    phase,
+    selectedDepartment,
+    selectedLanguage,
+  ]);
 
   const toggleSpeaker = useCallback(() => {
     const next = !speakerOnRef.current;
@@ -905,7 +1083,7 @@ export function useVoiceCall() {
         if (digit === '1') {
           await submitComplaint();
         } else if (digit === '2') {
-          await enterListening(selectedLanguage, selectedDepartment);
+          await editProblemFromReview();
         } else if (digit === '3') {
           await enterDepartment(selectedLanguage);
         }
@@ -917,6 +1095,7 @@ export function useVoiceCall() {
       beginProblemListening,
       chooseDepartment,
       chooseLanguage,
+      editProblemFromReview,
       enterConfirmDepartment,
       enterDepartment,
       enterGreeting,
@@ -955,34 +1134,31 @@ export function useVoiceCall() {
   }, [handleKeyPress, isSubmitting, phase]);
 
   const stopListeningAndReview = useCallback(() => {
-    const candidate = (interimTranscript || manualInput || '').trim();
-    bargeIn();
-    setOrbState('waiting');
-    if (candidate.length >= 5) {
-      enterReview(candidate, selectedLanguage, selectedDepartment);
-    } else {
-      setVoiceError('We could not hear you. Please try again or type your problem.');
-    }
-  }, [
-    bargeIn,
-    enterReview,
-    interimTranscript,
-    manualInput,
-    selectedDepartment,
-    selectedLanguage,
-  ]);
+    stopProblemRecording('manual');
+  }, [stopProblemRecording]);
 
   const submitTypedProblem = useCallback(
     (e) => {
       if (e) e.preventDefault();
-      const cleaned = manualInput.trim();
+      if (voiceService.isListening) {
+        stopProblemRecording('manual');
+      }
+      const cleaned = (manualInputRef.current || manualInput).trim();
       if (cleaned.length < 5) {
         toast.warning('Please enter at least 5 characters.');
         return;
       }
+      lastSubmittedSpeechRef.current = '';
       enterReview(cleaned, selectedLanguage, selectedDepartment);
     },
-    [enterReview, manualInput, selectedDepartment, selectedLanguage, toast]
+    [
+      enterReview,
+      manualInput,
+      selectedDepartment,
+      selectedLanguage,
+      stopProblemRecording,
+      toast,
+    ]
   );
 
   const fetchGpsLocation = useCallback(() => {
@@ -1042,11 +1218,15 @@ export function useVoiceCall() {
     interimTranscript,
     manualInput,
     setManualInput,
+    recordingSecondsLeft,
+    recordingLimitSeconds: RECORDING_LIMIT_SECONDS,
+    recordingEndedReason,
     selectedCategory,
     setSelectedCategory,
     categoryOptions,
     selectedUrgency,
     setSelectedUrgency,
+    aiSuggestedUrgency,
     locationAddress,
     setLocationAddress,
     locatingGps,
@@ -1070,7 +1250,10 @@ export function useVoiceCall() {
     chooseDepartment,
     enterDepartment,
     enterListening,
+    editProblemFromReview,
     beginProblemListening,
+    recordMoreProblem,
+    stopProblemRecording,
     stopListeningAndReview,
     submitTypedProblem,
     submitComplaint,

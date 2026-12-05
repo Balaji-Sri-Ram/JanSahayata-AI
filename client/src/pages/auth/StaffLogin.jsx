@@ -27,7 +27,7 @@ const DEMO_ACCOUNTS = [
     title: 'Super Admin',
     subtitle: 'phaniswarjanyavula@gmail.com',
     email: 'phaniswarjanyavula@gmail.com',
-    pass: '1p2h3a4n5i',
+    pass: 'Admin@JanSahayata2026!',
     cardClass: 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-900',
     subClass: 'text-amber-700',
     ringClass: 'ring-2 ring-amber-400 border-amber-400'

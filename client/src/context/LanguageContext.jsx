@@ -235,6 +235,15 @@ const TRANSLATIONS = {
     slAttemptsLeftSingular: 'attempt left before lockout',
     slAttemptsLeftPlural: 'attempts left before lockout',
     slResetSuccess: 'Password updated. Please sign in with your new password.',
+    vhStopRecordingBtn: 'Stop Recording',
+    vhRecordMoreBtn: 'Record More',
+    vhStartRecordingBtn: 'Start Recording (20s)',
+    vhRecordingLimitNote: '20-second recording finished. You can Record More, edit your problem statement, or submit.',
+    vhRecordingActiveLabel: 'Recording problem statement',
+    vhSubmitStatementBtn: 'Submit Problem Statement',
+    vhEditProblemLabel: 'Problem Statement (Speak or Edit)',
+    vhAddMoreInfoHint: 'Please add location and priority details below to help officers resolve this faster.',
+    vhAiSuggestedTag: 'AI Suggested',
   },
   
   hi: {
@@ -442,6 +451,15 @@ const TRANSLATIONS = {
     slAttemptsLeftSingular: 'प्रयास शेष है',
     slAttemptsLeftPlural: 'प्रयास शेष हैं',
     slResetSuccess: 'पासवर्ड बदल गया। कृपया नए पासवर्ड से साइन इन करें।',
+    vhStopRecordingBtn: 'रिकॉर्डिंग रोकें',
+    vhRecordMoreBtn: 'और रिकॉर्ड करें',
+    vhStartRecordingBtn: 'रिकॉर्डिंग शुरू करें (20s)',
+    vhRecordingLimitNote: '20 सेकंड की रिकॉर्डिंग पूरी हुई। आप और रिकॉर्ड कर सकते हैं, विवरण बदल सकते हैं या सबमिट कर सकते हैं।',
+    vhRecordingActiveLabel: 'समस्या रिकॉर्ड हो रही है',
+    vhSubmitStatementBtn: 'समस्या विवरण सबमिट करें',
+    vhEditProblemLabel: 'समस्या विवरण (बोलें या संपादित करें)',
+    vhAddMoreInfoHint: 'शीघ्र समाधान के लिए कृपया नीचे स्थान (लोकेशन) और प्राथमिकता विवरण जोड़ें।',
+    vhAiSuggestedTag: 'AI सुझाव',
   },
 
   te: {
@@ -649,6 +667,15 @@ const TRANSLATIONS = {
     slAttemptsLeftSingular: 'ప్రయత్నం మిగిలి ఉంది',
     slAttemptsLeftPlural: 'ప్రయత్నాలు మిగిలి ఉన్నాయి',
     slResetSuccess: 'పాస్‌వర్డ్ నవీకరించబడింది. దయచేసి కొత్త పాస్‌వర్డ్‌తో సైన్ ఇన్ చేయండి.',
+    vhStopRecordingBtn: 'రికార్డింగ్ ఆపండి',
+    vhRecordMoreBtn: 'మరింత రికార్డ్ చేయండి',
+    vhStartRecordingBtn: 'రికార్డింగ్ ప్రారంభించండి (20s)',
+    vhRecordingLimitNote: '20 సెకన్ల రికార్డింగ్ పూర్తయింది. మీరు మరింత రికార్డ్ చేయవచ్చు, సవరించవచ్చు లేదా సమర్పించవచ్చు.',
+    vhRecordingActiveLabel: 'సమస్య రికార్డ్ అవుతోంది',
+    vhSubmitStatementBtn: 'సమస్య వివరాన్ని సమర్పించండి',
+    vhEditProblemLabel: 'సమస్య వివరం (మాట్లాడండి లేదా సవరించండి)',
+    vhAddMoreInfoHint: 'అధికారులు త్వరగా పరిష్కరించడానికి దయచేసి క్రింద లొకేషన్ మరియు ప్రాధాన్యత వివరాలను జోడించండి.',
+    vhAiSuggestedTag: 'AI సూచన',
   },
 
   ta: {
