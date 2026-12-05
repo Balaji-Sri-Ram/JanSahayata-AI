@@ -108,7 +108,21 @@ export default function ComplaintDetails() {
     try {
       setLoading(true);
       setError(null);
-      const res = await citizenApi.getComplaintDetails(id);
+      const hasToken = Boolean(localStorage.getItem('jansahayata_token'));
+      let res;
+      if (hasToken) {
+        try {
+          res = await citizenApi.getComplaintDetails(id);
+        } catch (authErr) {
+          if (authErr.response?.status === 401) {
+            res = await citizenApi.trackComplaint(id);
+          } else {
+            throw authErr;
+          }
+        }
+      } else {
+        res = await citizenApi.trackComplaint(id);
+      }
       if (res.data?.success) {
         setComplaint(res.data.data);
       } else {
@@ -358,7 +372,7 @@ export default function ComplaintDetails() {
           </div>
 
           <div className="flex items-center gap-2">
-            <UrgencyBadge urgency={complaint.urgency} />
+            {complaint.urgency && <UrgencyBadge urgency={complaint.urgency} />}
             <StatusBadge status={complaint.status} size="lg" />
           </div>
         </div>
@@ -400,8 +414,8 @@ export default function ComplaintDetails() {
           </div>
         </div>
 
-        {/* Action Banner if RESOLVED */}
-        {complaint.status === 'Resolved' && (
+        {/* Action Banner if RESOLVED (owner / authorized view only) */}
+        {complaint.status === 'Resolved' && !complaint.isPublicTrackView && (
           <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-xl space-y-3">
             <div className="flex items-start gap-3">
               <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
@@ -471,77 +485,98 @@ export default function ComplaintDetails() {
         
         {/* Left 2 Cols: Statement & Evidence */}
         <div className="md:col-span-2 space-y-6">
-          
-          {/* Structured Grievance Statement */}
-          <div className="gov-card p-5 space-y-3">
-            <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-              Problem Description & Statement
-            </h3>
-            
-            <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200">
-              <p className="text-xs text-slate-800 leading-relaxed">
-                {complaint.generatedProblemStatement || complaint.aiGeneratedDescription || complaint.description}
-              </p>
-            </div>
 
-            {complaint.description && (complaint.generatedProblemStatement !== complaint.description) && (
-              <div>
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
-                  Citizen Raw Input:
-                </span>
-                <p className="text-xs text-slate-600 italic bg-white p-2.5 rounded-md border border-slate-100">
-                  "{complaint.description}"
+          {complaint.isPublicTrackView ? (
+            <div className="gov-card p-5 bg-blue-50/70 border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h3 className="text-xs font-bold text-blue-950 uppercase tracking-wider">
+                  Public Status Tracking View
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  For citizen privacy, personal details, location, description, and uploaded media are hidden. Sign in as the complaint owner to view full details or confirm/dispute resolution.
                 </p>
               </div>
-            )}
-          </div>
+              <Link
+                to="/login"
+                className="gov-btn-primary text-xs py-2 px-4 shrink-0"
+              >
+                Sign In
+              </Link>
+            </div>
+          ) : (
+            <>
+              {/* Structured Grievance Statement */}
+              <div className="gov-card p-5 space-y-3">
+                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                  Problem Description & Statement
+                </h3>
+                
+                <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200">
+                  <p className="text-xs text-slate-800 leading-relaxed">
+                    {complaint.generatedProblemStatement || complaint.aiGeneratedDescription || complaint.description}
+                  </p>
+                </div>
 
-          {/* Citizen Attachments / Evidence */}
-          <div className="gov-card p-5 space-y-3">
-            <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center justify-between">
-              <span>Attached Evidence</span>
-              <span className="text-slate-400 font-normal text-[11px]">
-                {complaint.attachments?.images?.length || 0} image(s)
-              </span>
-            </h3>
+                {complaint.description && (complaint.generatedProblemStatement !== complaint.description) && (
+                  <div>
+                    <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
+                      Citizen Raw Input:
+                    </span>
+                    <p className="text-xs text-slate-600 italic bg-white p-2.5 rounded-md border border-slate-100">
+                      "{complaint.description}"
+                    </p>
+                  </div>
+                )}
+              </div>
 
-            {complaint.attachments?.images && complaint.attachments.images.length > 0 ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {complaint.attachments.images.map((img, idx) => (
-                  <a
-                    key={idx}
-                    href={img.startsWith('http') ? img : `http://localhost:5001${img}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="group relative h-28 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 block"
-                  >
-                    <img
-                      src={img.startsWith('http') ? img : `http://localhost:5001${img}`}
-                      alt="Citizen evidence"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                      onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=400&q=80'; }}
+              {/* Citizen Attachments / Evidence */}
+              <div className="gov-card p-5 space-y-3">
+                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center justify-between">
+                  <span>Attached Evidence</span>
+                  <span className="text-slate-400 font-normal text-[11px]">
+                    {complaint.attachments?.images?.length || 0} image(s)
+                  </span>
+                </h3>
+
+                {complaint.attachments?.images && complaint.attachments.images.length > 0 ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {complaint.attachments.images.map((img, idx) => (
+                      <a
+                        key={idx}
+                        href={img.startsWith('http') ? img : `http://localhost:5001${img}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="group relative h-28 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 block"
+                      >
+                        <img
+                          src={img.startsWith('http') ? img : `http://localhost:5001${img}`}
+                          alt="Citizen evidence"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                          onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=400&q=80'; }}
+                        />
+                      </a>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400 bg-slate-50 p-4 rounded-lg text-center">
+                    No photo attachments provided.
+                  </p>
+                )}
+
+                {/* Audio Attachment */}
+                {complaint.attachments?.audio && complaint.attachments.audio.length > 0 && (
+                  <div className="pt-2">
+                    <span className="text-[11px] font-semibold text-slate-600 block mb-1">Voice Recording:</span>
+                    <audio
+                      controls
+                      className="w-full h-8"
+                      src={complaint.attachments.audio[0].startsWith('http') ? complaint.attachments.audio[0] : `http://localhost:5001${complaint.attachments.audio[0]}`}
                     />
-                  </a>
-                ))}
+                  </div>
+                )}
               </div>
-            ) : (
-              <p className="text-xs text-slate-400 bg-slate-50 p-4 rounded-lg text-center">
-                No photo attachments provided.
-              </p>
-            )}
-
-            {/* Audio Attachment */}
-            {complaint.attachments?.audio && complaint.attachments.audio.length > 0 && (
-              <div className="pt-2">
-                <span className="text-[11px] font-semibold text-slate-600 block mb-1">Voice Recording:</span>
-                <audio
-                  controls
-                  className="w-full h-8"
-                  src={complaint.attachments.audio[0].startsWith('http') ? complaint.attachments.audio[0] : `http://localhost:5001${complaint.attachments.audio[0]}`}
-                />
-              </div>
-            )}
-          </div>
+            </>
+          )}
 
           {/* Department Resolution Evidence (if present) */}
           {complaint.resolution?.media && complaint.resolution.media.length > 0 && (
@@ -594,30 +629,36 @@ export default function ComplaintDetails() {
                 <span className="text-[10px] text-slate-500 font-mono">Code: {complaint.department?.code}</span>
               </div>
 
-              <div>
-                <span className="text-slate-400 block text-[11px]">Category</span>
-                <p className="font-semibold text-slate-900">{complaint.category}</p>
-              </div>
+              {!complaint.isPublicTrackView && complaint.category && (
+                <div>
+                  <span className="text-slate-400 block text-[11px]">Category</span>
+                  <p className="font-semibold text-slate-900">{complaint.category}</p>
+                </div>
+              )}
 
-              <div>
-                <span className="text-slate-400 block text-[11px]">Incident Location</span>
-                <p className="font-semibold text-slate-900 flex items-start gap-1 mt-0.5">
-                  <MapPin className="w-3.5 h-3.5 text-blue-700 shrink-0 mt-0.5" />
-                  <span>{complaint.location?.address}</span>
-                </p>
-              </div>
+              {!complaint.isPublicTrackView && complaint.location?.address && (
+                <div>
+                  <span className="text-slate-400 block text-[11px]">Incident Location</span>
+                  <p className="font-semibold text-slate-900 flex items-start gap-1 mt-0.5">
+                    <MapPin className="w-3.5 h-3.5 text-blue-700 shrink-0 mt-0.5" />
+                    <span>{complaint.location.address}</span>
+                  </p>
+                </div>
+              )}
 
               <div>
                 <span className="text-slate-400 block text-[11px]">Submitted Date & Time</span>
                 <p className="font-medium text-slate-700 font-mono">{formattedCreatedDate}</p>
               </div>
 
-              <div>
-                <span className="text-slate-400 block text-[11px]">Priority Rating</span>
-                <div className="mt-1">
-                  <UrgencyBadge urgency={complaint.urgency} size="sm" />
+              {!complaint.isPublicTrackView && complaint.urgency && (
+                <div>
+                  <span className="text-slate-400 block text-[11px]">Priority Rating</span>
+                  <div className="mt-1">
+                    <UrgencyBadge urgency={complaint.urgency} size="sm" />
+                  </div>
                 </div>
-              </div>
+              )}
 
               {complaint.citizenDetails?.name && (
                 <div className="pt-2 border-t border-slate-100">
@@ -819,11 +860,17 @@ export default function ComplaintDetails() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Problem Description <span className="text-red-500">*</span>
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Problem Description <span className="text-red-500">*</span>
+                  </label>
+                  <span className={`text-[11px] font-mono ${editDescription.length >= 2900 ? 'text-amber-600 font-semibold' : 'text-slate-400'}`}>
+                    {editDescription.length} / 3000
+                  </span>
+                </div>
                 <textarea
                   rows={4}
+                  maxLength={3000}
                   required
                   value={editDescription}
                   onChange={(e) => setEditDescription(e.target.value)}

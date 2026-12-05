@@ -310,3 +310,70 @@ export function getPreviousPhase(phase) {
       return null;
   }
 }
+
+const LANGUAGE_SPEECH_ALIASES = [
+  {
+    key: '1',
+    terms: [
+      '1', 'one', 'won', 'first',
+      'ek', 'aik', 'एक',
+      'okati', 'okhati', 'oka', 'ఒకటి',
+      'english', 'angrezi', 'inglish', 'अंग्रेजी', 'इंग्लिश', 'ఇంగ్లీష్',
+    ],
+  },
+  {
+    key: '2',
+    terms: [
+      '2', 'two', 'too', 'second',
+      'do', 'dho', 'dhoh', 'though', 'dough', 'tho', 'दो',
+      'rendu', 'rendo', 'రెండు',
+      'hindi', 'hindee', 'हिन्दी', 'हिंदी', 'హిందీ',
+    ],
+  },
+  {
+    key: '3',
+    terms: [
+      '3', 'three', 'tree', 'third',
+      'teen', 'theen', 'तीन',
+      'muudu', 'moodu', 'mudu', 'mudo', 'modu', 'modo', 'mood', 'మూడు',
+      'telugu', 'telgu', 'तेलुगु', 'తెలుగు',
+    ],
+  },
+];
+
+export const WELCOME_LANGUAGE_SEGMENTS = [
+  {
+    langCode: 'en',
+    text: 'Namaste. Welcome to JanSahayata Voice Helpline. Say or press 1 for English.',
+  },
+  {
+    langCode: 'hi',
+    text: 'हिंदी के लिए दो बोलें या दबाएं।',
+  },
+  {
+    langCode: 'te',
+    text: 'తెలుగు కోసం మూడు చెప్పండి లేదా నొక్కండి.',
+  },
+];
+
+/**
+ * Matches spoken language choice (digits, English/Hindi/Telugu number words, or language names).
+ * Returns '1' (English), '2' (Hindi), '3' (Telugu), or null.
+ */
+export function matchLanguageFromSpeech(transcript = '') {
+  const normalized = String(transcript || '')
+    .toLowerCase()
+    .replace(/[.,!?।]/g, ' ')
+    .trim();
+  if (!normalized) return null;
+
+  const tokens = normalized.split(/\s+/);
+  for (const entry of LANGUAGE_SPEECH_ALIASES) {
+    for (const term of entry.terms) {
+      if (tokens.includes(term) || normalized === term) {
+        return entry.key;
+      }
+    }
+  }
+  return null;
+}

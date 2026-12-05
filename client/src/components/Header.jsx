@@ -468,7 +468,7 @@ export default function Header() {
                   </div>
                 )}
               </div>
-            ) : (
+            ) : !['/login', '/register'].includes(location.pathname) && (
               <div className="hidden sm:flex items-center gap-2">
                 <Link
                   to="/login"
@@ -791,7 +791,7 @@ export default function Header() {
                   {t('signOut')}
                 </button>
               </div>
-            ) : (
+            ) : !['/login', '/register'].includes(location.pathname) && (
               <div className="grid grid-cols-2 gap-2">
                 <Link
                   to="/login"

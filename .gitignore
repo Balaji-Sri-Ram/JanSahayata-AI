@@ -3,6 +3,11 @@ node_modules/
 client/node_modules/
 server/node_modules/
 
+# Python virtual environments
+venv/
+server/venv/
+.venv/
+
 # Production builds
 dist/
 build/

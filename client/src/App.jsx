@@ -4,6 +4,7 @@ import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
 import Header from './components/Header';
 import Footer from './components/Footer';
+import StaffFooter from './components/StaffFooter';
 import ScrollToTop from './components/ScrollToTop';
 import ScrollRestoration from './components/ScrollRestoration';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -108,7 +109,7 @@ export default function App() {
           {/* Public Complaint Tracking (works without auth) */}
           <Route path="/complaint/:id" element={<ComplaintDetails />} />
 
-          {/* Public Complaint Filing (No login required) */}
+          {/* Public Emergency Complaint Filing & AI Voice Helpline (No login required) */}
           <Route path="/report" element={<ReportProblem />} />
           <Route path="/report-problem" element={<Navigate to="/report" replace />} />
           <Route path="/voice-helpline" element={<VoiceHelpline />} />
@@ -184,7 +185,12 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
-      {!isPolicyDocPage && <Footer key={`footer-${currentLang}`} />}
+      {!isPolicyDocPage &&
+        (isSuperAdmin || isEmployee ? (
+          <StaffFooter key={`staff-footer-${currentLang}`} />
+        ) : (
+          <Footer key={`footer-${currentLang}`} />
+        ))}
       {!isPolicyDocPage && <ScrollToTop />}
     </div>
   );

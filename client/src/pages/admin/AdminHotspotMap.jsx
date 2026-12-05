@@ -10,13 +10,20 @@ import {
   MapPin,
   Globe,
   Building2,
-  RefreshCw
+  RefreshCw,
+  Download,
+  AlertCircle,
+  ArrowUpDown
 } from 'lucide-react';
+import FilterBar from './FilterBar';
+import StateCard from './StateCard';
 import { adminApi } from '../../services/api';
 import {
   clusterGrievances,
   isValidCoordinate,
-  CLUSTER_COLORS
+  CLUSTER_COLORS,
+  clusterByPixelDistance,
+  getUrgencyStyle
 } from './hotspotClustering';
 import {
   INDIA_NATIONAL_BOUNDS,
@@ -25,7 +32,199 @@ import {
   getStateBoundaryPolygon
 } from './indiaGeoData';
 import { SHOWCASE_INDIAN_GRIEVANCES } from './showcaseIndiaData';
-import GEOBOUNDARIES_ALL_STATES from './geoBoundariesAllStates.json';
+
+// Lazy-loaded 923 KB state GeoJSON so initial map & bundle load stay fast
+let cachedGeoBoundaries = null;
+let geoBoundariesPromise = null;
+function loadGeoBoundaries() {
+  if (cachedGeoBoundaries) return Promise.resolve(cachedGeoBoundaries);
+  if (!geoBoundariesPromise) {
+    geoBoundariesPromise = import('./geoBoundariesAllStates.json').then((mod) => {
+      cachedGeoBoundaries = mod.default || mod;
+      return cachedGeoBoundaries;
+    });
+  }
+  return geoBoundariesPromise;
+}
+
+const MAX_CLUSTER_ZOOM = 17;
+const PIXEL_CLUSTER_THRESHOLD = 45;
+
+// Web Mercator world projection fallback (used if google.maps.Projection is not yet ready)
+function latLngToWorldPoint(lat, lng) {
+  const siny = Math.min(Math.max(Math.sin((lat * Math.PI) / 180), -0.9999), 0.9999);
+  return {
+    x: 256 * (0.5 + lng / 360),
+    y: 256 * (0.5 - Math.log((1 + siny) / (1 - siny)) / (4 * Math.PI)),
+  };
+}
+
+function buildSingleComplaintHeaderElement(item, complaintNumber, color) {
+  const prioBg = item.priority === 'Critical' ? '#fee2e2' : item.priority === 'High' ? '#fef3c7' : '#e0f2fe';
+  const prioFg = item.priority === 'Critical' ? '#991b1b' : item.priority === 'High' ? '#92400e' : '#0369a1';
+  const el = document.createElement('div');
+  el.style.cssText = 'display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: system-ui, -apple-system, sans-serif; padding-right: 4px;';
+  el.innerHTML = `
+    <div style="display: flex; align-items: center; gap: 6px;">
+      <span style="background: ${color}; color: #fff; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; flex-shrink: 0;">
+        ${complaintNumber}
+      </span>
+      <span style="font-family: monospace; font-size: 12px; font-weight: 800; color: #1e40af;">
+        ${item.grievance_id}
+      </span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 4px;">
+      <span style="font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: ${prioBg}; color: ${prioFg};">
+        ${item.priority || 'Normal'}
+      </span>
+      <span style="font-size: 9px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0;">
+        ${item.status || 'Submitted'}
+      </span>
+    </div>
+  `;
+  return el;
+}
+
+function buildSingleComplaintPopupHtml(item, complaintNumber, color, includeHeader = true) {
+  const prioBg = item.priority === 'Critical' ? '#fee2e2' : item.priority === 'High' ? '#fef3c7' : '#e0f2fe';
+  const prioFg = item.priority === 'Critical' ? '#991b1b' : item.priority === 'High' ? '#92400e' : '#0369a1';
+  const targetId = item._id || item.grievance_id;
+
+  const headerHtml = includeHeader
+    ? `
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0;">
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span style="background: ${color}; color: #fff; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800;">
+            ${complaintNumber}
+          </span>
+          <span style="font-family: monospace; font-size: 12px; font-weight: 800; color: #1e40af;">
+            ${item.grievance_id}
+          </span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 4px;">
+          <span style="font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: ${prioBg}; color: ${prioFg};">
+            ${item.priority || 'Normal'}
+          </span>
+          <span style="font-size: 9px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0;">
+            ${item.status || 'Submitted'}
+          </span>
+        </div>
+      </div>`
+    : '';
+
+  return `
+    <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 250px; max-width: 290px; padding: 4px; color: #0f172a;">
+      ${headerHtml}
+
+      <div style="font-size: 12px; font-weight: 700; color: #1e293b; margin-bottom: 2px;">
+        ${item.category || 'Civic Issue'}
+      </div>
+      <div style="font-size: 11px; color: #64748b; margin-bottom: 6px;">
+        Citizen: <strong style="color: #334155;">${item.citizen_name || 'Anonymous'}</strong>
+      </div>
+
+      <div style="font-size: 11px; color: #475569; background: #f8fafc; padding: 6px 8px; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 8px; line-height: 1.35;">
+        <div style="font-weight: 600; color: #0f172a; margin-bottom: 1px;">
+          ${item.landmark ? '📍 Near ' + item.landmark : '📍 Location'}
+        </div>
+        <div style="color: #64748b; font-size: 10px;">
+          ${item.address || 'GPS Registered Location'}
+        </div>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; align-items: center; padding-top: 4px; border-top: 1px solid #f1f5f9;">
+        <a
+          href="/complaint/${targetId}"
+          onclick="if(window.__antigravity_view_complaint){event.preventDefault(); window.__antigravity_view_complaint('${targetId}');}"
+          style="color: #2563eb; font-size: 11px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 3px; cursor: pointer;"
+        >
+          View Complaint &rarr;
+        </a>
+      </div>
+    </div>
+  `;
+}
+
+function buildClusterHeaderElement(group) {
+  const el = document.createElement('div');
+  el.style.cssText = 'display: flex; align-items: center; gap: 8px; font-family: system-ui, -apple-system, sans-serif; padding-right: 6px;';
+  el.innerHTML = `
+    <span style="font-size: 12px; font-weight: 800; color: #0b2545;">
+      ${group.count} Complaints at Same Location
+    </span>
+    <span style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: ${group.color}; color: #fff;">
+      ${group.highestUrgency}
+    </span>
+  `;
+  return el;
+}
+
+function buildClusterListPopupHtml(group, includeHeader = true) {
+  const rows = group.items
+    .map((item) => {
+      const style = getUrgencyStyle(item.priority);
+      const prioBg = item.priority === 'Critical' ? '#fee2e2' : item.priority === 'High' ? '#fef3c7' : '#e0f2fe';
+      const prioFg = item.priority === 'Critical' ? '#991b1b' : item.priority === 'High' ? '#92400e' : '#0369a1';
+      const targetId = item._id || item.grievance_id;
+
+      return `
+        <div style="padding: 8px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; margin-bottom: 6px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px;">
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span style="background: ${style.color}; color: #fff; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; flex-shrink: 0;">
+                ${item.complaintNumber}
+              </span>
+              <span style="font-family: monospace; font-size: 11px; font-weight: 800; color: #1e40af;">
+                ${item.grievance_id}
+              </span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 4px;">
+              <span style="font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: ${prioBg}; color: ${prioFg};">
+                ${item.priority || 'Normal'}
+              </span>
+              <span style="font-size: 9px; font-weight: 600; padding: 1px 5px; border-radius: 4px; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0;">
+                ${item.status || 'Submitted'}
+              </span>
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+            <span style="font-size: 11px; font-weight: 700; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+              ${item.category || 'Civic Issue'}
+            </span>
+            <a
+              href="/complaint/${targetId}"
+              onclick="if(window.__antigravity_view_complaint){event.preventDefault(); window.__antigravity_view_complaint('${targetId}');}"
+              style="color: #2563eb; font-size: 10px; font-weight: 700; text-decoration: none; white-space: nowrap; cursor: pointer;"
+            >
+              View Complaint &rarr;
+            </a>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  const headerHtml = includeHeader
+    ? `
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0;">
+        <span style="font-size: 12px; font-weight: 800; color: #0b2545;">
+          ${group.count} Complaints at Same Location
+        </span>
+        <span style="font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: ${group.color}; color: #fff;">
+          ${group.highestUrgency}
+        </span>
+      </div>`
+    : '';
+
+  return `
+    <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 265px; max-width: 310px; padding: 2px; color: #0f172a;">
+      ${headerHtml}
+      <div style="max-height: 240px; overflow-y: auto; padding-right: 2px;">
+        ${rows}
+      </div>
+    </div>
+  `;
+}
 
 // Radius options in kilometers
 const RADIUS_OPTIONS = [
@@ -103,8 +302,8 @@ const INDIA_TIGHT_BOUNDS = {
 const INDIA_MIN_ZOOM = 4.55;
 
 // Compute exact tight geographic bounding box from official GeoJSON border so entire state border fits cleanly
-function getStateGeoBounds(stateId, fallbackStateObj) {
-  const feat = GEOBOUNDARIES_ALL_STATES.features.find((f) => f.id === stateId);
+function getStateGeoBounds(stateId, fallbackStateObj, geoJson = cachedGeoBoundaries) {
+  const feat = geoJson?.features?.find((f) => f.id === stateId);
   let minLat = Infinity;
   let maxLat = -Infinity;
   let minLng = Infinity;
@@ -382,9 +581,17 @@ export default function AdminHotspotMap() {
   // ── State Management (Real Database Complaints Only) ──
   const [liveGrievances, setLiveGrievances] = useState([]);
   const [loadingLive, setLoadingLive] = useState(true);
+  const [fetchError, setFetchError] = useState(null);
   const [selectedRadius, setSelectedRadius] = useState(2.0);
+  const [selectedDepartment, setSelectedDepartment] = useState('All');
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [selectedUrgency, setSelectedUrgency] = useState('All');
+  const [selectedStatus, setSelectedStatus] = useState('All');
+  const [selectedDateRange, setSelectedDateRange] = useState('all');
+  const [stateSortBy, setStateSortBy] = useState('count');
   const [activeZoneId, setActiveZoneId] = useState(null);
+  const [mapZoomVersion, setMapZoomVersion] = useState(0);
+  const [showUnmappedList, setShowUnmappedList] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isShowcaseActive, setIsShowcaseActive] = useState(false);
   const [autoResetToast, setAutoResetToast] = useState(false);
@@ -399,6 +606,30 @@ export default function AdminHotspotMap() {
   const envGoogleKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '').trim();
   const hasGoogleMapsKey = Boolean(envGoogleKey);
   const [mapProvider, setMapProvider] = useState(hasGoogleMapsKey ? 'google' : 'leaflet');
+  const [geoBoundaries, setGeoBoundaries] = useState(cachedGeoBoundaries);
+
+  useEffect(() => {
+    if (geoBoundaries) return;
+    let cancelled = false;
+    const startLoad = () => {
+      loadGeoBoundaries()
+        .then((data) => {
+          if (!cancelled) setGeoBoundaries(data);
+        })
+        .catch(() => {});
+    };
+    if (adminLevel !== 'national') {
+      startLoad();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const timer = setTimeout(startLoad, 150);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [geoBoundaries, adminLevel]);
 
   const navigate = useNavigate();
 
@@ -428,6 +659,16 @@ export default function AdminHotspotMap() {
   const navigateAdminRef = useRef(null);
   const autoResetToastTimerRef = useRef(null);
   const googleAnimTimersRef = useRef([]);
+  const zoomClusterDebounceRef = useRef(null);
+
+  const scheduleClusterRecompute = useCallback(() => {
+    if (zoomClusterDebounceRef.current) {
+      clearTimeout(zoomClusterDebounceRef.current);
+    }
+    zoomClusterDebounceRef.current = setTimeout(() => {
+      setMapZoomVersion((v) => v + 1);
+    }, 120);
+  }, []);
 
   // Sleek, slim 3D Red Location Pin SVG Marker for States with registered complaints (compact, reduced thickness)
   const RED_MAP_PIN_SVG = `
@@ -477,6 +718,7 @@ export default function AdminHotspotMap() {
   const fetchLiveComplaints = useCallback(async () => {
     setLoadingLive(true);
     setIsRefreshing(true);
+    setFetchError(null);
     try {
       const res = await adminApi.getAllComplaints({ limit: 200 });
       if (res.data?.success && Array.isArray(res.data.data)) {
@@ -508,10 +750,14 @@ export default function AdminHotspotMap() {
         setLiveGrievances(normalized);
       } else {
         setLiveGrievances([]);
+        setFetchError('Failed to load complaints from the server.');
       }
     } catch (err) {
       console.warn('[HotspotMap] Could not fetch live database grievances:', err);
       setLiveGrievances([]);
+      setFetchError(
+        err?.response?.data?.message || err?.message || 'Unable to load complaint hotspot data.'
+      );
     } finally {
       setLoadingLive(false);
       setIsRefreshing(false);
@@ -530,18 +776,126 @@ export default function AdminHotspotMap() {
     return liveGrievances;
   }, [liveGrievances, isShowcaseActive]);
 
-  // ── Pre-compute State Grievance Counts from Real Database ──
-  const stateGrievanceCounts = useMemo(() => {
-    const counts = {};
+  // ── Extract Available Filter Options ──
+  const availableDepartments = useMemo(() => {
+    const depts = new Set(['All']);
     activeRawList.forEach((g) => {
-      if (g.stateId) {
-        counts[g.stateId] = (counts[g.stateId] || 0) + 1;
-      }
+      if (g.department) depts.add(g.department);
     });
-    return counts;
+    return Array.from(depts);
   }, [activeRawList]);
 
-  // List of states sorted: states with active grievances first
+  const availableCategories = useMemo(() => {
+    if (selectedDepartment === 'All') return ['All'];
+    const cats = new Set(['All']);
+    activeRawList.forEach((g) => {
+      if (g.department === selectedDepartment && g.category) {
+        cats.add(g.category);
+      }
+    });
+    return Array.from(cats);
+  }, [activeRawList, selectedDepartment]);
+
+  const availableStatuses = useMemo(() => {
+    const sts = new Set(['All']);
+    activeRawList.forEach((g) => {
+      if (g.status) sts.add(g.status);
+    });
+    return Array.from(sts);
+  }, [activeRawList]);
+
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (selectedDepartment !== 'All') count += 1;
+    if (selectedCategory !== 'All') count += 1;
+    if (selectedUrgency !== 'All') count += 1;
+    if (selectedStatus !== 'All') count += 1;
+    if (selectedDateRange !== 'all') count += 1;
+    return count;
+  }, [selectedDepartment, selectedCategory, selectedUrgency, selectedStatus, selectedDateRange]);
+
+  const handleDepartmentChange = useCallback((dept) => {
+    setSelectedDepartment(dept);
+    setSelectedCategory('All');
+  }, []);
+
+  const handleClearFilters = useCallback(() => {
+    setSelectedDepartment('All');
+    setSelectedCategory('All');
+    setSelectedUrgency('All');
+    setSelectedStatus('All');
+    setSelectedDateRange('all');
+  }, []);
+
+  // ── Filter by Department, Category, Urgency, Status, and Date Range (before GPS check) ──
+  const attributeFilteredRawList = useMemo(() => {
+    const now = Date.now();
+    const daysNum = selectedDateRange === 'all' ? null : Number(selectedDateRange);
+    const cutoffMs = daysNum ? now - daysNum * 24 * 60 * 60 * 1000 : null;
+
+    return activeRawList.filter((g) => {
+      if (selectedDepartment !== 'All' && g.department !== selectedDepartment) return false;
+      if (selectedCategory !== 'All' && g.category !== selectedCategory) return false;
+      if (selectedUrgency !== 'All' && (g.priority || 'Medium').toLowerCase() !== selectedUrgency.toLowerCase()) {
+        return false;
+      }
+      if (selectedStatus !== 'All' && g.status !== selectedStatus) return false;
+      if (cutoffMs) {
+        const createdMs = new Date(g.created_at).getTime();
+        if (Number.isNaN(createdMs) || createdMs < cutoffMs) return false;
+      }
+      return true;
+    });
+  }, [activeRawList, selectedDepartment, selectedCategory, selectedUrgency, selectedStatus, selectedDateRange]);
+
+  // ── Pre-compute State Stats & Counts from Filtered Mapped Grievances ──
+  const stateStatsMap = useMemo(() => {
+    const stats = {};
+    attributeFilteredRawList.forEach((g) => {
+      if (!isValidCoordinate(g.latitude, g.longitude) || !g.stateId) return;
+      if (!stats[g.stateId]) {
+        stats[g.stateId] = {
+          count: 0,
+          districtsSet: new Set(),
+          categoryCounts: {},
+          criticalHighCount: 0,
+        };
+      }
+      const entry = stats[g.stateId];
+      entry.count += 1;
+      if (g.districtId) entry.districtsSet.add(g.districtId);
+      const cat = g.category || 'General';
+      entry.categoryCounts[cat] = (entry.categoryCounts[cat] || 0) + 1;
+      const prio = (g.priority || '').toLowerCase();
+      if (prio === 'critical' || prio === 'high') {
+        entry.criticalHighCount += 1;
+      }
+    });
+
+    const formatted = {};
+    Object.entries(stats).forEach(([stateId, entry]) => {
+      const topCat =
+        Object.entries(entry.categoryCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ||
+        'General';
+      formatted[stateId] = {
+        count: entry.count,
+        coveredDistricts: entry.districtsSet.size,
+        topCategory: topCat,
+        criticalHighCount: entry.criticalHighCount,
+      };
+    });
+    return formatted;
+  }, [attributeFilteredRawList]);
+
+  const stateGrievanceCounts = useMemo(() => {
+    const counts = {};
+    Object.entries(stateStatsMap).forEach(([id, st]) => {
+      counts[id] = st.count;
+    });
+    return counts;
+  }, [stateStatsMap]);
+
+  // List of states sorted: states with active grievances first (for dropdowns & default)
   const sortedStates = useMemo(() => {
     return [...INDIAN_STATES].sort((a, b) => {
       const countA = stateGrievanceCounts[a.id] || 0;
@@ -551,10 +905,24 @@ export default function AdminHotspotMap() {
     });
   }, [stateGrievanceCounts]);
 
-  // States with at least 1 filed complaint (for clean Whole-India beacons)
+  // States with at least 1 filed complaint, sorted by user's sort control
   const activeStatesList = useMemo(() => {
-    return sortedStates.filter((st) => (stateGrievanceCounts[st.id] || 0) > 0);
-  }, [sortedStates, stateGrievanceCounts]);
+    const list = sortedStates.filter((st) => (stateGrievanceCounts[st.id] || 0) > 0);
+    return [...list].sort((a, b) => {
+      if (stateSortBy === 'az') {
+        return a.name.localeCompare(b.name);
+      }
+      if (stateSortBy === 'critical') {
+        const critA = stateStatsMap[a.id]?.criticalHighCount || 0;
+        const critB = stateStatsMap[b.id]?.criticalHighCount || 0;
+        if (critA !== critB) return critB - critA;
+      }
+      const countA = stateGrievanceCounts[a.id] || 0;
+      const countB = stateGrievanceCounts[b.id] || 0;
+      if (countA !== countB) return countB - countA;
+      return a.name.localeCompare(b.name);
+    });
+  }, [sortedStates, stateGrievanceCounts, stateStatsMap, stateSortBy]);
 
   // Active selected state object
   const activeStateObj = useMemo(() => {
@@ -571,13 +939,17 @@ export default function AdminHotspotMap() {
   // Pre-compute District Grievance Counts for selected state
   const districtGrievanceCounts = useMemo(() => {
     const counts = {};
-    activeRawList.forEach((g) => {
-      if (g.stateId === selectedState && g.districtId) {
+    attributeFilteredRawList.forEach((g) => {
+      if (
+        isValidCoordinate(g.latitude, g.longitude) &&
+        g.stateId === selectedState &&
+        g.districtId
+      ) {
         counts[g.districtId] = (counts[g.districtId] || 0) + 1;
       }
     });
     return counts;
-  }, [activeRawList, selectedState]);
+  }, [attributeFilteredRawList, selectedState]);
 
   // ── Searchable Combobox Options for States & Districts ──
   const stateOptions = useMemo(() => {
@@ -598,33 +970,37 @@ export default function AdminHotspotMap() {
     }));
   }, [activeStateObj, availableDistricts, districtGrievanceCounts]);
 
-  // ── Extract Available Categories ──
-  const availableCategories = useMemo(() => {
-    const cats = new Set(['All']);
-    activeRawList.forEach((g) => {
-      if (g.category) cats.add(g.category);
-    });
-    return Array.from(cats);
-  }, [activeRawList]);
+  // ── Filter by 3-Tier Administrative Geography & Valid GPS Coordinates ──
+  const { filteredGrievances, unlocatedComplaints } = useMemo(() => {
+    const mapped = [];
+    const unlocated = [];
 
-  // ── Filter by Category and 3-Tier Administrative Geography ──
-  const filteredGrievances = useMemo(() => {
-    return activeRawList.filter((g) => {
-      if (!isValidCoordinate(g.latitude, g.longitude)) return false;
-      if (selectedCategory !== 'All' && g.category !== selectedCategory) {
-        return false;
-      }
-      // State level filtering
+    attributeFilteredRawList.forEach((g) => {
       if (adminLevel !== 'national' && selectedState !== 'all' && g.stateId !== selectedState) {
-        return false;
+        return;
       }
-      // District level filtering
       if (adminLevel === 'district' && selectedDistrict !== 'all' && g.districtId !== selectedDistrict) {
-        return false;
+        return;
       }
-      return true;
+      if (!isValidCoordinate(g.latitude, g.longitude)) {
+        unlocated.push(g);
+        return;
+      }
+      mapped.push(g);
     });
-  }, [activeRawList, selectedCategory, adminLevel, selectedState, selectedDistrict]);
+
+    return { filteredGrievances: mapped, unlocatedComplaints: unlocated };
+  }, [attributeFilteredRawList, adminLevel, selectedState, selectedDistrict]);
+
+  const unlocatedCount = unlocatedComplaints.length;
+
+  // Assign stable 1..N complaintNumber matching the side-panel list order
+  const numberedGrievances = useMemo(() => {
+    return filteredGrievances.map((item, index) => ({
+      ...item,
+      complaintNumber: index + 1,
+    }));
+  }, [filteredGrievances]);
 
   // ── Compute Spatial Clusters (Haversine Logic) ──
   const clusters = useMemo(() => {
@@ -668,8 +1044,13 @@ export default function AdminHotspotMap() {
       clearGoogleAnimTimers();
 
       const applyCameraStep = (stepZoom, isFinal) => {
-        map.setZoom(stepZoom);
-        map.setCenter({ lat, lng });
+        if (!animateTraverse) {
+          map.setCenter({ lat, lng });
+          map.setZoom(stepZoom);
+        } else {
+          map.panTo({ lat, lng });
+          map.setZoom(stepZoom);
+        }
         if (isFinal && isStateEntry) {
           enteredStateZoomRef.current = stepZoom;
           autoResetArmedRef.current = true;
@@ -753,11 +1134,15 @@ export default function AdminHotspotMap() {
       setSelectedState(stateId);
       setSelectedDistrict(districtId);
 
-      // 1. National Level: Smoothly return to tight Whole India starting map
+      // 1. National Level: Smoothly zoom out to Whole India
       if (level === 'national') {
         const indiaCam = computeBoundsCenterAndZoom(INDIA_TIGHT_BOUNDS, mapContainerRef.current, 16, 5.4);
         if (mapProvider === 'leaflet' && leafletMapRef.current && window.L) {
-          leafletMapRef.current.flyTo([indiaCam.lat, indiaCam.lng], indiaCam.zoom, { duration: 0.55 });
+          leafletMapRef.current.stop();
+          leafletMapRef.current.flyTo([indiaCam.lat, indiaCam.lng], indiaCam.zoom, {
+            duration: 0.65,
+            easeLinearity: 0.25
+          });
         } else if (mapProvider === 'google' && googleMapRef.current && window.google?.maps) {
           traverseAndZoomGoogleMap(googleMapRef.current, indiaCam.lat, indiaCam.lng, indiaCam.zoom, {
             animateTraverse: true,
@@ -999,6 +1384,9 @@ export default function AdminHotspotMap() {
 
       // Smoothly lighten outer shadow while zooming out, and restore normal India map once ~half country is visible
       googleMapRef.current.addListener('zoom_changed', () => {
+        if (adminLevelRef.current !== 'national') {
+          scheduleClusterRecompute();
+        }
         const currentZoom = googleMapRef.current?.getZoom();
         if (typeof currentZoom !== 'number' || adminLevelRef.current === 'national') return;
 
@@ -1147,7 +1535,7 @@ export default function AdminHotspotMap() {
 
     // ── MODE 2: STATE / DISTRICT ZOOM (Entire world outside selected state becomes black shadow + Selected state stays 100% normal & highlighted) ──
     if (activeStateObj) {
-      const selectedFeature = GEOBOUNDARIES_ALL_STATES.features.find((f) => f.id === activeStateObj.id);
+      const selectedFeature = geoBoundaries?.features?.find((f) => f.id === activeStateObj.id);
       const fallbackBoundary = getStateBoundaryPolygon(activeStateObj.id);
       const holeRingsCCW = getStateHoleRingsCCW(selectedFeature, fallbackBoundary);
 
@@ -1191,94 +1579,162 @@ export default function AdminHotspotMap() {
       }
     }
 
-    // Render all filed complaints in this state as map points WITH NUMBERING at exact locations
-    filteredGrievances.forEach((item, index) => {
-      const complaintNumber = index + 1;
-      const color = item.priority === 'Critical' ? '#ef4444' : item.priority === 'High' ? '#f59e0b' : '#2563eb';
+    // Render all filed complaints in this state using pixel-distance clustering at current zoom
+    const currentZoom = map.getZoom() || 8;
+    const scale = Math.pow(2, currentZoom);
+    const mapProj = map.getProjection?.();
+    const projectGooglePx = (lat, lng) => {
+      const worldPt = mapProj
+        ? mapProj.fromLatLngToPoint(new window.google.maps.LatLng(lat, lng))
+        : latLngToWorldPoint(lat, lng);
+      if (!worldPt) return null;
+      return { x: worldPt.x * scale, y: worldPt.y * scale };
+    };
 
-      const marker = new window.google.maps.Marker({
-        position: { lat: item.latitude, lng: item.longitude },
-        map,
-        label: {
-          text: String(complaintNumber),
-          color: '#FFFFFF',
-          fontWeight: 'bold',
-          fontSize: '11px'
-        },
-        icon: {
-          path: window.google.maps.SymbolPath.CIRCLE,
-          scale: 14,
-          fillColor: color,
-          fillOpacity: 1,
+    const groups = clusterByPixelDistance(numberedGrievances, projectGooglePx, PIXEL_CLUSTER_THRESHOLD);
+
+    groups.forEach((group) => {
+      if (!group.isCluster) {
+        const item = group.items[0];
+        const complaintNumber = item.complaintNumber;
+        const color = group.color;
+
+        const marker = new window.google.maps.Marker({
+          position: { lat: item.latitude, lng: item.longitude },
+          map,
+          title: `Complaint #${complaintNumber}: ${item.grievance_id}`,
+          label: {
+            text: String(complaintNumber),
+            color: '#FFFFFF',
+            fontWeight: 'bold',
+            fontSize: '11px'
+          },
+          icon: {
+            path: window.google.maps.SymbolPath.CIRCLE,
+            scale: 14,
+            fillColor: color,
+            fillOpacity: 1,
+            strokeColor: '#FFFFFF',
+            strokeWeight: 2.5
+          }
+        });
+
+        const infoWindow = new window.google.maps.InfoWindow({
+          headerContent: buildSingleComplaintHeaderElement(item, complaintNumber, color),
+          content: buildSingleComplaintPopupHtml(item, complaintNumber, color, false)
+        });
+
+        marker.addListener('click', () => {
+          if (activeGoogleInfoWindowRef.current) {
+            activeGoogleInfoWindowRef.current.close();
+          }
+          googleComplaintInfoWindowsRef.current.forEach((entry) => entry.infoWindow.close());
+          infoWindow.open(map, marker);
+          activeGoogleInfoWindowRef.current = infoWindow;
+        });
+
+        googleMarkersRef.current.push(marker);
+        googleComplaintInfoWindowsRef.current.push({
+          id: item.grievance_id,
+          ids: [item.grievance_id],
+          marker,
+          infoWindow
+        });
+      } else {
+        const normalScale = 1.1 + Math.min(0.45, Math.floor(group.count / 3) * 0.1);
+        const clusterLabel = `${group.count} complaints at same location, click to view or zoom`;
+        const clusterBadgeText = `×${group.count}`;
+        const normalIcon = {
+          path: 'M -10,-14 H 10 Q 14,-14 14,-10 V 10 Q 14,14 10,14 H -10 Q -14,14 -14,10 V -10 Q -14,-14 -10,-14 Z',
+          scale: normalScale,
+          anchor: new window.google.maps.Point(0, 0),
+          labelOrigin: new window.google.maps.Point(0, 0),
+          fillColor: '#1e1b4b',
+          fillOpacity: 0.96,
           strokeColor: '#FFFFFF',
-          strokeWeight: 2.5
-        }
-      });
+          strokeWeight: 3
+        };
+        const hoverIcon = {
+          ...normalIcon,
+          scale: normalScale * 1.12
+        };
 
-      const infoWindow = new window.google.maps.InfoWindow({
-        content: `
-          <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 250px; max-width: 290px; padding: 4px; color: #0f172a;">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0;">
-              <div style="display: flex; align-items: center; gap: 6px;">
-                <span style="background: ${color}; color: #fff; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800;">
-                  ${complaintNumber}
-                </span>
-                <span style="font-family: monospace; font-size: 12px; font-weight: 800; color: #1e40af;">
-                  ${item.grievance_id}
-                </span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 4px;">
-                <span style="font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: ${item.priority === 'Critical' ? '#fee2e2' : item.priority === 'High' ? '#fef3c7' : '#e0f2fe'}; color: ${item.priority === 'Critical' ? '#991b1b' : item.priority === 'High' ? '#92400e' : '#0369a1'};">
-                  ${item.priority || 'Normal'}
-                </span>
-                <span style="font-size: 9px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0;">
-                  ${item.status || 'Submitted'}
-                </span>
-              </div>
-            </div>
+        const clusterMarker = new window.google.maps.Marker({
+          position: group.center,
+          map,
+          title: clusterLabel,
+          cursor: 'pointer',
+          zIndex: 50 + group.count,
+          label: {
+            text: clusterBadgeText,
+            color: '#FFFFFF',
+            fontWeight: 'bold',
+            fontSize: '12px'
+          },
+          icon: normalIcon
+        });
 
-            <div style="font-size: 12px; font-weight: 700; color: #1e293b; margin-bottom: 2px;">
-              ${item.category || 'Civic Issue'}
-            </div>
-            <div style="font-size: 11px; color: #64748b; margin-bottom: 6px;">
-              Citizen: <strong style="color: #334155;">${item.citizen_name || 'Anonymous'}</strong>
-            </div>
+        const clusterInfoWindow = new window.google.maps.InfoWindow({
+          headerContent: buildClusterHeaderElement(group),
+          content: buildClusterListPopupHtml(group, false)
+        });
 
-            <div style="font-size: 11px; color: #475569; background: #f8fafc; padding: 6px 8px; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 8px; line-height: 1.35;">
-              <div style="font-weight: 600; color: #0f172a; margin-bottom: 1px;">
-                ${item.landmark ? '📍 Near ' + item.landmark : '📍 Location'}
-              </div>
-              <div style="color: #64748b; font-size: 10px;">
-                ${item.address || 'GPS Registered Location'}
-              </div>
-            </div>
+        clusterMarker.addListener('mouseover', () => {
+          clusterMarker.setIcon(hoverIcon);
+        });
+        clusterMarker.addListener('mouseout', () => {
+          clusterMarker.setIcon(normalIcon);
+        });
 
-            <div style="display: flex; justify-content: flex-end; align-items: center; padding-top: 4px; border-top: 1px solid #f1f5f9;">
-              <a 
-                href="/complaint/${item._id || item.grievance_id}" 
-                onclick="if(window.__antigravity_view_complaint){event.preventDefault(); window.__antigravity_view_complaint('${item._id || item.grievance_id}');}"
-                style="color: #2563eb; font-size: 11px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 3px; cursor: pointer;"
-              >
-                View Complaint &rarr;
-              </a>
-            </div>
-          </div>
-        `
-      });
+        const handleClusterAction = () => {
+          const z = map.getZoom() || 8;
+          if (group.allSameCoordinates || z >= MAX_CLUSTER_ZOOM) {
+            if (activeGoogleInfoWindowRef.current) {
+              activeGoogleInfoWindowRef.current.close();
+            }
+            googleComplaintInfoWindowsRef.current.forEach((entry) => entry.infoWindow.close());
+            clusterInfoWindow.open(map, clusterMarker);
+            activeGoogleInfoWindowRef.current = clusterInfoWindow;
+            return;
+          }
 
-      marker.addListener('click', () => {
-        if (activeGoogleInfoWindowRef.current) {
-          activeGoogleInfoWindowRef.current.close();
-        }
-        googleComplaintInfoWindowsRef.current.forEach((entry) => entry.infoWindow.close());
-        infoWindow.open(map, marker);
-        activeGoogleInfoWindowRef.current = infoWindow;
-      });
+          if (activeGoogleInfoWindowRef.current) {
+            activeGoogleInfoWindowRef.current.close();
+            activeGoogleInfoWindowRef.current = null;
+          }
+          googleComplaintInfoWindowsRef.current.forEach((entry) => entry.infoWindow.close());
 
-      googleMarkersRef.current.push(marker);
-      googleComplaintInfoWindowsRef.current.push({ id: item.grievance_id, marker, infoWindow });
+          // Keep auto-reset armed so zooming in never triggers or fights state-exit reset
+          autoResetArmedRef.current = true;
+          const bounds = new window.google.maps.LatLngBounds(
+            new window.google.maps.LatLng(group.bounds.south, group.bounds.west),
+            new window.google.maps.LatLng(group.bounds.north, group.bounds.east)
+          );
+          map.fitBounds(bounds, 60);
+          window.google.maps.event.addListenerOnce(map, 'idle', () => {
+            const afterZoom = map.getZoom() || z;
+            const minNextZoom = Math.min(MAX_CLUSTER_ZOOM, Math.floor(z) + 2);
+            if (afterZoom <= z) {
+              map.setZoom(minNextZoom);
+            } else if (afterZoom > MAX_CLUSTER_ZOOM) {
+              map.setZoom(MAX_CLUSTER_ZOOM);
+            }
+          });
+        };
+
+        clusterMarker.addListener('click', handleClusterAction);
+        clusterMarker.addListener('dblclick', handleClusterAction);
+
+        googleMarkersRef.current.push(clusterMarker);
+        googleComplaintInfoWindowsRef.current.push({
+          id: group.id,
+          ids: group.items.map((i) => i.grievance_id),
+          marker: clusterMarker,
+          infoWindow: clusterInfoWindow
+        });
+      }
     });
-  }, [filteredGrievances, activeRawList, adminLevel, selectedState, selectedDistrict, activeStateObj, stateGrievanceCounts, mapProvider, googleLoaded]);
+  }, [numberedGrievances, activeRawList, adminLevel, selectedState, selectedDistrict, activeStateObj, stateGrievanceCounts, mapProvider, googleLoaded, mapZoomVersion, geoBoundaries]);
 
   // ── Render Map Pins & Polygons: Leaflet Engine (Locked to India) ──
   useEffect(() => {
@@ -1382,7 +1838,12 @@ export default function AdminHotspotMap() {
         }
       };
       map.on('zoom', handleLeafletZoomProgress);
-      map.on('zoomend', handleLeafletZoomProgress);
+      map.on('zoomend', () => {
+        handleLeafletZoomProgress();
+        if (adminLevelRef.current !== 'national') {
+          scheduleClusterRecompute();
+        }
+      });
 
       leafletMapRef.current = map;
       leafletLayerGroupRef.current = L.layerGroup().addTo(map);
@@ -1415,7 +1876,11 @@ export default function AdminHotspotMap() {
         autoResetArmedRef.current = false;
         enteredStateZoomRef.current = null;
         const indiaCam = computeBoundsCenterAndZoom(INDIA_TIGHT_BOUNDS, container, 16, 5.4);
-        map.flyTo([indiaCam.lat, indiaCam.lng], indiaCam.zoom, { duration: 0.55 });
+        map.stop();
+        map.flyTo([indiaCam.lat, indiaCam.lng], indiaCam.zoom, {
+          duration: 0.65,
+          easeLinearity: 0.25
+        });
       }
     }
 
@@ -1469,7 +1934,7 @@ export default function AdminHotspotMap() {
 
     // ── MODE 2: STATE / DISTRICT ZOOM (Entire world outside selected state becomes black shadow on Leaflet) ──
     if (activeStateObj) {
-      const selectedFeature = GEOBOUNDARIES_ALL_STATES.features.find((f) => f.id === activeStateObj.id);
+      const selectedFeature = geoBoundaries?.features?.find((f) => f.id === activeStateObj.id);
       const fallbackBoundary = getStateBoundaryPolygon(activeStateObj.id);
       const holeRingsCCW = getStateHoleRingsCCW(selectedFeature, fallbackBoundary);
 
@@ -1506,95 +1971,131 @@ export default function AdminHotspotMap() {
       }
     }
 
-    // Render all filed complaints in this state as map points WITH NUMBERING at exact GPS locations
-    filteredGrievances.forEach((item, index) => {
-      const complaintNumber = index + 1;
-      const color = item.priority === 'Critical' ? '#ef4444' : item.priority === 'High' ? '#f59e0b' : '#2563eb';
+    // Render all filed complaints in this state using pixel-distance clustering at current zoom
+    const projectLeafletPx = (lat, lng) => {
+      const pt = map.latLngToContainerPoint([lat, lng]);
+      return { x: pt.x, y: pt.y };
+    };
 
-      const customIcon = L.divIcon({
-        html: `
-          <div style="position: relative; transform: translate(-50%, -50%); cursor: pointer;">
-            <div style="
-              width: 28px;
-              height: 28px;
-              border-radius: 50%;
-              background-color: ${color};
-              border: 2px solid #ffffff;
-              box-shadow: 0 3px 8px rgba(0,0,0,0.35);
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              color: #ffffff;
-              font-weight: 800;
-              font-size: 11px;
-              font-family: ui-monospace, monospace;
-              transition: transform 0.15s ease;
-            ">
-              ${complaintNumber}
-            </div>
-          </div>
-        `,
-        className: 'custom-complaint-numbered-pin',
-        iconSize: [28, 28],
-        iconAnchor: [14, 14]
-      });
+    const groups = clusterByPixelDistance(numberedGrievances, projectLeafletPx, PIXEL_CLUSTER_THRESHOLD);
 
-      const marker = L.marker([item.latitude, item.longitude], { icon: customIcon });
+    groups.forEach((group) => {
+      if (!group.isCluster) {
+        const item = group.items[0];
+        const complaintNumber = item.complaintNumber;
+        const color = group.color;
 
-      const popupContent = `
-        <div style="font-family: system-ui, -apple-system, sans-serif; min-width: 250px; max-width: 290px; padding: 2px; color: #0f172a;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0;">
-            <div style="display: flex; align-items: center; gap: 6px;">
-              <span style="background: ${color}; color: #fff; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800;">
+        const customIcon = L.divIcon({
+          html: `
+            <div aria-label="Complaint #${complaintNumber}: ${item.grievance_id}" style="position: relative; transform: translate(-50%, -50%); cursor: pointer;">
+              <div style="
+                width: 28px;
+                height: 28px;
+                border-radius: 50%;
+                background-color: ${color};
+                border: 2px solid #ffffff;
+                box-shadow: 0 3px 8px rgba(0,0,0,0.35);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #ffffff;
+                font-weight: 800;
+                font-size: 11px;
+                font-family: ui-monospace, monospace;
+                transition: transform 0.15s ease;
+              ">
                 ${complaintNumber}
-              </span>
-              <span style="font-family: monospace; font-size: 12px; font-weight: 800; color: #1e40af;">
-                ${item.grievance_id}
-              </span>
+              </div>
             </div>
-            <div style="display: flex; align-items: center; gap: 4px;">
-              <span style="font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: ${item.priority === 'Critical' ? '#fee2e2' : item.priority === 'High' ? '#fef3c7' : '#e0f2fe'}; color: ${item.priority === 'Critical' ? '#991b1b' : item.priority === 'High' ? '#92400e' : '#0369a1'};">
-                ${item.priority || 'Normal'}
-              </span>
-              <span style="font-size: 9px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0;">
-                ${item.status || 'Submitted'}
-              </span>
+          `,
+          className: 'custom-complaint-numbered-pin',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+
+        const marker = L.marker([item.latitude, item.longitude], {
+          icon: customIcon,
+          title: `Complaint #${complaintNumber}: ${item.grievance_id}`
+        });
+        marker.bindPopup(buildSingleComplaintPopupHtml(item, complaintNumber, color));
+        marker.addTo(layerGroup);
+        leafletComplaintMarkersRef.current.push({
+          id: item.grievance_id,
+          ids: [item.grievance_id],
+          marker
+        });
+      } else {
+        const sizePx = Math.min(44, 32 + Math.floor(group.count / 3) * 2);
+        const clusterLabel = `${group.count} complaints at same location, click to view or zoom`;
+        const clusterBadgeText = `×${group.count}`;
+        const clusterIcon = L.divIcon({
+          html: `
+            <div role="button" aria-label="${clusterLabel}" title="${clusterLabel}" class="hotspot-cluster-pin" style="position: relative; transform: translate(-50%, -50%); cursor: pointer;">
+              <div style="
+                width: ${sizePx}px;
+                height: ${sizePx}px;
+                border-radius: 10px;
+                background-color: #1e1b4b;
+                border: 3px solid #ffffff;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.38);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #ffffff;
+                font-weight: 900;
+                font-size: 12px;
+                font-family: ui-monospace, monospace;
+                letter-spacing: -0.02em;
+              ">
+                ${clusterBadgeText}
+              </div>
             </div>
-          </div>
+          `,
+          className: 'custom-complaint-cluster-pin',
+          iconSize: [sizePx, sizePx],
+          iconAnchor: [sizePx / 2, sizePx / 2]
+        });
 
-          <div style="font-size: 12px; font-weight: 700; color: #1e293b; margin-bottom: 2px;">
-            ${item.category || 'Civic Issue'}
-          </div>
-          <div style="font-size: 11px; color: #64748b; margin-bottom: 6px;">
-            Citizen: <strong style="color: #334155;">${item.citizen_name || 'Anonymous'}</strong>
-          </div>
+        const clusterMarker = L.marker([group.center.lat, group.center.lng], {
+          icon: clusterIcon,
+          title: clusterLabel,
+          zIndexOffset: 200 + group.count
+        });
+        clusterMarker.bindPopup(buildClusterListPopupHtml(group));
 
-          <div style="font-size: 11px; color: #475569; background: #f8fafc; padding: 6px 8px; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 8px; line-height: 1.35;">
-            <div style="font-weight: 600; color: #0f172a; margin-bottom: 1px;">
-              ${item.landmark ? '📍 Near ' + item.landmark : '📍 Location'}
-            </div>
-            <div style="color: #64748b; font-size: 10px;">
-              ${item.address || 'GPS Registered Location'}
-            </div>
-          </div>
+        const handleLeafletClusterAction = (e) => {
+          if (e?.originalEvent) {
+            L.DomEvent.stopPropagation(e.originalEvent);
+          }
+          const z = map.getZoom() || 8;
+          if (group.allSameCoordinates || z >= MAX_CLUSTER_ZOOM) {
+            clusterMarker.openPopup();
+            return;
+          }
 
-          <div style="display: flex; justify-content: flex-end; align-items: center; padding-top: 4px; border-top: 1px solid #f1f5f9;">
-            <a 
-              href="/complaint/${item._id || item.grievance_id}" 
-              onclick="if(window.__antigravity_view_complaint){event.preventDefault(); window.__antigravity_view_complaint('${item._id || item.grievance_id}');}"
-              style="color: #2563eb; font-size: 11px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 3px; cursor: pointer;"
-            >
-              View Complaint &rarr;
-            </a>
-          </div>
-        </div>
-      `;
+          clusterMarker.closePopup();
+          autoResetArmedRef.current = true;
+          const targetMinZoom = Math.min(MAX_CLUSTER_ZOOM, Math.floor(z) + 2);
+          const bounds = L.latLngBounds(
+            [group.bounds.south, group.bounds.west],
+            [group.bounds.north, group.bounds.east]
+          );
+          const fitZoom = map.getBoundsZoom(bounds, false, L.point(60, 60));
+          const nextZoom = Math.min(MAX_CLUSTER_ZOOM, Math.max(targetMinZoom, fitZoom));
+          map.flyTo(bounds.getCenter(), nextZoom, { duration: 0.65 });
+        };
 
-      marker.bindPopup(popupContent);
-      marker.addTo(layerGroup);
-      leafletComplaintMarkersRef.current.push({ id: item.grievance_id, marker });
+        clusterMarker.on('click', handleLeafletClusterAction);
+        clusterMarker.on('dblclick', handleLeafletClusterAction);
+        clusterMarker.addTo(layerGroup);
+        leafletComplaintMarkersRef.current.push({
+          id: group.id,
+          ids: group.items.map((i) => i.grievance_id),
+          marker: clusterMarker
+        });
+      }
     });
-  }, [filteredGrievances, activeRawList, adminLevel, selectedState, selectedDistrict, activeStateObj, stateGrievanceCounts, mapProvider, leafletLoaded]);
+  }, [numberedGrievances, activeRawList, adminLevel, selectedState, selectedDistrict, activeStateObj, stateGrievanceCounts, mapProvider, leafletLoaded, mapZoomVersion, geoBoundaries]);
 
   // ── Pan Map to Selected Zone when Card Clicked ──
   const panToZone = useCallback((zone) => {
@@ -1616,30 +2117,56 @@ export default function AdminHotspotMap() {
     }
   }, [mapProvider]);
 
-  // ── Pan Map to Specific Complaint Pin when Clicked ──
+  // ── Pan Map to Specific Complaint Pin when Clicked (Animated) ──
   const panToComplaint = useCallback((complaint) => {
     if (!complaint || !complaint.latitude || !complaint.longitude) return;
-    if (mapProvider === 'leaflet' && leafletMapRef.current) {
-      leafletMapRef.current.flyTo([complaint.latitude, complaint.longitude], 15, { duration: 0.8 });
-      const found = leafletComplaintMarkersRef.current.find((m) => m.id === complaint.grievance_id);
-      if (found) {
-        setTimeout(() => found.marker.openPopup(), 400);
+
+    const openTargetPopup = () => {
+      if (mapProvider === 'leaflet') {
+        const found =
+          leafletComplaintMarkersRef.current.find((m) => m.id === complaint.grievance_id) ||
+          leafletComplaintMarkersRef.current.find((m) => m.ids?.includes(complaint.grievance_id));
+        if (found) {
+          found.marker.openPopup();
+        }
+      } else if (mapProvider === 'google' && googleMapRef.current) {
+        const found =
+          googleComplaintInfoWindowsRef.current.find((m) => m.id === complaint.grievance_id) ||
+          googleComplaintInfoWindowsRef.current.find((m) => m.ids?.includes(complaint.grievance_id));
+        if (found) {
+          found.infoWindow.open(googleMapRef.current, found.marker);
+          activeGoogleInfoWindowRef.current = found.infoWindow;
+        }
       }
+    };
+
+    if (mapProvider === 'leaflet' && leafletMapRef.current) {
+      const map = leafletMapRef.current;
+      const targetZoom = Math.max(map.getZoom() || 8, 16);
+      autoResetArmedRef.current = true;
+      map.flyTo([complaint.latitude, complaint.longitude], targetZoom, { duration: 0.75 });
+      map.once('moveend', () => {
+        setTimeout(openTargetPopup, 180);
+      });
     } else if (mapProvider === 'google' && googleMapRef.current) {
+      const map = googleMapRef.current;
       if (activeGoogleInfoWindowRef.current) {
         activeGoogleInfoWindowRef.current.close();
         activeGoogleInfoWindowRef.current = null;
       }
       googleComplaintInfoWindowsRef.current.forEach((entry) => entry.infoWindow.close());
-      googleMapRef.current.setZoom(15);
-      googleMapRef.current.setCenter({ lat: complaint.latitude, lng: complaint.longitude });
-      const found = googleComplaintInfoWindowsRef.current.find((m) => m.id === complaint.grievance_id);
-      if (found) {
-        setTimeout(() => {
-          found.infoWindow.open(googleMapRef.current, found.marker);
-          activeGoogleInfoWindowRef.current = found.infoWindow;
-        }, 300);
-      }
+      autoResetArmedRef.current = true;
+
+      // Smoothly pan first, then step zoom so Google Maps animates instead of snapping
+      map.panTo({ lat: complaint.latitude, lng: complaint.longitude });
+      const targetZoom = Math.max(map.getZoom() || 8, 16);
+      setTimeout(() => {
+        if (!googleMapRef.current) return;
+        if ((googleMapRef.current.getZoom() || 8) < targetZoom) {
+          googleMapRef.current.setZoom(targetZoom);
+        }
+        setTimeout(openTargetPopup, 260);
+      }, 280);
     }
   }, [mapProvider]);
 
@@ -1668,8 +2195,60 @@ export default function AdminHotspotMap() {
     document.body.removeChild(link);
   };
 
+  // ── Export CSV for Currently Filtered Data ──
+  const exportFilteredComplaints = useCallback(() => {
+    if (!filteredGrievances.length) return;
+    const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const headers = [
+      'Grievance ID',
+      'State',
+      'District',
+      'Department',
+      'Category',
+      'Urgency',
+      'Status',
+      'Citizen Name',
+      'Address',
+      'Landmark',
+      'Created At',
+      'Latitude',
+      'Longitude',
+    ];
+    const rows = filteredGrievances.map((g) =>
+      [
+        escapeCsv(g.grievance_id),
+        escapeCsv(g.stateName || ''),
+        escapeCsv(g.districtName || ''),
+        escapeCsv(g.department || ''),
+        escapeCsv(g.category),
+        escapeCsv(g.priority),
+        escapeCsv(g.status),
+        escapeCsv(g.citizen_name),
+        escapeCsv(g.address),
+        escapeCsv(g.landmark || ''),
+        escapeCsv(g.created_at),
+        g.latitude,
+        g.longitude,
+      ].join(',')
+    );
+
+    const csvContent = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute(
+      'download',
+      `Hotspot_Complaints_${adminLevel}_${new Date().toISOString().slice(0, 10)}.csv`
+    );
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }, [filteredGrievances, adminLevel]);
+
   return (
-    <div className="space-y-3.5 animate-in fade-in duration-150">
+    <div className="pt-4 sm:pt-6 scroll-mt-20 space-y-3.5 animate-in fade-in duration-150">
       
       {/* ───────────────────────────────────────────────────────────────────────
           1. EXECUTIVE SPATIAL COMMAND BAR (#0b2545 Navigation Palette, Icon-Free)
@@ -1697,8 +2276,9 @@ export default function AdminHotspotMap() {
               {/* Option 1: Whole India */}
               <button
                 type="button"
+                aria-label="Switch to Whole India view"
                 onClick={() => navigateAdministrativeView('national', 'all', 'all')}
-                className={`px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 ${
                   adminLevel === 'national'
                     ? 'bg-amber-400 text-slate-950 shadow-md ring-2 ring-amber-300/30'
                     : 'text-slate-200 hover:text-white hover:bg-white/10'
@@ -1712,11 +2292,12 @@ export default function AdminHotspotMap() {
               {/* Option 2: State Level */}
               <button
                 type="button"
+                aria-label="Switch to State Level view"
                 onClick={() => {
                   const defaultSt = selectedState !== 'all' ? selectedState : (sortedStates[0]?.id || 'punjab');
                   navigateAdministrativeView('state', defaultSt, 'all');
                 }}
-                className={`px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 ${
                   adminLevel === 'state'
                     ? 'bg-amber-400 text-slate-950 shadow-md ring-2 ring-amber-300/30'
                     : 'text-slate-200 hover:text-white hover:bg-white/10'
@@ -1730,13 +2311,14 @@ export default function AdminHotspotMap() {
               {/* Option 3: District Level */}
               <button
                 type="button"
+                aria-label="Switch to District Level view"
                 onClick={() => {
                   const defaultSt = selectedState !== 'all' ? selectedState : (sortedStates[0]?.id || 'punjab');
                   const stObj = INDIAN_STATES.find((s) => s.id === defaultSt);
                   const defaultDist = selectedDistrict !== 'all' ? selectedDistrict : (stObj?.districts[0]?.id || 'all');
                   navigateAdministrativeView('district', defaultSt, defaultDist);
                 }}
-                className={`px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3 py-1 rounded-md font-bold transition-all flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400 ${
                   adminLevel === 'district'
                     ? 'bg-amber-400 text-slate-950 shadow-md ring-2 ring-amber-300/30'
                     : 'text-slate-200 hover:text-white hover:bg-white/10'
@@ -1812,26 +2394,27 @@ export default function AdminHotspotMap() {
               />
             )}
 
-            {/* Category Filter */}
-            <div className="flex items-center bg-white/10 border border-white/20 rounded-lg px-2.5 py-1 text-xs">
-              <select
-                id="category-filter"
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                className="bg-transparent text-white font-bold focus:outline-none cursor-pointer [&>option]:text-slate-900"
-              >
-                {availableCategories.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat === 'All' ? 'All Categories' : cat}
-                  </option>
-                ))}
-              </select>
-            </div>
-
           </div>
 
           {/* Right Action buttons */}
           <div className="flex items-center gap-2">
+            {/* Export CSV for currently filtered data */}
+            <button
+              type="button"
+              onClick={exportFilteredComplaints}
+              disabled={filteredGrievances.length === 0 || loadingLive}
+              aria-label="Export filtered complaints to CSV"
+              className={`px-3 py-1 rounded font-bold transition-colors border text-[11px] flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-amber-400 ${
+                filteredGrievances.length > 0 && !loadingLive
+                  ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-300 cursor-pointer'
+                  : 'bg-white/5 text-slate-400 border-white/10 cursor-not-allowed'
+              }`}
+              title="Export currently filtered complaints as CSV"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Export CSV</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -1839,10 +2422,11 @@ export default function AdminHotspotMap() {
                 fetchLiveComplaints();
               }}
               disabled={isRefreshing || loadingLive}
-              className="px-3 py-1 rounded bg-white/10 hover:bg-white/20 text-white font-bold transition-colors border border-white/20 text-[11px] flex items-center gap-1.5 cursor-pointer"
+              aria-label="Refresh grievances from database"
+              className="px-3 py-1 rounded bg-white/10 hover:bg-white/20 text-white font-bold transition-colors border border-white/20 text-[11px] flex items-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400"
               title="Refresh Real Grievances from Database"
             >
-              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
               <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
             </button>
 
@@ -1877,9 +2461,51 @@ export default function AdminHotspotMap() {
       </div>
 
       {/* ───────────────────────────────────────────────────────────────────────
+          1B. FILTER BAR & MARKER LEGEND
+      ──────────────────────────────────────────────────────────────────────── */}
+      <FilterBar
+        departments={availableDepartments}
+        categories={availableCategories}
+        statuses={availableStatuses}
+        selectedDepartment={selectedDepartment}
+        onDepartmentChange={handleDepartmentChange}
+        selectedCategory={selectedCategory}
+        onCategoryChange={setSelectedCategory}
+        selectedUrgency={selectedUrgency}
+        onUrgencyChange={setSelectedUrgency}
+        selectedStatus={selectedStatus}
+        onStatusChange={setSelectedStatus}
+        selectedDateRange={selectedDateRange}
+        onDateRangeChange={setSelectedDateRange}
+        activeFilterCount={activeFilterCount}
+        onClearFilters={handleClearFilters}
+      />
+
+      {/* Error Banner with Retry */}
+      {fetchError && !loadingLive && (
+        <div
+          role="alert"
+          className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-red-800 shadow-xs"
+        >
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" aria-hidden="true" />
+            <span>{fetchError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={fetchLiveComplaints}
+            aria-label="Retry loading complaints"
+            className="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* ───────────────────────────────────────────────────────────────────────
           2. SPLIT-SCREEN ARCHITECTURE (Map Left / Zones Ranked Highest to Lowest Right)
       ──────────────────────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         
         {/* ── Left Column: High-Resolution Interactive Map ── */}
         <div className="lg:col-span-7 xl:col-span-8 relative isolate z-0 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col h-[650px] lg:h-[720px]">
@@ -1912,7 +2538,7 @@ export default function AdminHotspotMap() {
                 </button>
               ) : (
                 <span className="text-slate-500">
-                  <span className="font-bold text-slate-800">{activeStatesList.length}</span> States with Complaints
+                  <span className="font-bold text-slate-800">{activeStatesList.length}</span> State{activeStatesList.length === 1 ? '' : 's'} with Complaints
                 </span>
               )}
             </div>
@@ -1954,11 +2580,12 @@ export default function AdminHotspotMap() {
               </div>
             )}
 
-            {/* Loading Overlay */}
+            {/* Non-blocking Loading Pill */}
             {loadingLive && (
-              <div className="absolute inset-0 z-[500] bg-white/70 backdrop-blur-xs flex items-center justify-center">
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-700 bg-white px-4 py-2 rounded-xl shadow-md border border-slate-200">
-                  <span>Loading live database grievances...</span>
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[500] pointer-events-none">
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-700 bg-white/95 backdrop-blur-sm px-3.5 py-1.5 rounded-full shadow-md border border-slate-200">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-500" aria-hidden="true" />
+                  <span>Loading live grievances...</span>
                 </div>
               </div>
             )}
@@ -1990,7 +2617,7 @@ export default function AdminHotspotMap() {
         </div>
 
         {/* ── Right Column: Interactive State Overview / Numbered Complaint Details ── */}
-        <div className="lg:col-span-5 xl:col-span-4 flex flex-col gap-3.5 h-[650px] lg:h-[720px]">
+        <div className="lg:col-span-5 xl:col-span-4 flex flex-col gap-3.5 h-[480px] sm:h-[540px] lg:h-[720px] min-h-0">
           
           {/* Dynamic CSS for Clean State Border & Pin Indicator */}
           <style>{`
@@ -1998,87 +2625,184 @@ export default function AdminHotspotMap() {
               0% { transform: scale(0.6); opacity: 0.8; }
               100% { transform: scale(2.0); opacity: 0; }
             }
+            .hotspot-cluster-pin {
+              transition: transform 0.15s ease;
+            }
+            .hotspot-cluster-pin:hover {
+              transform: translate(-50%, -50%) scale(1.12) !important;
+            }
+            .gm-style-iw-chr {
+              padding-top: 2px !important;
+              padding-bottom: 4px !important;
+              align-items: center !important;
+            }
+            .gm-style-iw-ch {
+              padding-top: 0 !important;
+              padding-bottom: 0 !important;
+            }
           `}</style>
 
           {/* Minimal Summary Metric Card */}
-          <div className="bg-[#0b2545] text-white rounded-xl px-4 py-3 border border-[#163b6b] shadow-sm flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex items-baseline gap-1.5 shrink-0">
-                <span className="text-xl font-black tracking-tight text-white">
-                  {adminLevel === 'national' ? totalWithGps : filteredGrievances.length}
-                </span>
-                <span className="text-xs font-semibold text-slate-300">Pinned</span>
+          <div className="bg-[#0b2545] text-white rounded-xl px-4 py-3 border border-[#163b6b] shadow-sm flex flex-col gap-1.5 shrink-0">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-baseline gap-1.5 shrink-0">
+                  <span className="text-xl font-black tracking-tight text-white">
+                    {adminLevel === 'national' ? totalWithGps : filteredGrievances.length}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-300">
+                    Complaint{(adminLevel === 'national' ? totalWithGps : filteredGrievances.length) === 1 ? '' : 's'} Mapped
+                  </span>
+                </div>
+                <span className="h-4 w-px bg-white/20 shrink-0" />
+                <div className="flex items-baseline gap-1.5 min-w-0">
+                  <span className="text-xl font-black tracking-tight text-amber-400">
+                    {adminLevel === 'national' ? activeStatesList.length : clusters.length}
+                  </span>
+                  <span className="text-xs font-semibold text-amber-200/90 truncate">
+                    {adminLevel === 'national'
+                      ? `State${activeStatesList.length === 1 ? '' : 's'}`
+                      : `Hotspot${clusters.length === 1 ? '' : 's'}`}
+                  </span>
+                </div>
               </div>
-              <span className="h-4 w-px bg-white/20 shrink-0" />
-              <div className="flex items-baseline gap-1.5 min-w-0">
-                <span className="text-xl font-black tracking-tight text-amber-400">
-                  {adminLevel === 'national' ? activeStatesList.length : clusters.length}
-                </span>
-                <span className="text-xs font-semibold text-amber-200/90 truncate">
-                  {adminLevel === 'national'
-                    ? `State${activeStatesList.length === 1 ? '' : 's'}`
-                    : `Hotspot${clusters.length === 1 ? '' : 's'}`}
-                </span>
-              </div>
+              <span className="text-[10px] bg-white/10 border border-white/15 px-2.5 py-1 rounded-full font-bold text-slate-100 shrink-0 truncate max-w-[130px]">
+                {adminLevel === 'national'
+                  ? 'National View'
+                  : adminLevel === 'district'
+                  ? availableDistricts.find((d) => d.id === selectedDistrict)?.name || activeStateObj?.name || 'District'
+                  : activeStateObj?.name || 'State View'}
+              </span>
             </div>
-            <span className="text-[10px] bg-white/10 border border-white/15 px-2.5 py-1 rounded-full font-bold text-slate-100 shrink-0 truncate max-w-[130px]">
-              {adminLevel === 'national'
-                ? 'National View'
-                : adminLevel === 'district'
-                ? availableDistricts.find((d) => d.id === selectedDistrict)?.name || activeStateObj?.name || 'District'
-                : activeStateObj?.name || 'State View'}
-            </span>
+            {unlocatedCount > 0 && (
+              <div className="pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setShowUnmappedList((prev) => !prev)}
+                  aria-expanded={showUnmappedList}
+                  className="text-[11px] text-amber-200 hover:text-amber-100 font-medium underline underline-offset-2 cursor-pointer text-left focus:outline-none focus:ring-2 focus:ring-amber-400 rounded"
+                >
+                  {unlocatedCount} complaint{unlocatedCount === 1 ? ' has' : 's have'} no location and {unlocatedCount === 1 ? 'is' : 'are'} not on the map ({showUnmappedList ? 'hide' : 'view list'})
+                </button>
+                {showUnmappedList && (
+                  <div className="mt-2 max-h-40 overflow-y-auto bg-slate-950/60 border border-white/15 rounded-lg p-2 space-y-1.5">
+                    {unlocatedComplaints.map((c) => (
+                      <div
+                        key={c.grievance_id}
+                        className="flex items-center justify-between gap-2 text-[10px] bg-white/5 rounded px-2 py-1"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-mono font-bold text-amber-300">{c.grievance_id}</span>
+                          <span className="text-slate-300 ml-1.5 truncate">· {c.category}</span>
+                        </div>
+                        <Link
+                          to={`/complaint/${c._id || c.grievance_id}`}
+                          className="text-amber-300 hover:text-amber-200 font-bold shrink-0 hover:underline"
+                        >
+                          View &rarr;
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* ── View A: Nationwide States List (Active in Whole India view) ── */}
           {adminLevel === 'national' ? (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col flex-1 min-h-[300px] overflow-hidden">
-              <div className="p-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-800">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="p-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 text-xs shrink-0">
+                <span className="font-bold text-slate-800 truncate">
                   States with Filed Complaints
                 </span>
-                <span className="text-[10px] text-slate-500 font-semibold">
-                  Click to Zoom & Highlight
-                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <ArrowUpDown className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                  <label htmlFor="state-sort-select" className="sr-only">
+                    Sort states
+                  </label>
+                  <select
+                    id="state-sort-select"
+                    aria-label="Sort states list"
+                    value={stateSortBy}
+                    onChange={(e) => setStateSortBy(e.target.value)}
+                    className="bg-white border border-slate-200 rounded-md px-2 py-0.5 text-[11px] font-semibold text-slate-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  >
+                    <option value="count">Most complaints</option>
+                    <option value="critical">Most critical</option>
+                    <option value="az">A-Z</option>
+                  </select>
+                </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
-                {activeStatesList.length === 0 ? (
-                  <div className="p-5 text-center text-slate-400 text-xs">
-                    No active complaints recorded in any state.
+              <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2">
+                {loadingLive ? (
+                  Array.from({ length: 4 }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 animate-pulse space-y-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="h-3.5 w-28 bg-slate-200 rounded" />
+                        <div className="h-4 w-16 bg-slate-200 rounded-full" />
+                      </div>
+                      <div className="h-1.5 w-full bg-slate-200 rounded-full" />
+                      <div className="flex justify-between pt-1">
+                        <div className="h-3 w-24 bg-slate-200 rounded" />
+                        <div className="h-3 w-14 bg-slate-200 rounded" />
+                      </div>
+                    </div>
+                  ))
+                ) : fetchError ? (
+                  <div className="p-6 text-center space-y-2.5">
+                    <AlertCircle className="w-6 h-6 text-red-500 mx-auto" aria-hidden="true" />
+                    <p className="text-xs font-bold text-slate-800">Could not load state data</p>
+                    <p className="text-[11px] text-slate-500">{fetchError}</p>
+                    <button
+                      type="button"
+                      onClick={fetchLiveComplaints}
+                      className="px-3 py-1.5 rounded-lg bg-[#0b2545] hover:bg-[#163b6b] text-white text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : activeStatesList.length === 0 ? (
+                  <div className="p-6 text-center space-y-2">
+                    <p className="text-xs font-bold text-slate-700">
+                      No complaints match these filters
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Try adjusting or clearing your active filters.
+                    </p>
+                    {activeFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearFilters}
+                        className="px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400"
+                      >
+                        Clear filters
+                      </button>
+                    )}
                   </div>
                 ) : (
                   activeStatesList.map((st) => {
-                    const count = stateGrievanceCounts[st.id] || 0;
+                    const stStats = stateStatsMap[st.id] || {
+                      count: 0,
+                      coveredDistricts: 0,
+                      topCategory: 'General',
+                      criticalHighCount: 0,
+                    };
                     return (
-                      <div
+                      <StateCard
                         key={st.id}
-                        onClick={() => navigateAdministrativeView('state', st.id, 'all')}
-                        className="p-3 rounded-xl border border-slate-200 hover:border-red-400 hover:shadow-md bg-white transition-all cursor-pointer text-left group"
-                      >
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <div className="flex items-center gap-2">
-                            <div className="w-5 h-5 rounded-full bg-red-100 flex items-center justify-center shrink-0 border border-red-200 shadow-xs">
-                              <MapPin className="w-3.5 h-3.5 text-red-600 fill-red-600" />
-                            </div>
-                            <h3 className="font-extrabold text-xs text-slate-900 group-hover:text-red-700 transition-colors">
-                              {st.name}
-                            </h3>
-                          </div>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-50 text-red-700 border border-red-200">
-                            {count} Complaint{count > 1 ? 's' : ''}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2">
-                          <span className="text-[10px] text-slate-400">
-                            {st.districts?.length || 0} Districts Covered
-                          </span>
-                          <span className="text-[11px] font-bold text-red-600 group-hover:underline flex items-center gap-1">
-                            Explore State Hotspots &rarr;
-                          </span>
-                        </div>
-                      </div>
+                        state={st}
+                        count={stStats.count}
+                        coveredDistricts={stStats.coveredDistricts}
+                        totalDistricts={st.districts?.length || 0}
+                        topCategory={stStats.topCategory}
+                        criticalHighCount={stStats.criticalHighCount}
+                        onSelect={(stateId) => navigateAdministrativeView('state', stateId, 'all')}
+                      />
                     );
                   })
                 )}
@@ -2086,8 +2810,8 @@ export default function AdminHotspotMap() {
             </div>
           ) : (
             /* ── View B: State-Level Numbered Complaints List ── */
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col flex-1 min-h-[300px] overflow-hidden">
-              <div className="p-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="p-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs shrink-0">
                 <span className="font-bold text-slate-800">
                   Complaints in {activeStateObj?.name || 'Selected State'}
                 </span>
@@ -2096,21 +2820,71 @@ export default function AdminHotspotMap() {
                 </span>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
-                {filteredGrievances.length === 0 ? (
-                  <div className="p-5 text-center text-slate-400 text-xs">
-                    No complaints found matching current filters in this territory.
+              <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2">
+                {loadingLive ? (
+                  Array.from({ length: 4 }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 animate-pulse space-y-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="h-3.5 w-24 bg-slate-200 rounded" />
+                        <div className="h-3.5 w-16 bg-slate-200 rounded" />
+                      </div>
+                      <div className="h-3 w-3/4 bg-slate-200 rounded" />
+                      <div className="h-2.5 w-full bg-slate-200 rounded" />
+                    </div>
+                  ))
+                ) : fetchError ? (
+                  <div className="p-6 text-center space-y-2.5">
+                    <AlertCircle className="w-6 h-6 text-red-500 mx-auto" aria-hidden="true" />
+                    <p className="text-xs font-bold text-slate-800">Could not load complaints</p>
+                    <p className="text-[11px] text-slate-500">{fetchError}</p>
+                    <button
+                      type="button"
+                      onClick={fetchLiveComplaints}
+                      className="px-3 py-1.5 rounded-lg bg-[#0b2545] hover:bg-[#163b6b] text-white text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : filteredGrievances.length === 0 ? (
+                  <div className="p-6 text-center space-y-2">
+                    <p className="text-xs font-bold text-slate-700">
+                      No complaints match these filters
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Try adjusting filters or returning to National View.
+                    </p>
+                    {activeFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearFilters}
+                        className="px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-400"
+                      >
+                        Clear filters
+                      </button>
+                    )}
                   </div>
                 ) : (
-                  filteredGrievances.map((complaint, index) => {
-                    const complaintNumber = index + 1;
+                  numberedGrievances.map((complaint) => {
+                    const complaintNumber = complaint.complaintNumber;
                     const color = complaint.priority === 'Critical' ? '#ef4444' : complaint.priority === 'High' ? '#f59e0b' : '#2563eb';
 
                     return (
                       <div
                         key={complaint.grievance_id}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Focus complaint ${complaint.grievance_id}, ${complaint.category}, ${complaint.priority} urgency`}
                         onClick={() => panToComplaint(complaint)}
-                        className="p-2.5 rounded-xl border border-slate-200 hover:border-blue-400 hover:shadow-sm bg-white transition-all cursor-pointer text-left"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            panToComplaint(complaint);
+                          }
+                        }}
+                        className="p-2.5 rounded-xl border border-slate-200 hover:border-blue-400 hover:shadow-sm bg-white transition-all cursor-pointer text-left focus:outline-none focus:ring-2 focus:ring-amber-400"
                       >
                         {/* Header: Number Badge, ID, Priority & Status */}
                         <div className="flex items-center justify-between gap-1.5 mb-1.5">

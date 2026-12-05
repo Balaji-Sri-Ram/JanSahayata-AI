@@ -1,7 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'jansahayata_gov_secure_jwt_secret_key_2026_capstone_token';
+import { JWT_SECRET } from '../config/security.js';
 
 /**
  * Authenticate User from JWT in Authorization header: Bearer <token>
@@ -41,6 +40,13 @@ export const authenticateUser = async (req, res, next) => {
       });
     }
 
+    if ((decoded.tokenVersion ?? 0) !== (user.tokenVersion ?? 0)) {
+      return res.status(401).json({
+        success: false,
+        message: 'Session has been invalidated. Please log in again.'
+      });
+    }
+
     req.user = user;
     next();
   } catch (error) {
@@ -63,7 +69,7 @@ export const optionalAuth = async (req, res, next) => {
       if (token) {
         const decoded = jwt.verify(token, JWT_SECRET);
         const user = await User.findById(decoded.userId).select('-passwordHash');
-        if (user && user.status === 'Active') {
+        if (user && user.status === 'Active' && (decoded.tokenVersion ?? 0) === (user.tokenVersion ?? 0)) {
           req.user = user;
         }
       }

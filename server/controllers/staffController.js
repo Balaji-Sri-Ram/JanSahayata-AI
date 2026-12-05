@@ -556,7 +556,7 @@ export const submitEmailChangeRequest = async (req, res) => {
     console.error('[submitEmailChangeRequest Error]', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Failed to submit email update request.'
+      message: 'Something went wrong. Please try again.'
     });
   }
 };

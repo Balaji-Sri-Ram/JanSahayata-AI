@@ -55,6 +55,10 @@ const UserSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  tokenVersion: {
+    type: Number,
+    default: 0
+  },
   resetPasswordOtp: {
     type: String,
     default: null
@@ -62,6 +66,10 @@ const UserSchema = new mongoose.Schema({
   resetPasswordOtpExpires: {
     type: Date,
     default: null
+  },
+  resetPasswordOtpAttempts: {
+    type: Number,
+    default: 0
   },
   // Citizen Registration Email Confirmation OTP
   emailVerificationOtp: {
@@ -71,6 +79,10 @@ const UserSchema = new mongoose.Schema({
   emailVerificationOtpExpires: {
     type: Date,
     default: null
+  },
+  emailVerificationOtpAttempts: {
+    type: Number,
+    default: 0
   },
   // Security: Failed Login Attempts & Account Lockout
   failedLoginAttempts: {
@@ -90,6 +102,10 @@ const UserSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  currentEmailOtpAttempts: {
+    type: Number,
+    default: 0
+  },
   emailChangeCurrentVerified: {
     type: Boolean,
     default: false
@@ -107,6 +123,10 @@ const UserSchema = new mongoose.Schema({
   newEmailOtpExpires: {
     type: Date,
     default: null
+  },
+  newEmailOtpAttempts: {
+    type: Number,
+    default: 0
   }
 }, {
   timestamps: true

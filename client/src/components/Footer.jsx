@@ -3,8 +3,16 @@ import { Link } from 'react-router-dom';
 import EmblemLogo from './EmblemLogo';
 import { ExternalLink } from 'lucide-react';
 
+export function getFormattedCurrentDate() {
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yyyy = now.getFullYear();
+  return `${dd}-${mm}-${yyyy}`;
+}
+
 export default function Footer() {
-  const currentDate = '29-10-2026';
+  const currentDate = getFormattedCurrentDate();
 
   return (
     <footer className="bg-[#040c17] text-slate-300 text-xs border-t-4 border-[#e86100] mt-auto">

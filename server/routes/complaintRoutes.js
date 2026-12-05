@@ -2,6 +2,7 @@ import express from 'express';
 import {
   createComplaint,
   getComplaintsByCitizen,
+  trackComplaintPublic,
   getComplaintById,
   updateComplaintByCitizen,
   deleteComplaintByCitizen,
@@ -9,19 +10,34 @@ import {
   disputeResolution,
   sendComplaintTrackingEmail
 } from '../controllers/complaintController.js';
-import { complaintUpload } from '../middleware/upload.js';
+import { complaintUpload, validateUploadedFiles } from '../middleware/upload.js';
 import { authenticateUser, optionalAuth } from '../middleware/auth.js';
+import { complaintCreateLimiter } from '../middleware/rateLimiters.js';
+import {
+  validateBody,
+  validateParams,
+  complaintIdParamSchema,
+  citizenIdParamSchema,
+  createComplaintSchema,
+  updateComplaintSchema,
+  verifyResolutionSchema,
+  disputeResolutionSchema,
+  trackingEmailSchema
+} from '../middleware/validate.js';
 
 const router = express.Router();
 
-// Citizen routes
-router.post('/', optionalAuth, complaintUpload, createComplaint);
-router.get('/citizen/:citizenId', optionalAuth, getComplaintsByCitizen);
-router.get('/:id', optionalAuth, getComplaintById);
-router.put('/:id', authenticateUser, updateComplaintByCitizen);
-router.delete('/:id', authenticateUser, deleteComplaintByCitizen);
-router.post('/:id/verify-resolution', optionalAuth, verifyResolution);
-router.post('/:id/dispute', optionalAuth, complaintUpload, disputeResolution);
-router.post('/:id/send-tracking-email', optionalAuth, sendComplaintTrackingEmail);
+// Public tracking route (returns ONLY complaintId, status, department, and timeline)
+router.get('/track/:id', validateParams(complaintIdParamSchema), trackComplaintPublic);
+
+// Public emergency complaint filing (optionalAuth; ignores spoofed citizenId)
+router.post('/', optionalAuth, complaintCreateLimiter, complaintUpload, validateUploadedFiles, validateBody(createComplaintSchema), createComplaint);
+router.get('/citizen/:citizenId', authenticateUser, validateParams(citizenIdParamSchema), getComplaintsByCitizen);
+router.get('/:id', authenticateUser, validateParams(complaintIdParamSchema), getComplaintById);
+router.put('/:id', authenticateUser, validateParams(complaintIdParamSchema), validateBody(updateComplaintSchema), updateComplaintByCitizen);
+router.delete('/:id', authenticateUser, validateParams(complaintIdParamSchema), deleteComplaintByCitizen);
+router.post('/:id/verify-resolution', authenticateUser, validateParams(complaintIdParamSchema), validateBody(verifyResolutionSchema), verifyResolution);
+router.post('/:id/dispute', authenticateUser, validateParams(complaintIdParamSchema), complaintUpload, validateUploadedFiles, validateBody(disputeResolutionSchema), disputeResolution);
+router.post('/:id/send-tracking-email', authenticateUser, validateParams(complaintIdParamSchema), validateBody(trackingEmailSchema), sendComplaintTrackingEmail);
 
 export default router;

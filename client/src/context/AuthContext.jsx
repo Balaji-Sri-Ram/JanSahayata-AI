@@ -65,6 +65,15 @@ export const AuthProvider = ({ children }) => {
     restoreUser();
   }, [restoreUser]);
 
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setUser(null);
+      setToken(null);
+    };
+    window.addEventListener('jansahayata:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('jansahayata:unauthorized', handleUnauthorized);
+  }, []);
+
   // Citizen Login
   const login = async (email, password) => {
     const res = await axios.post(`${API_BASE_URL}/auth/login`, { email, password });

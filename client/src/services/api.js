@@ -22,11 +22,36 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response Interceptor for global auth error handling
+// Response Interceptor for global auth & rate-limit error handling
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    // If 401 Unauthorized occurs on protected routes, we can handle it if needed
+    const status = error.response?.status;
+    const url = error.config?.url || '';
+
+    if (status === 401) {
+      const isAuthEndpoint =
+        url.includes('/auth/login') ||
+        url.includes('/auth/staff-login') ||
+        url.includes('/auth/register');
+
+      if (!isAuthEndpoint && localStorage.getItem('jansahayata_token')) {
+        localStorage.removeItem('jansahayata_token');
+        window.dispatchEvent(new CustomEvent('jansahayata:unauthorized'));
+      }
+    } else if (status === 403) {
+      if (error.response?.data && !error.response.data.message) {
+        error.response.data.message = 'You do not have permission to perform this action.';
+      }
+    } else if (status === 429) {
+      const retryAfter = error.response?.headers?.['retry-after'];
+      if (error.response?.data && !error.response.data.message) {
+        error.response.data.message = retryAfter
+          ? `Too many requests. Please wait ${retryAfter} seconds and try again.`
+          : 'Too many requests. Please wait a moment and try again.';
+      }
+    }
+
     return Promise.reject(error);
   }
 );
@@ -72,6 +97,9 @@ export const citizenApi = {
   },
   getComplaintDetails: (id) => {
     return api.get(`/complaints/${id}`);
+  },
+  trackComplaint: (id) => {
+    return api.get(`/complaints/track/${id}`);
   },
   updateComplaint: (id, payload) => {
     return api.put(`/complaints/${id}`, payload);

@@ -1,0 +1,138 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import mongoSanitize from 'express-mongo-sanitize';
+import morgan from 'morgan';
+import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import './config/security.js';
+import { generalApiLimiter } from './middleware/rateLimiters.js';
+import complaintRoutes from './routes/complaintRoutes.js';
+import railwayRoutes from './routes/railwayRoutes.js';
+import aiRoutes from './routes/aiRoutes.js';
+import authRoutes from './routes/authRoutes.js';
+import adminRoutes from './routes/adminRoutes.js';
+import staffRoutes from './routes/staffRoutes.js';
+
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+
+// Security headers
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' }
+}));
+
+// Strict CORS allow-list from CLIENT_URL
+const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    const corsErr = new Error('Not allowed by CORS');
+    corsErr.statusCode = 403;
+    return callback(corsErr);
+  },
+  credentials: true
+}));
+
+if (process.env.NODE_ENV !== 'test') {
+  app.use(morgan('dev'));
+}
+
+// Body parsers with strict 1MB limit
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+// Prevent NoSQL operator injection ($gt, $ne, etc.)
+app.use(mongoSanitize());
+
+// General rate limit on /api
+app.use('/api', generalApiLimiter);
+
+// Safe static uploads serving
+const MEDIA_INLINE_EXTENSIONS = new Set([
+  '.jpg', '.jpeg', '.png', '.webp',
+  '.mp4', '.webm', '.mov', '.avi',
+  '.wav', '.mp3', '.ogg', '.m4a'
+]);
+
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+  setHeaders: (res, filePath) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'");
+    const ext = path.extname(filePath).toLowerCase();
+    if (MEDIA_INLINE_EXTENSIONS.has(ext)) {
+      res.setHeader('Content-Disposition', 'inline');
+    } else {
+      res.setHeader('Content-Disposition', 'attachment');
+    }
+  }
+}));
+
+// API Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/staff', staffRoutes);
+app.use('/api/complaints', complaintRoutes);
+app.use('/api/railway', railwayRoutes);
+app.use('/api/ai', aiRoutes);
+
+// Health check
+app.get('/api/health', (req, res) => {
+  res.status(200).json({
+    status: 'online',
+    service: 'JanSahayata Grievance Intelligence Platform Backend',
+    version: '2.0.0',
+    timestamp: new Date().toISOString()
+  });
+});
+
+// 404 handler
+app.use((req, res) => {
+  res.status(404).json({ success: false, message: 'Route not found' });
+});
+
+// Central error handling middleware
+app.use((err, req, res, next) => {
+  console.error('[Server Error]', err);
+
+  if (err.name === 'MulterError') {
+    return res.status(400).json({
+      success: false,
+      message: err.code === 'LIMIT_FILE_SIZE'
+        ? 'Uploaded file exceeds the maximum allowed size.'
+        : 'Invalid file upload request.'
+    });
+  }
+
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({
+      success: false,
+      message: 'Malformed JSON request body.'
+    });
+  }
+
+  const statusCode = err.statusCode && err.statusCode >= 400 && err.statusCode < 500
+    ? err.statusCode
+    : 500;
+
+  return res.status(statusCode).json({
+    success: false,
+    message: statusCode < 500
+      ? (err.publicMessage || 'Invalid request.')
+      : 'Something went wrong. Please try again.'
+  });
+});
+
+export default app;

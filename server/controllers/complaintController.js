@@ -9,8 +9,45 @@ const getFileUrl = (req, file) => {
   if (!file) return null;
   let subfolder = 'images';
   if (file.mimetype.startsWith('video/')) subfolder = 'videos';
-  else if (file.mimetype.startsWith('audio/') || file.filename.endsWith('.webm') || file.filename.endsWith('.wav')) subfolder = 'audio';
+  else if (file.mimetype.startsWith('audio/')) subfolder = 'audio';
   return `/uploads/${subfolder}/${file.filename}`;
+};
+
+// Helper to build safe complaint lookup query by complaintId or ObjectId
+const buildComplaintQuery = (id) => {
+  if (!id || typeof id !== 'string') return null;
+  if (id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-')) {
+    return { complaintId: id };
+  }
+  if (/^[0-9a-fA-F]{24}$/.test(id)) {
+    return { _id: id };
+  }
+  return null;
+};
+
+// Helper to verify complaint access (owner, department officer, or SUPER_ADMIN)
+const canAccessComplaint = (complaint, user) => {
+  if (!complaint || !user) return false;
+  if (user.role === 'SUPER_ADMIN') return true;
+  if (user.role === 'EMPLOYEE') {
+    return Boolean(user.department?.id && complaint.department?.id === user.department.id);
+  }
+  return Boolean(
+    String(complaint.citizenId) === String(user._id) ||
+    (user.email && complaint.citizenDetails?.email && user.email.toLowerCase() === complaint.citizenDetails.email.toLowerCase())
+  );
+};
+
+// Helper to verify railway department access for staff/admin routes
+const canAccessRailwayDepartment = (user, complaint = null) => {
+  if (!user) return false;
+  if (user.role === 'SUPER_ADMIN') return true;
+  if (user.role === 'EMPLOYEE') {
+    if (user.department?.id !== 'railway') return false;
+    if (complaint && complaint.department?.id !== 'railway') return false;
+    return true;
+  }
+  return false;
 };
 
 /**
@@ -32,7 +69,6 @@ export const createComplaint = async (req, res) => {
       locationAddress,
       latitude,
       longitude,
-      citizenId,
       citizenName,
       citizenEmail,
       citizenPhone
@@ -70,6 +106,13 @@ export const createComplaint = async (req, res) => {
       finalDescription = `Voice grievance report regarding ${category} filed by citizen.`;
     }
 
+    if (finalDescription.length > 3000) {
+      return res.status(400).json({
+        success: false,
+        message: 'Description must not exceed 3000 characters.'
+      });
+    }
+
     const dept = getDepartmentById(departmentId);
     // Generate dynamic complaint ID in JNS-YYYY-XXXXXX format
     const complaintId = await Complaint.generateComplaintId('JNS');
@@ -92,18 +135,24 @@ export const createComplaint = async (req, res) => {
 
     const finalUrgency = urgency || aiPipelineResult.suggestedUrgency || 'Medium';
 
-    const finalCitizenId = req.user ? String(req.user._id) : (citizenId || 'CITIZEN-GUEST');
-    const finalCitizenDetails = {
-      name: req.user?.name || citizenName || 'Citizen',
-      email: req.user?.email || citizenEmail || '',
-      phone: req.user?.phone || citizenPhone || ''
-    };
+    const finalCitizenId = req.user ? String(req.user._id) : 'CITIZEN-GUEST';
+    const finalCitizenDetails = req.user
+      ? {
+          name: req.user.name || 'Citizen',
+          email: req.user.email || '',
+          phone: req.user.phone || ''
+        }
+      : {
+          name: (typeof citizenName === 'string' && citizenName.trim()) ? citizenName.trim().slice(0, 120) : 'Citizen (Emergency)',
+          email: (typeof citizenEmail === 'string' && citizenEmail.trim()) ? citizenEmail.trim().toLowerCase().slice(0, 254) : '',
+          phone: (typeof citizenPhone === 'string' && citizenPhone.trim()) ? citizenPhone.trim().slice(0, 20) : ''
+        };
 
     const newComplaint = new Complaint({
       complaintId,
       citizenId: finalCitizenId,
       citizenDetails: finalCitizenDetails,
-      description: description.trim(),
+      description: finalDescription,
       generatedProblemStatement: finalProblemStatement,
       aiGeneratedDescription: finalProblemStatement,
       category,
@@ -175,7 +224,7 @@ export const createComplaint = async (req, res) => {
     console.error('[createComplaint Error]', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Failed to submit complaint'
+      message: 'Something went wrong. Please try again.'
     });
   }
 };
@@ -184,23 +233,16 @@ export const createComplaint = async (req, res) => {
 export const getComplaintsByCitizen = async (req, res) => {
   try {
     const { citizenId } = req.params;
-    const targetCitizenId = (citizenId && citizenId !== 'current')
+    const isSuperAdmin = req.user.role === 'SUPER_ADMIN';
+    const targetCitizenId = (isSuperAdmin && citizenId && citizenId !== 'current')
       ? citizenId
-      : (req.user ? String(req.user._id) : null);
+      : String(req.user._id);
 
-    if (!targetCitizenId) {
-      return res.status(200).json({
-        success: true,
-        count: 0,
-        data: []
-      });
-    }
-
-    // Only return complaints actually submitted by this specific citizen account
-    // or matching their verified email address. No demo/fake fallback complaints!
     const queryConditions = [{ citizenId: targetCitizenId }];
-    if (req.user?.email) {
-      queryConditions.push({ 'citizenDetails.email': req.user.email.toLowerCase() });
+    if (!isSuperAdmin || targetCitizenId === String(req.user._id)) {
+      if (req.user?.email) {
+        queryConditions.push({ 'citizenDetails.email': req.user.email.toLowerCase() });
+      }
     }
 
     const complaints = await Complaint.find({
@@ -216,16 +258,17 @@ export const getComplaintsByCitizen = async (req, res) => {
     console.error('[getComplaintsByCitizen Error]', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Failed to fetch citizen complaints'
+      message: 'Something went wrong. Please try again.'
     });
   }
 };
 
 // Helper: locate complaint by complaintId or ObjectId and validate ownership + pre-Accepted status
 const findEditableComplaintForCitizen = async (id, user) => {
-  const query = id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-')
-    ? { complaintId: id }
-    : { _id: id };
+  const query = buildComplaintQuery(id);
+  if (!query) {
+    return { status: 400, message: 'Invalid complaint identifier' };
+  }
 
   const complaint = await Complaint.findOne(query);
   if (!complaint) {
@@ -327,7 +370,7 @@ export const updateComplaintByCitizen = async (req, res) => {
     });
   } catch (error) {
     console.error('[updateComplaintByCitizen Error]', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to update complaint' });
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -358,7 +401,58 @@ export const deleteComplaintByCitizen = async (req, res) => {
     });
   } catch (error) {
     console.error('[deleteComplaintByCitizen Error]', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to delete complaint' });
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
+  }
+};
+
+// GET /api/complaints/track/:id (Public tracking - minimal non-PII fields only)
+export const trackComplaintPublic = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const query = buildComplaintQuery(id);
+    if (!query) {
+      return res.status(400).json({ success: false, message: 'Invalid complaint identifier' });
+    }
+
+    const complaint = await Complaint.findOne(query)
+      .select('complaintId status department progressUpdates createdAt updatedAt')
+      .lean();
+
+    if (!complaint) {
+      return res.status(404).json({
+        success: false,
+        message: 'Complaint not found'
+      });
+    }
+
+    const timeline = (complaint.progressUpdates || []).map((u) => ({
+      status: u.status,
+      message: u.message,
+      timestamp: u.timestamp,
+      officer: {
+        department: u.officer?.department || complaint.department?.name || '',
+        role: u.officer?.role || ''
+      }
+    }));
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        complaintId: complaint.complaintId,
+        status: complaint.status,
+        department: complaint.department,
+        progressUpdates: timeline,
+        createdAt: complaint.createdAt,
+        updatedAt: complaint.updatedAt,
+        isPublicTrackView: true
+      }
+    });
+  } catch (error) {
+    console.error('[trackComplaintPublic Error]', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Something went wrong. Please try again.'
+    });
   }
 };
 
@@ -366,9 +460,10 @@ export const deleteComplaintByCitizen = async (req, res) => {
 export const getComplaintById = async (req, res) => {
   try {
     const { id } = req.params;
-    const query = id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-')
-      ? { complaintId: id }
-      : { _id: id };
+    const query = buildComplaintQuery(id);
+    if (!query) {
+      return res.status(400).json({ success: false, message: 'Invalid complaint identifier' });
+    }
 
     const complaint = await Complaint.findOne(query);
 
@@ -376,6 +471,13 @@ export const getComplaintById = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: 'Complaint not found'
+      });
+    }
+
+    if (!canAccessComplaint(complaint, req.user)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: You are not authorized to access this complaint.'
       });
     }
 
@@ -387,7 +489,7 @@ export const getComplaintById = async (req, res) => {
     console.error('[getComplaintById Error]', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Failed to fetch complaint details'
+      message: 'Something went wrong. Please try again.'
     });
   }
 };
@@ -398,13 +500,21 @@ export const verifyResolution = async (req, res) => {
     const { id } = req.params;
     const { feedback = 'Resolved satisfactorily' } = req.body;
 
-    const query = id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-')
-      ? { complaintId: id }
-      : { _id: id };
+    const query = buildComplaintQuery(id);
+    if (!query) {
+      return res.status(400).json({ success: false, message: 'Invalid complaint identifier' });
+    }
 
     const complaint = await Complaint.findOne(query);
     if (!complaint) {
       return res.status(404).json({ success: false, message: 'Complaint not found' });
+    }
+
+    if (!canAccessComplaint(complaint, req.user)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: You are not authorized to verify this complaint.'
+      });
     }
 
     complaint.status = 'Closed';
@@ -443,7 +553,7 @@ export const verifyResolution = async (req, res) => {
     });
   } catch (error) {
     console.error('[verifyResolution Error]', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to verify resolution' });
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -459,13 +569,21 @@ export const disputeResolution = async (req, res) => {
 
     const disputeMedia = req.files?.disputeMedia?.map(f => getFileUrl(req, f)) || [];
 
-    const query = id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-')
-      ? { complaintId: id }
-      : { _id: id };
+    const query = buildComplaintQuery(id);
+    if (!query) {
+      return res.status(400).json({ success: false, message: 'Invalid complaint identifier' });
+    }
 
     const complaint = await Complaint.findOne(query);
     if (!complaint) {
       return res.status(404).json({ success: false, message: 'Complaint not found' });
+    }
+
+    if (!canAccessComplaint(complaint, req.user)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: You are not authorized to dispute this complaint.'
+      });
     }
 
     complaint.status = 'Disputed';
@@ -506,7 +624,7 @@ export const disputeResolution = async (req, res) => {
     });
   } catch (error) {
     console.error('[disputeResolution Error]', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to dispute complaint' });
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -514,6 +632,12 @@ export const disputeResolution = async (req, res) => {
 export const previewAiAnalysis = async (req, res) => {
   try {
     const { description = '', category = 'Other', location = '' } = req.body;
+    if (typeof description !== 'string' || description.length > 3000) {
+      return res.status(400).json({
+        success: false,
+        message: 'Description must be a string of at most 3000 characters.'
+      });
+    }
 
     const [llmResult, cvResult] = await Promise.all([
       aiService.analyzeWithLLM({ description, category, location }),
@@ -538,7 +662,7 @@ export const previewAiAnalysis = async (req, res) => {
     });
   } catch (error) {
     console.error('[previewAiAnalysis Error]', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to generate AI preview' });
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -610,7 +734,7 @@ export const transcribeAudio = async (req, res) => {
     console.error('[transcribeAudio Error]', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Failed to transcribe audio with Whisper'
+      message: 'Something went wrong. Please try again.'
     });
   }
 };
@@ -622,6 +746,12 @@ export const transcribeAudio = async (req, res) => {
  */
 export const getRailwayComplaints = async (req, res) => {
   try {
+    if (!canAccessRailwayDepartment(req.user)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Only Railway Department officers or Super Admin can access these grievances.'
+      });
+    }
     const { status, urgency, category, search, sortBy = 'createdAt', sortOrder = 'desc' } = req.query;
     const filter = { 'department.id': 'railway' };
 
@@ -653,30 +783,47 @@ export const getRailwayComplaints = async (req, res) => {
     });
   } catch (error) {
     console.error('[getRailwayComplaints Error]', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to fetch railway complaints' });
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
 export const getRailwayComplaintById = async (req, res) => {
+  if (!canAccessRailwayDepartment(req.user)) {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden: Only Railway Department officers or Super Admin can access these grievances.'
+    });
+  }
   return getComplaintById(req, res);
 };
 
 export const updateRailwayStatus = async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, message, officerName = 'Railway Officer', officerRole = 'Station Superintendent' } = req.body;
+    const { status, message } = req.body;
 
     const validStatuses = ['Submitted', 'Under Review', 'Accepted', 'In Progress', 'Resolved', 'Disputed', 'Escalated', 'Closed'];
     if (!validStatuses.includes(status)) {
       return res.status(400).json({ success: false, message: 'Invalid status provided' });
     }
 
-    const query = id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-') ? { complaintId: id } : { _id: id };
+    const query = buildComplaintQuery(id);
+    if (!query) return res.status(400).json({ success: false, message: 'Invalid complaint identifier' });
     const complaint = await Complaint.findOne(query);
 
     if (!complaint) {
       return res.status(404).json({ success: false, message: 'Complaint not found' });
     }
+
+    if (!canAccessRailwayDepartment(req.user, complaint)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: You can only act on complaints of your own department.'
+      });
+    }
+
+    const officerName = req.user?.name || 'Railway Officer';
+    const officerRole = req.user?.designation || 'Station Superintendent';
 
     complaint.status = status;
     complaint.progressUpdates.push({
@@ -699,14 +846,14 @@ export const updateRailwayStatus = async (req, res) => {
     });
   } catch (error) {
     console.error('[updateRailwayStatus Error]', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to update status' });
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
 export const addRailwayProgressUpdate = async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, message, officerName = 'Railway Officer', officerRole = 'Field Engineer' } = req.body;
+    const { status, message } = req.body;
 
     if (!message || !message.trim()) {
       return res.status(400).json({ success: false, message: 'Progress message is required' });
@@ -714,12 +861,23 @@ export const addRailwayProgressUpdate = async (req, res) => {
 
     const progressMedia = req.files?.resolutionMedia?.map(f => getFileUrl(req, f)) || [];
 
-    const query = id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-') ? { complaintId: id } : { _id: id };
+    const query = buildComplaintQuery(id);
+    if (!query) return res.status(400).json({ success: false, message: 'Invalid complaint identifier' });
     const complaint = await Complaint.findOne(query);
 
     if (!complaint) {
       return res.status(404).json({ success: false, message: 'Complaint not found' });
     }
+
+    if (!canAccessRailwayDepartment(req.user, complaint)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: You can only act on complaints of your own department.'
+      });
+    }
+
+    const officerName = req.user?.name || 'Railway Officer';
+    const officerRole = req.user?.designation || 'Field Engineer';
 
     const newStatus = status || complaint.status;
     complaint.status = newStatus;
@@ -745,14 +903,14 @@ export const addRailwayProgressUpdate = async (req, res) => {
     });
   } catch (error) {
     console.error('[addRailwayProgressUpdate Error]', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to add progress update' });
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
 export const resolveRailwayComplaint = async (req, res) => {
   try {
     const { id } = req.params;
-    const { resolutionDescription, officerName = 'Railway Officer', officerRole = 'Divisional Engineer' } = req.body;
+    const { resolutionDescription } = req.body;
 
     if (!resolutionDescription || !resolutionDescription.trim()) {
       return res.status(400).json({ success: false, message: 'Resolution description is required' });
@@ -760,12 +918,23 @@ export const resolveRailwayComplaint = async (req, res) => {
 
     const resolutionMedia = req.files?.resolutionMedia?.map(f => getFileUrl(req, f)) || [];
 
-    const query = id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-') ? { complaintId: id } : { _id: id };
+    const query = buildComplaintQuery(id);
+    if (!query) return res.status(400).json({ success: false, message: 'Invalid complaint identifier' });
     const complaint = await Complaint.findOne(query);
 
     if (!complaint) {
       return res.status(404).json({ success: false, message: 'Complaint not found' });
     }
+
+    if (!canAccessRailwayDepartment(req.user, complaint)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: You can only act on complaints of your own department.'
+      });
+    }
+
+    const officerName = req.user?.name || 'Railway Officer';
+    const officerRole = req.user?.designation || 'Divisional Engineer';
 
     complaint.status = 'Resolved';
     complaint.resolution = {
@@ -796,7 +965,7 @@ export const resolveRailwayComplaint = async (req, res) => {
     });
   } catch (error) {
     console.error('[resolveRailwayComplaint Error]', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to resolve complaint' });
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -805,17 +974,25 @@ export const escalateRailwayComplaint = async (req, res) => {
     const { id } = req.params;
     const {
       escalationReason = 'Requires senior divisional engineering intervention',
-      escalatedTo = 'Divisional Railway Manager (DRM) Grievance Cell',
-      officerName = 'Railway Officer'
+      escalatedTo = 'Divisional Railway Manager (DRM) Grievance Cell'
     } = req.body;
 
-    const query = id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-') ? { complaintId: id } : { _id: id };
+    const query = buildComplaintQuery(id);
+    if (!query) return res.status(400).json({ success: false, message: 'Invalid complaint identifier' });
     const complaint = await Complaint.findOne(query);
 
     if (!complaint) {
       return res.status(404).json({ success: false, message: 'Complaint not found' });
     }
 
+    if (!canAccessRailwayDepartment(req.user, complaint)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: You can only act on complaints of your own department.'
+      });
+    }
+
+    const officerName = req.user?.name || 'Railway Officer';
     const previousStatus = complaint.status;
     complaint.status = 'Escalated';
     complaint.escalation = {
@@ -846,12 +1023,18 @@ export const escalateRailwayComplaint = async (req, res) => {
     });
   } catch (error) {
     console.error('[escalateRailwayComplaint Error]', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to escalate complaint' });
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
 export const getRailwayDashboardStats = async (req, res) => {
   try {
+    if (!canAccessRailwayDepartment(req.user)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Only Railway Department officers or Super Admin can access these statistics.'
+      });
+    }
     const filter = { 'department.id': 'railway' };
 
     const [
@@ -904,7 +1087,7 @@ export const getRailwayDashboardStats = async (req, res) => {
     });
   } catch (error) {
     console.error('[getRailwayDashboardStats Error]', error);
-    return res.status(500).json({ success: false, message: error.message || 'Failed to fetch dashboard stats' });
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };
 
@@ -921,17 +1104,27 @@ export const sendComplaintTrackingEmail = async (req, res) => {
       });
     }
 
-    const complaint = await Complaint.findOne({
-      $or: [
-        { complaintId: id },
-        { _id: id.match(/^[0-9a-fA-F]{24}$/) ? id : null }
-      ]
-    });
+    const query = buildComplaintQuery(id);
+    if (!query) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid complaint identifier.'
+      });
+    }
+
+    const complaint = await Complaint.findOne(query);
 
     if (!complaint) {
       return res.status(404).json({
         success: false,
         message: 'Grievance record not found.'
+      });
+    }
+
+    if (!canAccessComplaint(complaint, req.user)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: You are not authorized to send tracking emails for this complaint.'
       });
     }
 
@@ -962,7 +1155,7 @@ export const sendComplaintTrackingEmail = async (req, res) => {
     console.error('[sendComplaintTrackingEmail Error]', error);
     return res.status(500).json({
       success: false,
-      message: error.message || 'Failed to send tracking email'
+      message: 'Something went wrong. Please try again.'
     });
   }
 };
