@@ -379,7 +379,7 @@ export default function Header() {
                       <p className="text-xs font-bold text-slate-900 truncate">{displayName}</p>
                       <p className="text-[11px] text-slate-500 truncate">{user?.email}</p>
                       {user?.employeeId && (
-                        <p className="text-[11px] font-mono font-semibold text-slate-600 mt-0.5 truncate">
+                        <p className="text-[11px] text-slate-500 mt-0.5 truncate">
                           Emp ID: {user.employeeId}
                         </p>
                       )}
@@ -627,7 +627,7 @@ export default function Header() {
                   <p className="font-bold text-xs text-slate-900 truncate">{displayName}</p>
                   <p className="text-[10px] text-slate-500 font-mono truncate">{user?.email}</p>
                   {user?.employeeId && (
-                    <p className="text-[10px] font-mono font-semibold text-slate-600 truncate">
+                    <p className="text-[10px] text-slate-500 font-mono truncate">
                       Emp ID: {user.employeeId}
                     </p>
                   )}
