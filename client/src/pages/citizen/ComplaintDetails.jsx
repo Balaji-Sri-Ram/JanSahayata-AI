@@ -751,7 +751,7 @@ export default function ComplaintDetails() {
       {/* Confirmation Modal */}
       {showVerifyModal && (
         <div
-          className="fixed inset-0 z-[100] overscroll-contain bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 !mt-0 z-[100] overscroll-contain bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => !verifying && setShowVerifyModal(false)}
         >
           <div
@@ -803,7 +803,7 @@ export default function ComplaintDetails() {
       {/* Dispute Modal */}
       {showDisputeModal && (
         <div
-          className="fixed inset-0 z-[100] overscroll-contain bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 !mt-0 z-[100] overscroll-contain bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => !disputing && setShowDisputeModal(false)}
         >
           <div
@@ -859,7 +859,7 @@ export default function ComplaintDetails() {
       {/* Edit Grievance Modal (Pre-Accepted Only) */}
       {showEditModal && (
         <div
-          className="fixed inset-0 z-[100] overscroll-contain bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 !mt-0 z-[100] overscroll-contain bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => !savingEdit && setShowEditModal(false)}
         >
           <div
@@ -984,7 +984,7 @@ export default function ComplaintDetails() {
       {/* Delete Confirmation Modal (Pre-Accepted Only) */}
       {showDeleteModal && (
         <div
-          className="fixed inset-0 z-[100] overscroll-contain bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 !mt-0 z-[100] overscroll-contain bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => !deleting && setShowDeleteModal(false)}
         >
           <div
