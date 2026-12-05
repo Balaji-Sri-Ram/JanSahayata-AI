@@ -2490,6 +2490,7 @@ export default function AdminHotspotMap({ mode = 'admin', departmentName = '' })
         activeFilterCount={activeFilterCount}
         onClearFilters={handleClearFilters}
         hideDepartmentFilter={isStaffMode}
+        hideCategoryFilter={isStaffMode}
       />
 
       {/* Error Banner with Retry */}

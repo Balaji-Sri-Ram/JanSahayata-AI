@@ -26,7 +26,15 @@ export default function FilterBar({
   activeFilterCount = 0,
   onClearFilters,
   hideDepartmentFilter = false,
+  hideCategoryFilter = false,
 }) {
+  const visibleFilterCount = 3 + (hideDepartmentFilter ? 0 : 1) + (hideCategoryFilter ? 0 : 1);
+  const lgColsClass =
+    visibleFilterCount === 5
+      ? 'lg:grid-cols-5'
+      : visibleFilterCount === 4
+        ? 'lg:grid-cols-4'
+        : 'lg:grid-cols-3';
   const selectClass =
     'w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 cursor-pointer transition-colors hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-amber-400';
 
@@ -58,7 +66,7 @@ export default function FilterBar({
           </div>
         </div>
 
-        <div className={`grid grid-cols-2 sm:grid-cols-3 ${hideDepartmentFilter ? 'lg:grid-cols-4' : 'lg:grid-cols-5'} gap-2 flex-1`}>
+        <div className={`grid grid-cols-2 sm:grid-cols-3 ${lgColsClass} gap-2 flex-1`}>
           {!hideDepartmentFilter && (
             <div>
               <label htmlFor="hotspot-filter-department" className="sr-only">
@@ -80,24 +88,26 @@ export default function FilterBar({
             </div>
           )}
 
-          <div>
-            <label htmlFor="hotspot-filter-category" className="sr-only">
-              Category
-            </label>
-            <select
-              id="hotspot-filter-category"
-              aria-label="Filter by category"
-              value={selectedCategory}
-              onChange={(e) => onCategoryChange(e.target.value)}
-              className={selectClass}
-            >
-              {categories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat === 'All' ? 'All Categories' : cat}
-                </option>
-              ))}
-            </select>
-          </div>
+          {!hideCategoryFilter && (
+            <div>
+              <label htmlFor="hotspot-filter-category" className="sr-only">
+                Category
+              </label>
+              <select
+                id="hotspot-filter-category"
+                aria-label="Filter by category"
+                value={selectedCategory}
+                onChange={(e) => onCategoryChange(e.target.value)}
+                className={selectClass}
+              >
+                {categories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat === 'All' ? 'All Categories' : cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div>
             <label htmlFor="hotspot-filter-urgency" className="sr-only">
