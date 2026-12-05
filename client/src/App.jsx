@@ -63,6 +63,16 @@ export default function App() {
   const searchParams = new URLSearchParams(location.search);
   const tabParam = searchParams.get('tab');
   const isPolicyDocPage = location.pathname === '/help' && Boolean(tabParam) && tabParam !== 'help';
+  const hideFooterRoutes = [
+    '/login',
+    '/register',
+    '/staff-login',
+    '/report',
+    '/report-problem',
+    '/voice-helpline',
+    '/ai-helpline',
+  ];
+  const shouldHideFooter = isPolicyDocPage || hideFooterRoutes.includes(location.pathname);
 
   if (loading) {
     return (
@@ -194,7 +204,7 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
-      {!isPolicyDocPage &&
+      {!shouldHideFooter &&
         (isSuperAdmin || isEmployee ? (
           <StaffFooter key={`staff-footer-${currentLang}`} />
         ) : (
