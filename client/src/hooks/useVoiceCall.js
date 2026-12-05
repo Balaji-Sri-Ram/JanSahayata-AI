@@ -596,7 +596,7 @@ export function useVoiceCall() {
                 setAudioLevel(lvl);
               }
             },
-            onInterimTranscript: (interim) => {
+            onInterim: (interim) => {
               tryMatchLanguage(interim);
             },
             onFinalTranscript: (spoken) => {
@@ -898,7 +898,7 @@ export function useVoiceCall() {
       if (callSessionRef.current !== mySession) return;
       await enterGreeting(startLangCode);
     },
-    [bargeIn, enterGreeting, initialLang, selectedLanguage]
+    [bargeIn, enterGreeting, initialLang, selectedLanguage, stopMicCheck]
   );
 
   const endCall = useCallback(() => {
