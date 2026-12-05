@@ -34,18 +34,9 @@ const CATEGORY_OBJECT_MAP = {
   'Other': { label: 'Civic Amenity Anomaly', confidence: 0.85, bbox: [25, 25, 50, 50] }
 };
 
-const STANDARD_CATEGORIES = [
-  'Pothole / Road Damage',
-  'Garbage / Waste',
-  'Water Leakage',
-  'Broken Streetlight',
-  'Drainage Problem',
-  'Railway Infrastructure Damage',
-  'Station Cleanliness',
-  'Track / Railway Area Issue',
-  'Passenger Facility Problem',
-  'Other'
-];
+const STANDARD_CATEGORIES = Array.from(
+  new Set(Object.values(DEPARTMENTS).flatMap((d) => d.categories || []))
+);
 
 const VALID_URGENCIES = ['Low', 'Medium', 'High', 'Critical'];
 
@@ -53,6 +44,45 @@ function normalizeUrgency(rawUrgency) {
   const clean = String(rawUrgency || '').trim().toLowerCase();
   const matched = VALID_URGENCIES.find((u) => u.toLowerCase() === clean);
   return matched || 'Medium';
+}
+
+function normalizeClassification(parsed = {}, fallbackCategory = 'Other') {
+  const rawDept = parsed.suggestedDepartment || {};
+  const rawDeptId = String(rawDept.id || parsed.departmentId || '').trim().toLowerCase();
+  const rawDeptCode = String(rawDept.code || '').trim().toUpperCase();
+  const rawDeptName = String(rawDept.name || '').trim().toLowerCase();
+
+  let matchedDept = DEPARTMENTS[rawDeptId] || null;
+  if (!matchedDept && rawDeptCode) {
+    matchedDept = Object.values(DEPARTMENTS).find((d) => d.code === rawDeptCode) || null;
+  }
+  if (!matchedDept && rawDeptName) {
+    matchedDept = Object.values(DEPARTMENTS).find((d) =>
+      d.name.toLowerCase().includes(rawDeptName) || rawDeptName.includes(d.name.toLowerCase())
+    ) || null;
+  }
+  if (!matchedDept) {
+    matchedDept = getDepartmentById('railway');
+  }
+
+  const allowedCats = matchedDept.categories || ['Other'];
+  const rawCat = String(parsed.suggestedCategory || '').trim();
+  const exactCat = allowedCats.find((c) => c.toLowerCase() === rawCat.toLowerCase());
+  const partialCat = !exactCat && rawCat
+    ? allowedCats.find((c) => c.toLowerCase().includes(rawCat.toLowerCase()) || rawCat.toLowerCase().includes(c.toLowerCase()))
+    : null;
+  const fallbackValid = allowedCats.find((c) => c.toLowerCase() === String(fallbackCategory || '').trim().toLowerCase());
+
+  return {
+    ...parsed,
+    suggestedUrgency: normalizeUrgency(parsed.suggestedUrgency),
+    suggestedDepartment: {
+      id: matchedDept.id,
+      code: matchedDept.code,
+      name: matchedDept.name
+    },
+    suggestedCategory: exactCat || partialCat || fallbackValid || allowedCats[0] || 'Other'
+  };
 }
 
 /**
@@ -96,32 +126,67 @@ function buildRuleBasedFallback(description = '', category = 'Other', location =
     urgency = 'Low';
   }
 
-  // Detect department
-  let dept = { id: 'railway', code: 'RLY', name: 'Railway Department' };
-  if (lower.includes('pipe') || lower.includes('sewage') || (lower.includes('water') && !lower.includes('station'))) {
-    dept = { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' };
-  } else if (lower.includes('city') || lower.includes('municipal') || lower.includes('corporation') || lower.includes('garbage')) {
-    dept = { id: 'municipality', code: 'MUN', name: 'Municipal Corporation' };
+  // Detect department & category
+  let dept = getDepartmentById('other_services');
+  let detectedCategory = category && category !== 'Other' ? category : 'General Civic Facility Issue';
+
+  if (lower.includes('train') || lower.includes('railway') || lower.includes('platform') || lower.includes('coach') || lower.includes('station')) {
+    dept = getDepartmentById('railway');
+    detectedCategory = lower.includes('toilet') || lower.includes('washroom')
+      ? 'Coach Cleanliness & Bio-Toilet'
+      : lower.includes('clean') || lower.includes('garbage')
+      ? 'Station Cleanliness'
+      : lower.includes('track')
+      ? 'Track / Railway Area Issue'
+      : 'Passenger Facility Problem';
+  } else if (lower.includes('toilet') || lower.includes('washroom') || lower.includes('restroom') || lower.includes('sanitation') && lower.includes('public')) {
+    dept = getDepartmentById('municipality');
+    detectedCategory = 'Public Toilet Cleanliness';
+  } else if (lower.includes('garbage') || lower.includes('waste') || lower.includes('trash') || lower.includes('park') || lower.includes('stray') || lower.includes('encroach')) {
+    dept = getDepartmentById('municipality');
+    detectedCategory = lower.includes('park') ? 'Public Park Maintenance' : 'Garbage / Waste';
+  } else if (lower.includes('pipe') || lower.includes('sewage') || lower.includes('drain') || lower.includes('water')) {
+    dept = getDepartmentById('water_supply');
+    detectedCategory = lower.includes('sewage') ? 'Sewage Overflow' : 'Water Leakage';
   } else if (lower.includes('pothole') || lower.includes('road') || lower.includes('footpath') || lower.includes('bridge')) {
-    dept = { id: 'roads_infra', code: 'RDS', name: 'Roads & Infrastructure (PWD)' };
+    dept = getDepartmentById('roads_infra');
+    detectedCategory = 'Pothole / Road Damage';
   } else if (lower.includes('electric') || lower.includes('streetlight') || lower.includes('power') || lower.includes('transformer') || lower.includes('wire')) {
-    dept = { id: 'electricity', code: 'ELE', name: 'Electricity Board (DISCOM)' };
+    dept = getDepartmentById('electricity');
+    detectedCategory = lower.includes('wire') ? 'Hanging Live Wire / Shock Hazard' : 'Broken Streetlight';
+  } else if (lower.includes('hospital') || lower.includes('clinic') || lower.includes('mosquito') || lower.includes('medical')) {
+    dept = getDepartmentById('health_sanitation');
+    detectedCategory = lower.includes('mosquito') ? 'Mosquito Breeding / Stagnant Water' : 'PHC / Government Hospital Facility Issue';
+  } else if (lower.includes('school') || lower.includes('teacher') || lower.includes('mid-day')) {
+    dept = getDepartmentById('education');
+    detectedCategory = 'Government School Building Damage';
+  } else if (lower.includes('bus') || lower.includes('metro') || lower.includes('rtc')) {
+    dept = getDepartmentById('public_transport');
+    detectedCategory = 'Damaged Bus Shelter / Stand';
+  } else if (lower.includes('police') || lower.includes('traffic') || lower.includes('harassment') || lower.includes('theft')) {
+    dept = getDepartmentById('police');
+    detectedCategory = 'Public Safety Hazard';
   }
 
+  const finalCat = category && category !== 'Other' ? category : detectedCategory;
   const locText = cleanLocation ? ` at ${cleanLocation}` : '';
-  const statement = `${category} Grievance${locText}: ${cleaned}. Priority assessment indicates ${urgency.toLowerCase()} urgency requiring timely departmental inspection and corrective action.`;
+  const statement = `${finalCat} Grievance${locText}: ${cleaned}. Priority assessment indicates ${urgency.toLowerCase()} urgency requiring timely departmental inspection and corrective action.`;
 
   return {
     structuredProblemStatement: statement,
-    summary: `${category} issue${locText}: ${cleaned.slice(0, 75)}`,
+    summary: `${finalCat} issue${locText}: ${cleaned.slice(0, 75)}`,
     extractedDetails: {
       specificIssue: cleaned,
       locationContext: cleanLocation || 'Not specified yet',
       observedImpactOrRisk: `${urgency} priority attention required.`
     },
-    suggestedCategory: category || 'Other',
+    suggestedCategory: finalCat,
     suggestedUrgency: urgency,
-    suggestedDepartment: dept,
+    suggestedDepartment: {
+      id: dept.id,
+      code: dept.code,
+      name: dept.name
+    },
     correctionsApplied: 'Spelling & sentence structure standardized.',
     provider: 'Local Rule Engine'
   };
@@ -131,7 +196,7 @@ function buildRuleBasedFallback(description = '', category = 'Other', location =
  * Call Google Gemini API
  */
 async function callGeminiAPI(apiKey, prompt) {
-  const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-flash-latest'];
+  const models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
   let lastError = null;
 
   for (const model of models) {
@@ -160,8 +225,7 @@ async function callGeminiAPI(apiKey, prompt) {
       const data = await response.json();
       const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
       if (content) {
-        const parsed = JSON.parse(content);
-        parsed.suggestedUrgency = normalizeUrgency(parsed.suggestedUrgency);
+        const parsed = normalizeClassification(JSON.parse(content));
         parsed.provider = `Google Gemini (${model})`;
         console.log(`[aiService] Successfully analyzed with ${parsed.provider}!`);
         return parsed;
@@ -226,8 +290,7 @@ async function callOpenRouterAPI(apiKey, prompt) {
       const rawText = data.choices?.[0]?.message?.content;
       if (rawText) {
         const cleanedText = rawText.replace(/^```json\s*/, '').replace(/\s*```$/, '').trim();
-        const parsed = JSON.parse(cleanedText);
-        parsed.suggestedUrgency = normalizeUrgency(parsed.suggestedUrgency);
+        const parsed = normalizeClassification(JSON.parse(cleanedText));
         parsed.provider = `OpenRouter (${model})`;
         console.log(`[aiService] Successfully analyzed with ${parsed.provider}!`);
         return parsed;
@@ -368,7 +431,7 @@ async function callGeminiAudioSTT(apiKey, audioFilePath, mimeType = 'audio/webm'
   else if (audioFilePath.endsWith('.m4a')) actualMime = 'audio/m4a';
   else if (audioFilePath.endsWith('.webm')) actualMime = 'audio/webm';
 
-  const models = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-flash-latest'];
+  const models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
   let lastError = null;
 
   for (const model of models) {
@@ -438,6 +501,10 @@ export const aiService = {
     const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
     const preferredProvider = (process.env.LLM_PROVIDER || 'auto').toLowerCase();
 
+    const departmentsDirectoryPrompt = Object.values(DEPARTMENTS)
+      .map((d) => `- id: "${d.id}" | code: "${d.code}" | name: "${d.name}" | allowedCategories: ${JSON.stringify(d.categories)}`)
+      .join('\n');
+
     const prompt = `
 You are the official AI Grievance Analysis and Standardization engine for a Citizen-Government Public Grievance Portal.
 
@@ -448,25 +515,18 @@ Analyze the citizen's raw grievance input and perform these tasks:
 4. PRIORITY PREDICTION: Predict the most accurate priority rating strictly from ["Low", "Medium", "High", "Critical"]:
    - Critical: Immediate danger to life/safety (exposed live wire, track hazard, fire/gas leak, structural collapse, open manhole).
    - High: Urgent risk of injury or major disruption (deep pothole on busy road, burst water main, broken streetlight in dark public area, sewage overflow).
-   - Medium: Standard civic inconvenience (garbage accumulation, leaking tap, minor drain clog, broken passenger seating).
+   - Medium: Standard civic inconvenience (garbage accumulation, public washroom cleaning, leaking tap, minor drain clog, broken passenger seating).
    - Low: Minor cosmetic or routine maintenance request.
-5. CLASSIFICATION: Suggest the best matching category and department.
+5. DEPARTMENT & CATEGORY DETECTION: Choose the single best matching "suggestedDepartment" from the directory below based on the complaint text (for example, public washrooms/toilets -> "municipality" + "Public Toilet Cleanliness"; railway station toilets -> "railway" + "Station Cleanliness"; bus shelter -> "public_transport"). Then pick "suggestedCategory" strictly from that chosen department's "allowedCategories" list.
 
-Allowed Categories: ${JSON.stringify(STANDARD_CATEGORIES)}
+DEPARTMENT & CATEGORY DIRECTORY:
+${departmentsDirectoryPrompt}
+
 Allowed Urgencies: ["Low", "Medium", "High", "Critical"]
-Allowed Departments:
-- railway / RLY / Railway Department
-- municipality / MUN / Municipal Corporation
-- water_supply / WTR / Water Supply & Sewerage Board
-- roads_infra / RDS / Roads & Infrastructure (PWD)
-- electricity / ELE / Electricity Board (DISCOM)
-- health_sanitation / HLT / Public Health & Sanitation
-- education / EDU / Department of Education
-- public_transport / TRN / State Public Transport (RTC / Metro)
 
 INPUT PROVIDED BY CITIZEN:
 - Raw Description: "${trimmed}"
-- Selected Category: "${category || 'Not specified'}"
+- Citizen Pre-Selected Category: "${category && category.trim() ? category : 'Auto-detect from description'}"
 - Location Details: "${location || 'Not specified yet'}"
 
 Return STRICTLY a JSON object with this exact schema:
@@ -478,7 +538,7 @@ Return STRICTLY a JSON object with this exact schema:
     "locationContext": "<location from input or 'Not specified yet'>",
     "observedImpactOrRisk": "<factual impact or safety risk>"
   },
-  "suggestedCategory": "<one of the allowed categories>",
+  "suggestedCategory": "<exact category string from the chosen department's allowedCategories>",
   "suggestedUrgency": "<Low | Medium | High | Critical>",
   "suggestedDepartment": {
     "id": "<department id>",

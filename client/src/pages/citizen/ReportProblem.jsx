@@ -45,6 +45,8 @@ const DEPARTMENTS_LIST = [
   { id: 'health_sanitation', name: 'Public Health & Sanitation', code: 'HLT' },
   { id: 'education', name: 'Department of Education', code: 'EDU' },
   { id: 'public_transport', name: 'State Public Transport (RTC / Metro)', code: 'TRN' },
+  { id: 'police', name: 'Police Department', code: 'POL' },
+  { id: 'other_services', name: 'Other Government Services', code: 'OTH' },
 ];
 
 const CATEGORIES_BY_DEPT = {
@@ -68,6 +70,7 @@ const CATEGORIES_BY_DEPT = {
     'Public Park Maintenance',
     'Stray Animal Nuisance',
     'Public Toilet Cleanliness',
+    'Building Construction Violation',
     'Other'
   ],
   water_supply: [
@@ -76,6 +79,7 @@ const CATEGORIES_BY_DEPT = {
     'Low Pressure / No Water Supply',
     'Sewage Overflow',
     'Damaged Water Meter / Pipeline',
+    'Open Manhole Hazard',
     'Other'
   ],
   roads_infra: [
@@ -91,24 +95,43 @@ const CATEGORIES_BY_DEPT = {
     'Hanging Live Wire / Shock Hazard',
     'Frequent Power Outage / Voltage Fluctuation',
     'Transformer Sparking / Blast Hazard',
+    'Damaged Electric Pole',
     'Other'
   ],
   health_sanitation: [
     'Mosquito Breeding / Stagnant Water',
     'Medical Waste Dumping',
     'PHC / Government Hospital Facility Issue',
+    'Food Safety / Adulteration',
     'Other'
   ],
   education: [
     'Government School Building Damage',
     'Mid-Day Meal Quality Issue',
     'School Drinking Water & Sanitation',
+    'Classroom Furniture / Blackboards',
     'Other'
   ],
   public_transport: [
     'Damaged Bus Shelter / Stand',
     'Overcrowded / Unscheduled Bus Route',
     'Metro Station Escalator / Lift Outage',
+    'Bus Rash Driving / Safety Hazard',
+    'Other'
+  ],
+  police: [
+    'Public Safety Hazard',
+    'Traffic Signal / Congestion Issue',
+    'Street Harassment / Nuisance',
+    'Noise Violation',
+    'Missing / Lost Property Report',
+    'Other'
+  ],
+  other_services: [
+    'Public Distribution / Ration Card Issue',
+    'Citizen Certificate / Document Delay',
+    'Pension / Welfare Scheme Delay',
+    'General Civic Facility Issue',
     'Other'
   ]
 };
@@ -159,7 +182,11 @@ export default function ReportProblem() {
   const [aiPreviewLoading, setAiPreviewLoading] = useState(false);
   const [aiAnalyzingStep1, setAiAnalyzingStep1] = useState(false);
   const [aiPredictedUrgency, setAiPredictedUrgency] = useState(null);
+  const [aiPredictedDepartmentId, setAiPredictedDepartmentId] = useState(null);
+  const [aiPredictedCategory, setAiPredictedCategory] = useState(null);
   const [urgencyModifiedByUser, setUrgencyModifiedByUser] = useState(false);
+  const [departmentModifiedByUser, setDepartmentModifiedByUser] = useState(Boolean(searchParams.get('dept')));
+  const [categoryModifiedByUser, setCategoryModifiedByUser] = useState(false);
   const [isEditingAiText, setIsEditingAiText] = useState(false);
   const [userConfirmedReview, setUserConfirmedReview] = useState(false);
   const lastAnalyzedDescRef = useRef('');
@@ -365,8 +392,8 @@ export default function ReportProblem() {
     );
   };
 
-  // Shared helper: restructure problem statement & predict priority via backend LLM API
-  const runAiProblemAnalysis = async ({ force = false, preserveManualUrgency = false } = {}) => {
+  // Shared helper: restructure problem statement & auto-detect department, category, and priority via backend LLM API
+  const runAiProblemAnalysis = async ({ force = false, preserveManualOverrides = false } = {}) => {
     const trimmedDesc = description.trim();
     if (!trimmedDesc) return null;
 
@@ -381,7 +408,7 @@ export default function ReportProblem() {
 
       const res = await citizenApi.previewAiAnalysis({
         description: trimmedDesc,
-        category,
+        category: preserveManualOverrides && categoryModifiedByUser ? category : '',
         location: locationContext
       });
 
@@ -395,15 +422,48 @@ export default function ReportProblem() {
           ? data.predictedUrgency
           : 'Medium';
 
+        const detectedDeptId =
+          data.department?.id && DEPARTMENTS_LIST.some((d) => d.id === data.department.id)
+            ? data.department.id
+            : null;
+        const activeDeptId =
+          (!preserveManualOverrides || !departmentModifiedByUser) && detectedDeptId
+            ? detectedDeptId
+            : departmentId;
+
+        const deptCats = CATEGORIES_BY_DEPT[activeDeptId] || CATEGORIES_BY_DEPT.railway;
+        const detectedCat =
+          data.predictedCategory && deptCats.includes(data.predictedCategory)
+            ? data.predictedCategory
+            : deptCats[0];
+
         setAiAnalysis(data);
         setAiGeneratedDescription(structured);
         setAiPredictedUrgency(normalizedPriority);
-        if (!preserveManualUrgency || !urgencyModifiedByUser) {
+        if (detectedDeptId) setAiPredictedDepartmentId(detectedDeptId);
+        if (data.predictedCategory) setAiPredictedCategory(data.predictedCategory);
+
+        if (!preserveManualOverrides || !departmentModifiedByUser) {
+          if (detectedDeptId) {
+            setDepartmentId(detectedDeptId);
+            setDepartmentModifiedByUser(false);
+          }
+        }
+        if (!preserveManualOverrides || !categoryModifiedByUser) {
+          setCategory(detectedCat);
+          setCategoryModifiedByUser(false);
+        }
+        if (!preserveManualOverrides || !urgencyModifiedByUser) {
           setUrgency(normalizedPriority);
           setUrgencyModifiedByUser(false);
         }
         lastAnalyzedDescRef.current = trimmedDesc;
-        return data;
+        return {
+          ...data,
+          resolvedDepartmentId: activeDeptId,
+          resolvedCategory: detectedCat,
+          resolvedUrgency: normalizedPriority
+        };
       }
     } catch (err) {
       console.warn('AI analysis error:', err);
@@ -418,7 +478,7 @@ export default function ReportProblem() {
   const prepareAiReview = async () => {
     try {
       setAiPreviewLoading(true);
-      await runAiProblemAnalysis({ force: true, preserveManualUrgency: urgencyModifiedByUser });
+      await runAiProblemAnalysis({ force: true, preserveManualOverrides: true });
     } finally {
       setAiPreviewLoading(false);
     }
@@ -444,11 +504,13 @@ export default function ReportProblem() {
     if (descChanged || !aiGeneratedDescription) {
       try {
         setAiAnalyzingStep1(true);
-        const result = await runAiProblemAnalysis({ force: true, preserveManualUrgency: false });
-        if (result?.predictedUrgency) {
-          toast.info(`AI structured your statement & auto-detected priority: ${result.predictedUrgency}`, {
-            title: 'AI Analysis Ready'
-          });
+        const result = await runAiProblemAnalysis({ force: true, preserveManualOverrides: false });
+        if (result?.resolvedUrgency) {
+          const deptName = DEPARTMENTS_LIST.find((d) => d.id === result.resolvedDepartmentId)?.name;
+          toast.info(
+            `AI auto-filled ${deptName || 'department'}, category (${result.resolvedCategory}), and priority (${result.resolvedUrgency}).`,
+            { title: 'AI Analysis Ready' }
+          );
         }
       } finally {
         setAiAnalyzingStep1(false);
@@ -744,13 +806,28 @@ export default function ReportProblem() {
           {/* Department Selection */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="departmentId" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-                Responsible Department <span className="text-red-500">*</span>
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-1 mb-2">
+                <label htmlFor="departmentId" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                  Responsible Department <span className="text-red-500">*</span>
+                </label>
+                {aiPredictedDepartmentId && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-[#0b2545] border border-blue-200 text-[10px] font-semibold">
+                    <Sparkles className="w-2.5 h-2.5" />
+                    <span>
+                      {departmentModifiedByUser
+                        ? `AI Suggested: ${DEPARTMENTS_LIST.find((d) => d.id === aiPredictedDepartmentId)?.code || aiPredictedDepartmentId}`
+                        : 'AI Auto-Filled'}
+                    </span>
+                  </span>
+                )}
+              </div>
               <select
                 id="departmentId"
                 value={departmentId}
-                onChange={(e) => setDepartmentId(e.target.value)}
+                onChange={(e) => {
+                  setDepartmentId(e.target.value);
+                  setDepartmentModifiedByUser(true);
+                }}
                 className="gov-select text-xs"
               >
                 {DEPARTMENTS_LIST.map((dept) => (
@@ -762,13 +839,26 @@ export default function ReportProblem() {
             </div>
 
             <div>
-              <label htmlFor="category" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-                Problem Category <span className="text-red-500">*</span>
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-1 mb-2">
+                <label htmlFor="category" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                  Problem Category <span className="text-red-500">*</span>
+                </label>
+                {aiPredictedCategory && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-[#0b2545] border border-blue-200 text-[10px] font-semibold">
+                    <Sparkles className="w-2.5 h-2.5" />
+                    <span>
+                      {categoryModifiedByUser ? `AI Suggested: ${aiPredictedCategory}` : 'AI Auto-Filled'}
+                    </span>
+                  </span>
+                )}
+              </div>
               <select
                 id="category"
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
+                onChange={(e) => {
+                  setCategory(e.target.value);
+                  setCategoryModifiedByUser(true);
+                }}
                 className="gov-select text-xs"
               >
                 {availableCategories.map((cat) => (
