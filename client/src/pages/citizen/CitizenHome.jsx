@@ -474,42 +474,42 @@ export default function CitizenHome() {
         </div>
       </section>
 
-      {/* 5.5 Problems Solved by States Showcase (Staggered 2x2 Square Grid + Explore 30+ States) */}
-      <section className="rounded-2xl bg-slate-100/80 border border-slate-200/80 p-5 sm:p-8 lg:p-12">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+      {/* 5.5 Problems Solved by States Showcase (Staggered 2x2 Grid + Explore 30+ States) */}
+      <section className="rounded-2xl bg-slate-100/80 border border-slate-200/80 p-6 sm:p-10 lg:p-14 xl:p-16">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* Left: Staggered 2x2 State Cards with Overlapping Slate Backdrop */}
           <div className="lg:col-span-7">
-            <div className="relative max-w-[560px] w-full mx-auto sm:pl-6 sm:pt-6">
+            <div className="relative max-w-[620px] w-full mx-auto sm:pl-7 sm:pt-7">
               <div
                 className="hidden sm:block absolute top-0 left-0 w-[63%] h-[63%] bg-[#d5dfe7] rounded-3xl pointer-events-none"
                 aria-hidden="true"
               />
-              <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-5 items-start">
+              <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
                 {[0, 1].map((colIdx) => (
                   <div
                     key={colIdx}
-                    className={colIdx === 1 ? 'space-y-5 sm:mt-9' : 'space-y-5'}
+                    className={colIdx === 1 ? 'space-y-6 sm:mt-11' : 'space-y-6'}
                   >
                     {FEATURED_HOME_STATES.filter((_, idx) => idx % 2 === colIdx).map((state) => (
                       <div
                         key={state.id}
-                        className="group h-[204px] w-full flex flex-col items-center justify-center rounded-2xl bg-white border border-slate-200/80 shadow-[0_4px_20px_rgba(15,23,42,0.06)] px-5 py-4 text-center cursor-default select-none transition-all duration-200 hover:bg-[#0b2545] hover:border-[#0b2545] hover:shadow-md hover:-translate-y-0.5"
+                        className="group h-[232px] w-full flex flex-col items-center justify-center rounded-2xl bg-white border border-slate-200/80 shadow-[0_4px_20px_rgba(15,23,42,0.06)] px-6 py-5 text-center cursor-default select-none transition-all duration-200 hover:bg-[#0b2545] hover:border-[#0b2545] hover:shadow-md hover:-translate-y-0.5"
                       >
-                        <div className="relative w-[78px] h-[78px] mx-auto flex items-center justify-center mb-4 shrink-0">
+                        <div className="relative w-[88px] h-[88px] mx-auto flex items-center justify-center mb-5 shrink-0">
                           <span
                             aria-hidden="true"
-                            className="absolute inset-0 translate-y-[5px] rounded-full bg-[#eef2f6] transition-colors group-hover:bg-white/15"
+                            className="absolute inset-0 translate-y-[6px] rounded-full bg-[#eef2f6] transition-colors group-hover:bg-white/15"
                           />
                           <StateLandmarkIcon
                             type={state.landmarkType}
                             strokeWidth="0.92"
-                            className="relative z-10 w-[78px] h-[78px] translate-y-4 text-[#004c91] transition-colors group-hover:text-white shrink-0"
+                            className="relative z-10 w-[88px] h-[88px] translate-y-[18px] text-[#004c91] transition-colors group-hover:text-white shrink-0"
                           />
                         </div>
-                        <h3 className="text-base sm:text-lg font-semibold text-slate-900 group-hover:text-white leading-tight transition-colors">
+                        <h3 className="text-lg sm:text-xl font-semibold text-slate-900 group-hover:text-white leading-tight transition-colors">
                           {state.name}
                         </h3>
-                        <span className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-blue-50 text-[#0b2545] border border-blue-200 text-xs font-semibold transition-colors group-hover:bg-white/15 group-hover:text-amber-200 group-hover:border-white/25">
+                        <span className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-blue-50 text-[#0b2545] border border-blue-200 text-xs sm:text-[13px] font-semibold transition-colors group-hover:bg-white/15 group-hover:text-amber-200 group-hover:border-white/25">
                           <span>{state.solvedCount} Solved</span>
                         </span>
                       </div>
@@ -521,19 +521,19 @@ export default function CitizenHome() {
           </div>
 
           {/* Right: Heading, Description, and Explore 30+ States CTA */}
-          <div className="lg:col-span-5 space-y-4 lg:pl-2 text-center lg:text-left">
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+          <div className="lg:col-span-5 space-y-5 lg:pl-4 text-center lg:text-left">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
               Problems Solved by States
             </h2>
 
-            <p className="text-sm text-slate-600 leading-relaxed max-w-md mx-auto lg:mx-0">
+            <p className="text-base text-slate-600 leading-relaxed max-w-md mx-auto lg:mx-0">
               Explore grievances resolved across different States and Union Territories of India through JanSahayata!
             </p>
 
             <div className="pt-1">
               <Link
                 to="/states"
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#0b2545] hover:bg-[#163b6b] text-white text-sm font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b2545]"
+                className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-lg bg-[#0b2545] hover:bg-[#163b6b] text-white text-base font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b2545]"
               >
                 <span>Explore 30+ States</span>
                 <ArrowRight className="w-4 h-4" />

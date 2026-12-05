@@ -149,7 +149,7 @@ export default function StatesSolvedPage() {
               className="group aspect-square rounded-2xl bg-white border border-slate-200 shadow-xs p-4 flex flex-col items-center justify-center text-center cursor-default select-none transition-all duration-200 hover:bg-[#0b2545] hover:border-[#0b2545] hover:shadow-md hover:-translate-y-0.5"
             >
               <div className="w-16 h-16 rounded-full bg-slate-200/70 text-[#004c91] flex items-center justify-center mb-2.5 transition-colors group-hover:bg-white/15 group-hover:text-white shrink-0">
-                <StateLandmarkIcon type={state.landmarkType} className="w-10 h-10" />
+                <StateLandmarkIcon type={state.landmarkType} className="w-12 h-12" />
               </div>
 
               <h2 className="text-xs sm:text-sm font-semibold text-slate-900 group-hover:text-white leading-snug mb-2 transition-colors line-clamp-2">
