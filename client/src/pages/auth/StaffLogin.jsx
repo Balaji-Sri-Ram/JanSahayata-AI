@@ -1,25 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import EmblemLogo from '../../components/EmblemLogo';
+import { useLanguage } from '../../context/LanguageContext';
 import ForgotPasswordModal from '../../components/ForgotPasswordModal';
-import { 
-  Building2, 
-  ShieldCheck, 
-  Lock, 
-  ArrowRight, 
-  AlertCircle, 
-  AlertTriangle,
-  Clock,
-  Loader2, 
-  KeyRound,
-  Eye,
-  EyeOff,
-  ChevronDown,
-  ChevronUp,
-  Check
-} from 'lucide-react';
+import StepHint from '../../components/auth/StepHint';
+import StaffLoginForm from '../../components/auth/StaffLoginForm';
+import DemoAccountsPanel from '../../components/auth/DemoAccountsPanel';
 
 const DEMO_ACCOUNTS = [
   {
@@ -134,20 +121,23 @@ const DEMO_ACCOUNTS = [
 
 export default function StaffLogin() {
   const navigate = useNavigate();
-  const location = useLocation();
   const toast = useToast();
+  const { t } = useLanguage();
   const { staffLogin } = useAuth();
+  const signInBtnRef = useRef(null);
+  const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true';
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [remainingAttempts, setRemainingAttempts] = useState(null);
   const [lockSecondsLeft, setLockSecondsLeft] = useState(0);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [successNotice, setSuccessNotice] = useState(null);
-  const [showAllDemo, setShowAllDemo] = useState(false);
+  const [selectedAccountId, setSelectedAccountId] = useState(null);
 
   useEffect(() => {
     if (lockSecondsLeft <= 0) return;
@@ -169,23 +159,47 @@ export default function StaffLogin() {
     return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
   };
 
+  const toFriendlyError = (err) => {
+    const status = err?.response?.status;
+    const rawMsg = (err?.response?.data?.message || err?.message || '').toLowerCase();
+    if (
+      rawMsg.includes('disabled') ||
+      rawMsg.includes('inactive') ||
+      rawMsg.includes('suspended') ||
+      rawMsg.includes('deactivated') ||
+      status === 403
+    ) {
+      return t('slErrDisabled');
+    }
+    if (
+      status === 401 ||
+      rawMsg.includes('invalid credentials') ||
+      rawMsg.includes('does not exist') ||
+      rawMsg.includes('wrong') ||
+      rawMsg.includes('incorrect')
+    ) {
+      return t('slErrWrongCreds');
+    }
+    return t('slErrGeneric');
+  };
+
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
     setSuccessNotice(null);
     const cleanId = identifier.trim();
     if (!cleanId || !password) {
-      setError('Please enter Official Email or Employee ID, and Password.');
+      setError(t('slErrMissingFields'));
       return;
     }
 
     if (cleanId.includes('@')) {
       const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
       if (!emailRegex.test(cleanId)) {
-        setError('Please enter a valid official email address format.');
+        setError(t('slErrInvalidEmail'));
         return;
       }
     } else if (cleanId.length < 4) {
-      setError('Employee ID must be at least 4 characters long (e.g. RLY-EMP-1001).');
+      setError(t('slErrShortEmpId'));
       return;
     }
 
@@ -197,7 +211,7 @@ export default function StaffLogin() {
       setLockSecondsLeft(0);
       const roleLabel = res.user?.role === 'SUPER_ADMIN' ? 'Super Administrator' : 'Official';
       toast.login(`Logged in successfully as ${roleLabel}. Welcome, ${res.user?.name}!`);
-      
+
       if (res.user?.role === 'SUPER_ADMIN') {
         navigate('/admin/dashboard', { replace: true });
       } else if (res.user?.role === 'EMPLOYEE') {
@@ -207,7 +221,7 @@ export default function StaffLogin() {
       }
     } catch (err) {
       const data = err.response?.data;
-      setError(data?.message || err.message || 'Staff authentication failed. Please verify credentials.');
+      setError(toFriendlyError(err));
       if (data?.lockedUntil) {
         const secs = Math.max(0, Math.ceil((new Date(data.lockedUntil).getTime() - Date.now()) / 1000));
         setLockSecondsLeft(secs);
@@ -223,10 +237,28 @@ export default function StaffLogin() {
     }
   };
 
-  const fillQuickDemo = (emailVal, passVal) => {
+  const fillQuickDemo = (emailVal, passVal, accountId = null) => {
     setIdentifier(emailVal);
     setPassword(passVal);
+    setSelectedAccountId(accountId);
     setError(null);
+    setSuccessNotice(null);
+  };
+
+  const handleSelectDemoAccount = (account) => {
+    fillQuickDemo(account.email, account.pass, account.id);
+    if (showForgotPassword) {
+      setShowForgotPassword(false);
+    }
+    setTimeout(() => {
+      signInBtnRef.current?.focus();
+    }, 0);
+  };
+
+  const handlePasswordKeyCheck = (e) => {
+    if (typeof e?.getModifierState === 'function') {
+      setCapsLockOn(e.getModifierState('CapsLock'));
+    }
   };
 
   const handlePasswordResetSuccess = (resetIdentifier) => {
@@ -235,246 +267,77 @@ export default function StaffLogin() {
     if (resetIdentifier) {
       setIdentifier(resetIdentifier);
     }
-    setSuccessNotice('Official password successfully reset! Please sign in with your new credentials.');
+    setSuccessNotice(t('slResetSuccess'));
   };
 
-  return (
-    <div className="max-w-md mx-auto my-8 pb-16 space-y-6">
-      
-      {showForgotPassword ? (
-        <ForgotPasswordModal
-          inline={true}
-          isOpen={true}
-          onClose={() => setShowForgotPassword(false)}
-          defaultIdentifier={identifier}
-          portalType="staff"
-          onSuccess={handlePasswordResetSuccess}
-        />
-      ) : (
-        <div className="gov-card p-6 sm:p-8 space-y-6 border-slate-300 border-t-4 border-t-[#0b2545]">
-        
-        {/* Official Header */}
-        <div className="text-center space-y-2">
-          <div className="w-12 h-14 mx-auto text-[#0b2545] flex items-center justify-center mb-1">
-            <EmblemLogo size="md" />
-          </div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-bold">
-            <ShieldCheck className="w-3.5 h-3.5 text-amber-700" />
-            <span>Authorized Government Personnel Only</span>
-          </div>
-          <h1 className="text-xl font-bold text-[#0b2545]">
-            Official Redressal Portal Login
-          </h1>
-          <p className="text-xs text-slate-500">
-            Secure single-sign-on for Department Nodal Officers, Engineers, and Super Administrators.
-          </p>
-        </div>
+  const selectedAccount = isDemoMode
+    ? DEMO_ACCOUNTS.find(
+        (acc) =>
+          acc.id === selectedAccountId ||
+          (identifier.trim() && identifier.trim().toLowerCase() === acc.email.toLowerCase())
+      ) || null
+    : null;
 
-        {/* Success Notice after Password Reset */}
-        {successNotice && (
-          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-start gap-2 animate-in fade-in">
-            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            <span className="leading-snug">{successNotice}</span>
-          </div>
-        )}
+  const loginPanel = showForgotPassword ? (
+    <ForgotPasswordModal
+      inline={true}
+      isOpen={true}
+      onClose={() => setShowForgotPassword(false)}
+      defaultIdentifier={identifier}
+      portalType="staff"
+      onSuccess={handlePasswordResetSuccess}
+    />
+  ) : (
+    <StaffLoginForm
+      identifier={identifier}
+      onIdentifierChange={(val) => {
+        setIdentifier(val);
+        setSelectedAccountId(null);
+      }}
+      password={password}
+      onPasswordChange={setPassword}
+      showPassword={showPassword}
+      onToggleShowPassword={() => setShowPassword((prev) => !prev)}
+      capsLockOn={capsLockOn}
+      onPasswordKeyCheck={handlePasswordKeyCheck}
+      loading={loading}
+      error={error}
+      remainingAttempts={remainingAttempts}
+      lockSecondsLeft={lockSecondsLeft}
+      formatLockTimer={formatLockTimer}
+      successNotice={successNotice}
+      selectedAccount={selectedAccount}
+      signInBtnRef={signInBtnRef}
+      onSubmit={handleSubmit}
+      onOpenForgotPassword={() => setShowForgotPassword(true)}
+    />
+  );
 
-        {/* Lockout Countdown / Attempt Warning / Error Alert */}
-        {lockSecondsLeft > 0 ? (
-          <div className="p-3.5 bg-red-50 border border-red-300 rounded-xl text-xs text-red-800 space-y-2 animate-in fade-in">
-            <div className="flex items-start gap-2">
-              <Lock className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-              <div className="space-y-0.5 flex-1">
-                <div className="font-bold text-red-900">Official Account Temporarily Locked</div>
-                <p className="leading-snug">{error}</p>
-              </div>
-            </div>
-            <div className="flex items-center justify-between pt-2 border-t border-red-200 text-[11px] font-semibold">
-              <span className="inline-flex items-center gap-1 text-red-700">
-                <Clock className="w-3.5 h-3.5" />
-                Try again in <span className="font-mono font-bold">{formatLockTimer(lockSecondsLeft)}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowForgotPassword(true)}
-                className="text-blue-700 hover:underline cursor-pointer"
-              >
-                Reset Password
-              </button>
-            </div>
-          </div>
-        ) : error && (
-          <div className="space-y-2 animate-in fade-in">
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span className="leading-snug">{error}</span>
-            </div>
-            {remainingAttempts !== null && remainingAttempts > 0 && (
-              <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-900 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 font-semibold">
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span>
-                    {remainingAttempts} {remainingAttempts === 1 ? 'attempt' : 'attempts'} left before 15-min lockout
-                  </span>
-                </div>
-                <div className="flex items-center gap-1" aria-hidden="true">
-                  {[1, 2, 3, 4, 5].map((idx) => (
-                    <span
-                      key={idx}
-                      className={`w-2 h-2 rounded-full ${
-                        idx <= 5 - remainingAttempts ? 'bg-red-500' : 'bg-amber-300'
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="staffEmail" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-              Official Email or Employee ID
-            </label>
-            <div className="relative">
-              <Building2 className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-              <input
-                id="staffEmail"
-                type="text"
-                required
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="e.g. officer.railway@jansahayata.gov.in or RLY-EMP-1001"
-                className="gov-input pl-9 text-xs py-2.5"
-              />
-            </div>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label htmlFor="staffPassword" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
-                Password
-              </label>
-              <button
-                type="button"
-                onClick={() => setShowForgotPassword(true)}
-                className="text-xs font-semibold text-blue-700 hover:text-blue-900 hover:underline cursor-pointer"
-              >
-                Forgot Password?
-              </button>
-            </div>
-            <div className="relative">
-              <Lock className="w-4 h-4 absolute left-3 top-3 text-slate-400 pointer-events-none" />
-              <input
-                id="staffPassword"
-                type={showPassword ? 'text' : 'password'}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="gov-input pl-9 pr-10 text-xs py-2.5"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 focus:outline-none cursor-pointer p-0.5 rounded transition-colors"
-                title={showPassword ? 'Hide password' : 'Show password'}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full gov-btn-primary bg-slate-900 hover:bg-slate-800 text-white py-2.5 text-xs font-semibold shadow-sm"
-          >
-            {loading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Validating Official Role...</span>
-              </>
-            ) : (
-              <>
-                <span>Sign In to Official Workspace</span>
-                <ArrowRight className="w-4 h-4" />
-              </>
-            )}
-          </button>
-        </form>
-
-        {/* Quick Demo Credentials Panel for Capstone Evaluators */}
-        <div className="pt-4 border-t border-slate-200/80 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-              <KeyRound className="w-3.5 h-3.5 text-blue-700" />
-              <span>Capstone Test Accounts (Click to Fill)</span>
-            </div>
-            <span className="text-[10px] font-medium text-slate-400">
-              {showAllDemo ? `${DEMO_ACCOUNTS.length} of ${DEMO_ACCOUNTS.length}` : `4 of ${DEMO_ACCOUNTS.length}`}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 text-[11px]">
-            {(showAllDemo ? DEMO_ACCOUNTS : DEMO_ACCOUNTS.slice(0, 4)).map((acc, idx) => {
-              const isSelected = identifier.trim().toLowerCase() === acc.email.toLowerCase();
-              return (
-                <button
-                  key={acc.id}
-                  type="button"
-                  onClick={() => fillQuickDemo(acc.email, acc.pass)}
-                  className={`group relative p-2.5 rounded-xl border text-left transition-all duration-150 cursor-pointer shadow-2xs hover:shadow-xs ${
-                    acc.cardClass
-                  } ${isSelected ? acc.ringClass : ''}`}
-                >
-                  <div className="flex items-center justify-between gap-1 mb-0.5">
-                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold tracking-wide ${acc.badgeClass}`}>
-                      {idx + 1}. {acc.badge}
-                    </span>
-                    {isSelected && <Check className="w-3.5 h-3.5 shrink-0 opacity-80" />}
-                  </div>
-                  <strong className="block font-bold truncate">{acc.title}</strong>
-                  <span className={`block text-[10px] truncate ${acc.subClass}`}>
-                    {acc.subtitle}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {DEMO_ACCOUNTS.length > 4 && (
-            <button
-              type="button"
-              onClick={() => setShowAllDemo((prev) => !prev)}
-              className="w-full py-1.5 px-3 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-slate-100 text-[11px] font-semibold text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            >
-              {showAllDemo ? (
-                <>
-                  <span>Show less</span>
-                  <ChevronUp className="w-3.5 h-3.5" />
-                </>
-              ) : (
-                <>
-                  <span>Show {DEMO_ACCOUNTS.length - 4} more departments</span>
-                  <ChevronDown className="w-3.5 h-3.5" />
-                </>
-              )}
-            </button>
-          )}
-        </div>
-
-        <div className="pt-2 text-center text-xs text-slate-500">
-          Citizen user?{' '}
-          <Link to="/login" className="font-semibold text-blue-700 hover:underline">
-            Switch to Public Citizen Login
-          </Link>
-        </div>
-
+  if (!isDemoMode) {
+    return (
+      <div className="max-w-md mx-auto my-8 pb-12 px-4">
+        {loginPanel}
       </div>
-      )}
+    );
+  }
 
+  return (
+    <div className="max-w-[1100px] mx-auto px-4 py-4 lg:py-5 pb-10 space-y-3.5">
+      <StepHint />
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="lg:col-span-5">
+          {loginPanel}
+        </div>
+        <div className="lg:col-span-7">
+          <DemoAccountsPanel
+            accounts={DEMO_ACCOUNTS}
+            selectedAccountId={selectedAccountId}
+            identifier={identifier}
+            onSelectAccount={handleSelectDemoAccount}
+          />
+        </div>
+      </div>
     </div>
   );
 }
