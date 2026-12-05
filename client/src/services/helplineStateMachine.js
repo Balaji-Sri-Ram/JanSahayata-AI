@@ -251,9 +251,9 @@ export const DIALOGUES = {
     te: 'దయచేసి బీప్ తర్వాత మీ సమస్యను స్పష్టంగా చెప్పండి.',
   },
   grievanceConfirmation: {
-    en: 'Thank you. Please check what I understood on your screen, then choose Confirm or Edit.',
-    hi: 'धन्यवाद। कृपया स्क्रीन पर विवरण जांचें, फिर पुष्टि करें या बदलें चुनें।',
-    te: 'ధన్యవాదాలు. దయచేసి స్క్రీన్‌పై వివరాలు చూసి, నిర్ధారించండి లేదా మార్చండి ఎంచుకోండి.',
+    en: 'Thank you. I have noted your problem statement. Please add more information like your location and priority details below, then choose Confirm or Edit.',
+    hi: 'धन्यवाद। मैंने आपकी समस्या दर्ज कर ली है। कृपया नीचे अपना स्थान और प्राथमिकता विवरण जोड़ें, फिर पुष्टि करें या बदलें चुनें।',
+    te: 'ధన్యవాదాలు. మీ సమస్యను నమోదు చేశాను. దయచేసి క్రింద మీ ప్రదేశం మరియు ప్రాధాన్యత వివరాలను జోడించి, నిర్ధారించండి లేదా మార్చండి ఎంచుకోండి.',
   },
   submittedSuccess: (complaintId, lang = 'en') => {
     const spacedId = String(complaintId || '').split('').join(' ');

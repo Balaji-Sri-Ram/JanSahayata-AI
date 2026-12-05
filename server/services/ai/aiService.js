@@ -278,7 +278,7 @@ async function callOpenAiWhisperApi(apiKey, audioFilePath, options = {}) {
 function getPythonBin() {
   const venvPython = path.join(__dirname, '..', '..', 'venv', 'bin', 'python3');
   if (fs.existsSync(venvPython)) return venvPython;
-  return process.env.PYTHON_BIN || 'python3';
+  return process.env.PYTHON_BIN || (process.platform === 'win32' ? 'python' : 'python3');
 }
 
 /**
