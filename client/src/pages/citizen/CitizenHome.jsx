@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../context/LanguageContext';
+import { useAuth } from '../../context/AuthContext';
 import EmblemLogo from '../../components/EmblemLogo';
 import { 
   PlusCircle, 
@@ -26,12 +27,14 @@ import {
   Shield,
   HelpCircle,
   Clock4,
-  CheckCircle
+  CheckCircle,
+  LayoutDashboard
 } from 'lucide-react';
 
 export default function CitizenHome() {
   const navigate = useNavigate();
   const { t, currentLang } = useLanguage();
+  const { isAuthenticated, isSuperAdmin, isEmployee } = useAuth();
   const [trackIdInput, setTrackIdInput] = useState('');
   const [trackError, setTrackError] = useState('');
 
@@ -205,7 +208,7 @@ export default function CitizenHome() {
             </p>
 
             {/* Clean Action Buttons (Simple English, No Hindi Brackets) */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-8">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 mb-8">
               <Link
                 to="/report"
                 id="hero-file-complaint-btn"
@@ -214,6 +217,16 @@ export default function CitizenHome() {
                 <PlusCircle className="w-4 h-4" />
                 <span>{t('fileComplaintBtn')}</span>
               </Link>
+
+              {isAuthenticated && !isSuperAdmin && !isEmployee && (
+                <Link
+                  to="/citizen/dashboard"
+                  className="gov-btn-primary px-5 py-3 text-sm flex items-center justify-center gap-2 font-semibold"
+                >
+                  <LayoutDashboard className="w-4 h-4 text-amber-300" />
+                  <span>{t('citizenDashboard')}</span>
+                </Link>
+              )}
 
               <Link
                 to="/track"
