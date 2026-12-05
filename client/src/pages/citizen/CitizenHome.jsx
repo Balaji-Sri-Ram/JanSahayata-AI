@@ -4,18 +4,18 @@ import { useLanguage } from '../../context/LanguageContext';
 import EmblemLogo from '../../components/EmblemLogo';
 import StateLandmarkIcon from '../../components/StateLandmarkIcon';
 import { FEATURED_HOME_STATES } from '../../data/indianStatesShowcase';
-import { 
-  PlusCircle, 
-  Search, 
-  CheckCircle2, 
-  Clock, 
-  ShieldCheck, 
-  Train, 
-  Droplets, 
-  Building2, 
-  Milestone, 
-  Zap, 
-  HeartPulse, 
+import {
+  PlusCircle,
+  Search,
+  CheckCircle2,
+  Clock,
+  ShieldCheck,
+  Train,
+  Droplets,
+  Building2,
+  Milestone,
+  Zap,
+  HeartPulse,
   ArrowRight,
   FileCheck,
   Camera,
@@ -141,7 +141,7 @@ export default function CitizenHome() {
 
   return (
     <div className="space-y-6 sm:space-y-8 pb-16 max-w-full overflow-hidden">
-      
+
       {/* Top Banner & Main Portal Box Container with Tight Spacing */}
       <div className="space-y-3 max-w-full overflow-hidden">
         {/* 1. Important Live Notice Ribbon (Simple English) */}
@@ -191,149 +191,148 @@ export default function CitizenHome() {
             </div>
 
             <div className="max-w-3xl relative z-10">
-            
-            {/* Simple Clean Title */}
-            <div className="space-y-2 mb-4">
-              <span className="text-xs font-bold text-[#e86100] uppercase tracking-wider block">
-                {t('heroTag')}
-              </span>
-              <h1 className="text-2xl sm:text-4xl font-extrabold text-[#0b2545] tracking-tight leading-tight">
-                {t('portalTitle')}
-              </h1>
-            </div>
 
-            <p className="text-sm sm:text-base text-slate-700 leading-relaxed mb-6 font-normal">
-              {t('heroDescription')}
-            </p>
+              {/* Simple Clean Title */}
+              <div className="space-y-2 mb-4">
+                <span className="text-xs font-bold text-[#e86100] uppercase tracking-wider block">
+                  {t('heroTag')}
+                </span>
+                <h1 className="text-2xl sm:text-4xl font-extrabold text-[#0b2545] tracking-tight leading-tight">
+                  {t('portalTitle')}
+                </h1>
+              </div>
 
-            {/* Clean Action Buttons (Simple English, No Hindi Brackets) */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-8">
-              <Link
-                to="/report"
-                id="hero-file-complaint-btn"
-                className="gov-btn-saffron px-6 py-3 text-sm shadow-md flex items-center justify-center gap-2 font-semibold"
-              >
-                <PlusCircle className="w-4 h-4" />
-                <span>{t('fileComplaintBtn')}</span>
-              </Link>
+              <p className="text-sm sm:text-base text-slate-700 leading-relaxed mb-6 font-normal">
+                {t('heroDescription')}
+              </p>
 
-              <Link
-                to="/track"
-                className="gov-btn-primary px-5 py-3 text-sm flex items-center justify-center gap-2 font-semibold"
-              >
-                <Search className="w-4 h-4" />
-                <span>{t('trackStatusBtn')}</span>
-              </Link>
-
-              <Link
-                to="/voice-helpline"
-                className="gov-btn-secondary px-4 py-3 text-sm flex items-center justify-center gap-2 font-semibold border-[#0b2545]/30 text-[#0b2545]"
-              >
-                <Phone className="w-4 h-4 text-[#e86100]" />
-                <span>{t('voiceHelpline')}</span>
-              </Link>
-
-              <Link
-                to="/help"
-                className="gov-btn-secondary px-4 py-3 text-sm flex items-center justify-center gap-2 font-medium"
-              >
-                <FileText className="w-4 h-4" />
-                <span>{t('citizenCharter')}</span>
-              </Link>
-            </div>
-
-            {/* Quick Status Lookup Box */}
-            <div className="p-4 bg-slate-50 rounded-lg border border-slate-300 max-w-2xl">
-              <form onSubmit={handleTrackSubmit} noValidate>
-                <label 
-                  htmlFor="quickTrack" 
-                  className="block text-xs font-bold text-[#0b2545] uppercase tracking-wider mb-2 flex items-center justify-between"
+              {/* Clean Action Buttons (Simple English, No Hindi Brackets) */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-8">
+                <Link
+                  to="/report"
+                  id="hero-file-complaint-btn"
+                  className="gov-btn-saffron px-6 py-3 text-sm shadow-md flex items-center justify-center gap-2 font-semibold"
                 >
-                  <span>{t('quickTrackLabel')}</span>
-                  <span className="text-slate-500 font-normal normal-case text-[11px]">{t('formatHint')}</span>
-                </label>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <div className="relative flex-1">
-                    <Search className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
-                    <input
-                      key={`quickTrack-${currentLang}`}
-                      id="quickTrack"
-                      type="text"
-                      placeholder={t('quickTrackPlaceholder')}
-                      value={trackIdInput}
-                      onChange={(e) => {
-                        setTrackIdInput(e.target.value);
-                        if (trackError) setTrackError('');
-                      }}
-                      className={`gov-input pl-10 text-xs py-2.5 font-mono ${
-                        trackError ? 'border-red-500 bg-red-50/40 ring-1 ring-red-400 focus:border-red-600' : ''
-                      }`}
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="gov-btn-primary text-xs py-2.5 px-6 whitespace-nowrap active:scale-[0.98] transition-transform"
+                  <PlusCircle className="w-4 h-4" />
+                  <span>{t('fileComplaintBtn')}</span>
+                </Link>
+
+                <Link
+                  to="/track"
+                  className="gov-btn-primary px-5 py-3 text-sm flex items-center justify-center gap-2 font-semibold"
+                >
+                  <Search className="w-4 h-4" />
+                  <span>{t('trackStatusBtn')}</span>
+                </Link>
+
+                <Link
+                  to="/voice-helpline"
+                  className="gov-btn-secondary px-4 py-3 text-sm flex items-center justify-center gap-2 font-semibold border-[#0b2545]/30 text-[#0b2545]"
+                >
+                  <Phone className="w-4 h-4 text-[#e86100]" />
+                  <span>{t('voiceHelpline')}</span>
+                </Link>
+
+                <Link
+                  to="/help"
+                  className="gov-btn-secondary px-4 py-3 text-sm flex items-center justify-center gap-2 font-medium"
+                >
+                  <FileText className="w-4 h-4" />
+                  <span>{t('citizenCharter')}</span>
+                </Link>
+              </div>
+
+              {/* Quick Status Lookup Box */}
+              <div className="p-4 bg-slate-50 rounded-lg border border-slate-300 max-w-2xl">
+                <form onSubmit={handleTrackSubmit} noValidate>
+                  <label
+                    htmlFor="quickTrack"
+                    className="block text-xs font-bold text-[#0b2545] uppercase tracking-wider mb-2 flex items-center justify-between"
                   >
-                    {t('checkStatusBtn')}
-                  </button>
-                </div>
-                {trackError && (
-                  <div className="mt-2 text-xs text-red-600 font-medium flex items-center gap-1.5 animate-in fade-in slide-in-from-top-1 duration-150">
-                    <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
-                    <span>{trackError}</span>
+                    <span>{t('quickTrackLabel')}</span>
+                    <span className="text-slate-500 font-normal normal-case text-[11px]">{t('formatHint')}</span>
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <div className="relative flex-1">
+                      <Search className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
+                      <input
+                        key={`quickTrack-${currentLang}`}
+                        id="quickTrack"
+                        type="text"
+                        placeholder={t('quickTrackPlaceholder')}
+                        value={trackIdInput}
+                        onChange={(e) => {
+                          setTrackIdInput(e.target.value);
+                          if (trackError) setTrackError('');
+                        }}
+                        className={`gov-input pl-10 text-xs py-2.5 font-mono ${trackError ? 'border-red-500 bg-red-50/40 ring-1 ring-red-400 focus:border-red-600' : ''
+                          }`}
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="gov-btn-primary text-xs py-2.5 px-6 whitespace-nowrap active:scale-[0.98] transition-transform"
+                    >
+                      {t('checkStatusBtn')}
+                    </button>
                   </div>
-                )}
-              </form>
+                  {trackError && (
+                    <div className="mt-2 text-xs text-red-600 font-medium flex items-center gap-1.5 animate-in fade-in slide-in-from-top-1 duration-150">
+                      <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
+                      <span>{trackError}</span>
+                    </div>
+                  )}
+                </form>
+              </div>
+
+            </div>
+
+            {/* Core Service Commitments (NO FAKE STATS - Real helpful guarantees) */}
+            <div className="mt-8 pt-6 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-slate-800">
+              <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-1">
+                <div className="flex items-center gap-2 text-[#0b2545]">
+                  <ShieldCheck className="w-5 h-5 text-[#0b2545]" />
+                  <h3 className="font-bold text-xs uppercase tracking-wider">{t('commit1Title')}</h3>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed pt-1">
+                  {t('commit1Desc')}
+                </p>
+              </div>
+
+              <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-1">
+                <div className="flex items-center gap-2 text-[#0b2545]">
+                  <Clock4 className="w-5 h-5 text-[#e86100]" />
+                  <h3 className="font-bold text-xs uppercase tracking-wider">{t('commit2Title')}</h3>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed pt-1">
+                  {t('commit2Desc')}
+                </p>
+              </div>
+
+              <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-1">
+                <div className="flex items-center gap-2 text-[#0b2545]">
+                  <Camera className="w-5 h-5 text-[#138808]" />
+                  <h3 className="font-bold text-xs uppercase tracking-wider">{t('commit3Title')}</h3>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed pt-1">
+                  {t('commit3Desc')}
+                </p>
+              </div>
+
+              <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-1">
+                <div className="flex items-center gap-2 text-[#0b2545]">
+                  <CheckCircle className="w-5 h-5 text-blue-700" />
+                  <h3 className="font-bold text-xs uppercase tracking-wider">{t('commit4Title')}</h3>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed pt-1">
+                  {t('commit4Desc')}
+                </p>
+              </div>
             </div>
 
           </div>
 
-          {/* Core Service Commitments (NO FAKE STATS - Real helpful guarantees) */}
-          <div className="mt-8 pt-6 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-slate-800">
-            <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-1">
-              <div className="flex items-center gap-2 text-[#0b2545]">
-                <ShieldCheck className="w-5 h-5 text-[#0b2545]" />
-                <h3 className="font-bold text-xs uppercase tracking-wider">{t('commit1Title')}</h3>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed pt-1">
-                {t('commit1Desc')}
-              </p>
-            </div>
-
-            <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-1">
-              <div className="flex items-center gap-2 text-[#0b2545]">
-                <Clock4 className="w-5 h-5 text-[#e86100]" />
-                <h3 className="font-bold text-xs uppercase tracking-wider">{t('commit2Title')}</h3>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed pt-1">
-                {t('commit2Desc')}
-              </p>
-            </div>
-
-            <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-1">
-              <div className="flex items-center gap-2 text-[#0b2545]">
-                <Camera className="w-5 h-5 text-[#138808]" />
-                <h3 className="font-bold text-xs uppercase tracking-wider">{t('commit3Title')}</h3>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed pt-1">
-                {t('commit3Desc')}
-              </p>
-            </div>
-
-            <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-1">
-              <div className="flex items-center gap-2 text-[#0b2545]">
-                <CheckCircle className="w-5 h-5 text-blue-700" />
-                <h3 className="font-bold text-xs uppercase tracking-wider">{t('commit4Title')}</h3>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed pt-1">
-                {t('commit4Desc')}
-              </p>
-            </div>
-          </div>
-
-        </div>
-
-      </section>
+        </section>
       </div>
 
       {/* 3. Emergency & Grievance Helplines Strip */}
@@ -475,65 +474,44 @@ export default function CitizenHome() {
         </div>
       </section>
 
-      {/* 5.5 Problems Solved by States Showcase (Square Non-Clickable Cards + Explore 30+ States) */}
+      {/* 5.5 Problems Solved by States Showcase (Interactive 2x2 Staggered Grid + Explore 30+ States) */}
       <section className="rounded-2xl bg-slate-100/80 border border-slate-200/80 p-5 sm:p-8 lg:p-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-          {/* Left: Staggered 2x2 Square State Cards with Soft Slate Backdrop */}
+          {/* Left: Staggered 2x2 State Cards with Soft Slate Backdrop */}
           <div className="lg:col-span-7 relative">
             <div
-              className="hidden sm:block absolute -top-4 left-2 w-[56%] h-[78%] bg-slate-200/85 rounded-3xl pointer-events-none"
+              className="hidden sm:block absolute -top-4 -left-4 w-[58%] h-[78%] bg-slate-200/80 rounded-3xl pointer-events-none"
               aria-hidden="true"
             />
-            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 max-w-[490px] mx-auto items-start">
-              {/* Left Column (Delhi, Haryana) */}
-              <div className="space-y-4 sm:space-y-5">
-                {FEATURED_HOME_STATES.filter((_, idx) => idx % 2 === 0).map((state) => (
-                  <div
-                    key={state.id}
-                    className="group aspect-square w-full max-w-[230px] mx-auto rounded-2xl bg-white border border-slate-200 shadow-sm p-5 flex flex-col items-center justify-center text-center cursor-default select-none transition-all duration-200 hover:bg-[#003a70] hover:border-[#003a70] hover:shadow-md hover:-translate-y-0.5"
-                  >
-                    <div className="w-20 h-20 rounded-full bg-slate-200/70 text-[#004c91] flex items-center justify-center mb-3.5 transition-colors group-hover:bg-white/15 group-hover:text-white">
-                      <StateLandmarkIcon type={state.landmarkType} className="w-12 h-12" />
+            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 items-start">
+              {[0, 1].map((colIdx) => (
+                <div
+                  key={colIdx}
+                  className={`space-y-4 sm:space-y-5 ${colIdx === 1 ? 'sm:mt-8' : ''}`}
+                >
+                  {FEATURED_HOME_STATES.filter((_, idx) => idx % 2 === colIdx).map((state) => (
+                    <div
+                      key={state.id}
+                      className="group aspect-[10/11] w-full max-w-[230px] mx-auto flex flex-col items-center justify-center rounded-2xl bg-white border border-slate-200 shadow-sm p-5 text-center cursor-default select-none transition-all duration-200 hover:bg-[#003a70] hover:border-[#003a70] hover:shadow-md hover:-translate-y-0.5"
+                    >
+                      <div className="w-24 h-24 mx-auto rounded-full bg-slate-200/70 border border-slate-200/80 text-[#004c91] flex items-center justify-center mb-3.5 transition-colors group-hover:bg-white/15 group-hover:border-white/25 group-hover:text-white shrink-0">
+                        <StateLandmarkIcon type={state.landmarkType} className="w-14 h-14" />
+                      </div>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900 group-hover:text-white transition-colors">
+                        {state.name}
+                      </h3>
+                      <span className="mt-2 inline-flex items-center px-3 py-0.5 rounded-full bg-blue-50 text-[#004c91] border border-blue-200/80 text-xs font-semibold transition-colors group-hover:bg-white/15 group-hover:text-amber-200 group-hover:border-white/25">
+                        {state.solvedCount} Solved
+                      </span>
                     </div>
-                    <h3 className="text-base sm:text-lg font-semibold text-slate-900 group-hover:text-white transition-colors">
-                      {state.name}
-                    </h3>
-                    <span className="mt-2 inline-flex items-center px-3 py-0.5 rounded-full bg-blue-50 text-[#004c91] border border-blue-200/80 text-xs font-semibold transition-colors group-hover:bg-white/15 group-hover:text-amber-200 group-hover:border-white/25">
-                      {state.solvedCount} Solved
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Right Column Offset Downward (Gujarat, Maharashtra) */}
-              <div className="space-y-4 sm:space-y-5 sm:mt-8">
-                {FEATURED_HOME_STATES.filter((_, idx) => idx % 2 === 1).map((state) => (
-                  <div
-                    key={state.id}
-                    className="group aspect-square w-full max-w-[230px] mx-auto rounded-2xl bg-white border border-slate-200 shadow-sm p-5 flex flex-col items-center justify-center text-center cursor-default select-none transition-all duration-200 hover:bg-[#003a70] hover:border-[#003a70] hover:shadow-md hover:-translate-y-0.5"
-                  >
-                    <div className="w-20 h-20 rounded-full bg-slate-200/70 text-[#004c91] flex items-center justify-center mb-3.5 transition-colors group-hover:bg-white/15 group-hover:text-white">
-                      <StateLandmarkIcon type={state.landmarkType} className="w-12 h-12" />
-                    </div>
-                    <h3 className="text-base sm:text-lg font-semibold text-slate-900 group-hover:text-white transition-colors">
-                      {state.name}
-                    </h3>
-                    <span className="mt-2 inline-flex items-center px-3 py-0.5 rounded-full bg-blue-50 text-[#004c91] border border-blue-200/80 text-xs font-semibold transition-colors group-hover:bg-white/15 group-hover:text-amber-200 group-hover:border-white/25">
-                      {state.solvedCount} Solved
-                    </span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              ))}
             </div>
           </div>
 
           {/* Right: Heading, Description, and Explore 30+ States CTA */}
           <div className="lg:col-span-5 space-y-4 lg:pl-4 text-center lg:text-left">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-blue-50 text-[#0b2545] border border-blue-200 text-[11px] font-bold uppercase tracking-wider">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#138808]" />
-              <span>Pan-India Resolution Showcase</span>
-            </span>
-
             <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
               Problems Solved by States
             </h2>
@@ -558,7 +536,7 @@ export default function CitizenHome() {
       {/* 6. Citizen Guarantee (Simple English) */}
       <section className="bg-[#0b2545] text-white rounded-lg p-6 sm:p-8 border border-slate-700 shadow-md">
         <div className="max-w-3xl space-y-4">
-          
+
           <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-semibold">
             <FileCheck className="w-4 h-4 text-amber-400" />
             <span>{t('guaranteeTag')}</span>
