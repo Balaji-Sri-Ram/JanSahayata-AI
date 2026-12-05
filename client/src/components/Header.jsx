@@ -109,8 +109,8 @@ export default function Header() {
         const trackBtn = document.getElementById('hero-track-status-btn');
         if (trackBtn) {
           const rect = trackBtn.getBoundingClientRect();
-          // Slide down after the user scrolls past the Track Status button
-          setNavbarVisible(rect.bottom <= 115);
+          // Slide down slightly before the Track Status button reaches the header
+          setNavbarVisible(rect.bottom <= 165);
         } else {
           setNavbarVisible(scrollTop > 320);
         }
