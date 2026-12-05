@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { 
   PlusCircle, 
   Search, 
@@ -14,19 +14,33 @@ import {
 } from 'lucide-react';
 import { citizenApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
 
-const STATUS_TABS = ['All', 'Submitted', 'Under Review', 'In Progress', 'Resolved', 'Closed', 'Disputed'];
+const ACTIVE_STATUSES = ['Submitted', 'Under Review', 'Accepted', 'In Progress', 'Disputed', 'Escalated'];
+const STATUS_TABS = ['All', 'Active', 'Submitted', 'Under Review', 'In Progress', 'Resolved', 'Closed', 'Disputed'];
 
 export default function MyComplaints() {
   const { user } = useAuth();
+  const { t } = useLanguage();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialStatus = searchParams.get('status');
   const [complaints, setComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [refreshCountdown, setRefreshCountdown] = useState(0);
-  const [activeTab, setActiveTab] = useState('All');
+  const [lastUpdated, setLastUpdated] = useState(null);
+  const [activeTab, setActiveTab] = useState(
+    initialStatus && STATUS_TABS.includes(initialStatus) ? initialStatus : 'All'
+  );
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    const paramStatus = searchParams.get('status');
+    if (paramStatus && STATUS_TABS.includes(paramStatus)) {
+      setActiveTab(paramStatus);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     fetchComplaints();
@@ -37,7 +51,10 @@ export default function MyComplaints() {
     const timer = setInterval(() => {
       const citizenId = user?._id || 'current';
       citizenApi.getMyComplaints(citizenId).then(res => {
-        if (res.data?.success) setComplaints(res.data.data || []);
+        if (res.data?.success) {
+          setComplaints(res.data.data || []);
+          setLastUpdated(new Date());
+        }
       }).catch(() => {});
     }, 8000);
 
@@ -48,33 +65,43 @@ export default function MyComplaints() {
     try {
       if (isManual) {
         setIsRefreshing(true);
-        setRefreshCountdown(3);
-        const countdownTimer = setInterval(() => {
-          setRefreshCountdown(prev => (prev > 1 ? prev - 1 : 1));
-        }, 1000);
-        setTimeout(() => clearInterval(countdownTimer), 3200);
       } else {
         setLoading(true);
       }
       const citizenId = user?._id || 'current';
-      const [res] = await Promise.all([
-        citizenApi.getMyComplaints(citizenId),
-        isManual ? new Promise(r => setTimeout(r, 3000)) : Promise.resolve()
-      ]);
+      const res = await citizenApi.getMyComplaints(citizenId);
       if (res.data?.success) {
         setComplaints(res.data.data || []);
+        setLastUpdated(new Date());
       }
     } catch (err) {
       console.error('Error loading citizen complaints:', err);
     } finally {
       setLoading(false);
       setIsRefreshing(false);
-      setRefreshCountdown(0);
     }
   };
 
+  const getTabCount = (tab) => {
+    if (tab === 'All') return complaints.length;
+    if (tab === 'Active') return complaints.filter(c => ACTIVE_STATUSES.includes(c.status)).length;
+    return complaints.filter(c => c.status === tab).length;
+  };
+
+  const handleTabChange = (tab) => {
+    setActiveTab(tab);
+    if (tab === 'All') {
+      searchParams.delete('status');
+    } else {
+      searchParams.set('status', tab);
+    }
+    setSearchParams(searchParams, { replace: true });
+  };
+
   const filteredComplaints = complaints.filter((c) => {
-    const matchesTab = activeTab === 'All' || c.status === activeTab;
+    const matchesTab =
+      activeTab === 'All' ||
+      (activeTab === 'Active' ? ACTIVE_STATUSES.includes(c.status) : c.status === activeTab);
     const matchesSearch = !searchQuery.trim() || 
       c.complaintId.toLowerCase().includes(searchQuery.toLowerCase()) ||
       c.description?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -86,36 +113,43 @@ export default function MyComplaints() {
   });
 
   return (
-    <div className="space-y-6 pb-16">
+    <div className="space-y-6 pb-24 sm:pb-16">
       
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 gov-section-header">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
-            My Grievances
+            {t('myComplaints')}
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Track and monitor all grievances submitted by your citizen account.
-          </p>
+          <div className="flex flex-wrap items-center gap-2 mt-0.5">
+            <p className="text-xs text-slate-500">
+              Track and monitor all grievances submitted by your citizen account.
+            </p>
+            {lastUpdated && (
+              <span className="text-[11px] text-slate-400 font-mono">
+                • Updated {lastUpdated.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             onClick={() => fetchComplaints(true)}
             disabled={loading || isRefreshing}
-            className="gov-btn-secondary text-xs py-2 px-3"
+            className="gov-btn-secondary text-xs py-2 px-3 min-h-[40px]"
             title="Refresh List"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-blue-600' : loading ? 'animate-spin' : ''}`} />
-            <span>{isRefreshing ? `Refreshing (${refreshCountdown || 3}s)...` : 'Refresh'}</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing || loading ? 'animate-spin text-blue-600' : ''}`} />
+            <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
           </button>
 
           <Link
             to="/report"
-            className="gov-btn-saffron text-xs py-2 px-3.5"
+            className="gov-btn-saffron text-xs py-2 px-3.5 min-h-[40px]"
           >
             <PlusCircle className="w-3.5 h-3.5" />
-            <span>Lodge Grievance</span>
+            <span>{t('fileComplaint')}</span>
           </Link>
         </div>
       </div>
@@ -125,20 +159,30 @@ export default function MyComplaints() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           
           {/* Status Tabs */}
-          <div className="flex flex-wrap items-center gap-1">
-            {STATUS_TABS.map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                  activeTab === tab
-                    ? 'bg-blue-700 text-white font-semibold shadow-sm'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                {tab}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {STATUS_TABS.map((tab) => {
+              const count = getTabCount(tab);
+              return (
+                <button
+                  key={tab}
+                  onClick={() => handleTabChange(tab)}
+                  className={`px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-medium transition-colors inline-flex items-center gap-1.5 ${
+                    activeTab === tab
+                      ? 'bg-blue-700 text-white font-semibold shadow-sm'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <span>{tab}</span>
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                    activeTab === tab
+                      ? 'bg-blue-800 text-blue-100'
+                      : 'bg-slate-100 text-slate-500'
+                  }`}>
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           {/* Search Box */}
@@ -157,8 +201,18 @@ export default function MyComplaints() {
 
       {/* Table / List View */}
       {loading ? (
-        <div className="gov-card p-12 text-center text-slate-500 text-xs">
-          Loading grievances...
+        <div className="gov-card p-4 space-y-3 animate-pulse">
+          {[1, 2, 3, 4].map((n) => (
+            <div key={n} className="flex items-center justify-between gap-4 py-3 border-b border-slate-100 last:border-b-0">
+              <div className="h-4 w-28 bg-slate-200 rounded" />
+              <div className="flex-1 space-y-1.5">
+                <div className="h-3.5 w-48 bg-slate-200 rounded" />
+                <div className="h-3 w-72 bg-slate-100 rounded" />
+              </div>
+              <div className="h-5 w-20 bg-slate-200 rounded-full" />
+              <div className="h-4 w-16 bg-slate-100 rounded" />
+            </div>
+          ))}
         </div>
       ) : filteredComplaints.length === 0 ? (
         <div className="gov-card p-12 text-center space-y-4">

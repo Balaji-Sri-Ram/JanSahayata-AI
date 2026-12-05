@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { citizenApi } from '../services/api';
 import EmblemLogo from './EmblemLogo';
 import LanguageDropdown from './LanguageDropdown';
 import ChangePasswordModal from './ChangePasswordModal';
@@ -62,6 +63,28 @@ export default function Header() {
   const [scrollProgress, setScrollProgress] = useState(0);
   const [isScrolled, setIsScrolled] = useState(false);
   const [navbarVisible, setNavbarVisible] = useState(!isLandingPage);
+  const [pendingActionCount, setPendingActionCount] = useState(0);
+
+  // Fetch citizen pending action count (awaiting verification or info requested) for navbar badge
+  useEffect(() => {
+    if (!isAuthenticated || isSuperAdmin || isEmployee) {
+      setPendingActionCount(0);
+      return;
+    }
+    let cancelled = false;
+    const citizenId = user?._id || 'current';
+    citizenApi.getMyComplaints(citizenId)
+      .then((res) => {
+        if (cancelled || !res.data?.success) return;
+        const list = res.data.data || [];
+        const count = list.filter(
+          (c) => c.status === 'Resolved' || c.pendingInfoRequest?.isPending
+        ).length;
+        setPendingActionCount(count);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [isAuthenticated, isSuperAdmin, isEmployee, user?._id, location.pathname]);
 
   // Smooth scroll tracking
   // Fixed Title Bar: JanSahayata brand & top utility bar stay fixed at the top.
@@ -167,11 +190,11 @@ export default function Header() {
 
   const citizenNavLinks = [
     { name: t('home'), path: '/' },
-    { name: t('citizenDashboard'), path: '/citizen/dashboard' },
+    { name: t('citizenDashboard'), path: '/citizen/dashboard', requiresAuth: true, badge: pendingActionCount },
     { name: t('fileComplaint'), path: '/report' },
     { name: t('voiceHelpline'), path: '/voice-helpline' },
     { name: t('trackStatus'), path: '/track' },
-    { name: t('myComplaints'), path: '/my-complaints' },
+    { name: t('myComplaints'), path: '/my-complaints', requiresAuth: true },
     { name: t('citizenCharter'), path: '/help' },
   ];
 
@@ -498,6 +521,7 @@ export default function Header() {
                     : 'bg-white border-slate-300 hover:bg-slate-50 hover:border-slate-400 shadow-xs'
                 }`}
                 aria-label="Toggle official portal menu"
+                aria-expanded={mobileMenuOpen}
                 title={mobileMenuOpen ? "Close Menu" : "Click three colored lines to open menu"}
               >
                 {mobileMenuOpen ? (
@@ -547,6 +571,8 @@ export default function Header() {
                   <Link
                     key={item.name}
                     to={item.path}
+                    aria-current={isActive ? 'page' : undefined}
+                    title={item.requiresAuth && !isAuthenticated ? 'Sign in required to access' : undefined}
                     className={`px-3.5 py-1.5 text-xs font-semibold rounded-t-sm transition-colors flex items-center gap-1.5 ${
                       isActive
                         ? 'bg-[#163b6b] text-amber-300 border-b-2 border-amber-400 font-bold'
@@ -554,6 +580,14 @@ export default function Header() {
                     }`}
                   >
                     <span>{item.name}</span>
+                    {item.requiresAuth && !isAuthenticated && (
+                      <Lock className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                    )}
+                    {isAuthenticated && item.badge > 0 && (
+                      <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-amber-400 text-[#0b2545] text-[10px] font-extrabold leading-tight">
+                        {item.badge}
+                      </span>
+                    )}
                   </Link>
                 );
               })}
@@ -572,22 +606,13 @@ export default function Header() {
                   </Link>
                 </>
               ) : (
-                <>
-                  <Link
-                    to="/report"
-                    className="bg-[#e86100] hover:bg-[#c2410c] text-white text-xs font-bold px-3.5 py-1 rounded flex items-center gap-1.5 shadow-sm transition-colors"
-                  >
-                    <PlusCircle className="w-3.5 h-3.5" />
-                    <span>{t('fileComplaintBtn')}</span>
-                  </Link>
-                  <Link 
-                    to="/track"
-                    className="flex items-center gap-1.5 text-xs text-slate-200 hover:text-white bg-[#07172b] px-3.5 py-1 rounded border border-[#1e4f8b] hover:border-amber-400 transition-colors"
-                  >
-                    <Search className="w-3.5 h-3.5 text-amber-400" />
-                    <span>{t('trackStatus')}</span>
-                  </Link>
-                </>
+                <Link
+                  to="/report"
+                  className="bg-[#e86100] hover:bg-[#c2410c] text-white text-xs font-bold px-3.5 py-1 rounded flex items-center gap-1.5 shadow-sm transition-colors"
+                >
+                  <PlusCircle className="w-3.5 h-3.5" />
+                  <span>{t('fileComplaintBtn')}</span>
+                </Link>
               )}
             </div>
 
@@ -707,20 +732,34 @@ export default function Header() {
             <span className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider px-1">
               Portal Services
             </span>
-            {navLinks.map((item) => (
-              <Link
-                key={item.name}
-                to={item.path}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-semibold transition-colors ${
-                  location.pathname === item.path
-                    ? 'bg-blue-50 text-[#0b2545] border-l-4 border-[#0b2545] font-bold'
-                    : 'text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                <span>{item.name}</span>
-              </Link>
-            ))}
+            {navLinks.map((item) => {
+              const isActive = location.pathname === item.path;
+              return (
+                <Link
+                  key={item.name}
+                  to={item.path}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`flex items-center justify-between gap-2.5 px-3 py-2.5 min-h-[44px] rounded-lg text-xs font-semibold transition-colors ${
+                    isActive
+                      ? 'bg-blue-50 text-[#0b2545] border-l-4 border-[#0b2545] font-bold'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <span>{item.name}</span>
+                    {item.requiresAuth && !isAuthenticated && (
+                      <Lock className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                    )}
+                  </span>
+                  {isAuthenticated && item.badge > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                      {item.badge} action
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
           </div>
 
           {/* Language Selector in Mobile Drawer */}
@@ -843,6 +882,26 @@ export default function Header() {
         isOpen={showCitizenEmailModal}
         onClose={() => setShowCitizenEmailModal(false)}
       />
+
+      {/* Mobile Sticky Bottom Quick-Action Bar for Citizens */}
+      {!isSuperAdmin && !isEmployee && !['/login', '/register', '/report', '/report-problem', '/voice-helpline', '/ai-helpline'].includes(location.pathname) && (
+        <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-3 py-2 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] flex items-center gap-2">
+          <Link
+            to="/report"
+            className="flex-1 min-h-[44px] bg-[#e86100] hover:bg-[#c2410c] text-white text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 shadow-sm transition-colors"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>{t('fileComplaintBtn')}</span>
+          </Link>
+          <Link
+            to="/voice-helpline"
+            className="min-h-[44px] px-3.5 bg-[#0b2545] hover:bg-[#163b6b] text-white text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 shadow-sm transition-colors"
+          >
+            <Phone className="w-4 h-4 text-amber-300" />
+            <span>{t('voiceHelpline')}</span>
+          </Link>
+        </div>
+      )}
 
     </header>
   );

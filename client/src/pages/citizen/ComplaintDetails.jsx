@@ -12,7 +12,9 @@ import {
   User,
   Pencil,
   Trash2,
-  X
+  X,
+  Copy,
+  Share2
 } from 'lucide-react';
 import { citizenApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -67,6 +69,44 @@ export default function ComplaintDetails() {
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
+
+  useEffect(() => {
+    if (!complaint?.complaintId) return;
+    try {
+      const prev = JSON.parse(localStorage.getItem('jansahayata_recent_tracks') || '[]');
+      const updated = [complaint.complaintId, ...prev.filter((x) => x !== complaint.complaintId)].slice(0, 5);
+      localStorage.setItem('jansahayata_recent_tracks', JSON.stringify(updated));
+    } catch {}
+  }, [complaint?.complaintId]);
+
+  const handleCopyId = async () => {
+    if (!complaint?.complaintId) return;
+    try {
+      await navigator.clipboard.writeText(complaint.complaintId);
+    } catch {}
+    setCopiedId(true);
+    toast.success(`Copied ${complaint.complaintId}`, { title: 'Copied' });
+    setTimeout(() => setCopiedId(false), 2000);
+  };
+
+  const handleShareLink = async () => {
+    if (!complaint?.complaintId) return;
+    const shareUrl = `${window.location.origin}/complaint/${complaint.complaintId}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `JanSahayata ${complaint.complaintId}`, url: shareUrl });
+        return;
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      toast.success('Tracking link copied to clipboard!', { title: 'Link Copied' });
+    } catch {
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        toast.success('Tracking link copied to clipboard!', { title: 'Link Copied' });
+      } catch {}
+    }
+  };
 
   useEffect(() => {
     fetchComplaintDetails();
@@ -360,13 +400,31 @@ export default function ComplaintDetails() {
       <div className="gov-card p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
           <div>
-            <div className="flex items-center gap-2 mb-1">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
               <span className="text-xs font-mono font-bold text-slate-500 uppercase">
                 Complaint ID:
               </span>
               <span className="text-lg font-mono font-extrabold text-blue-950">
                 {complaint.complaintId}
               </span>
+              <button
+                type="button"
+                onClick={handleCopyId}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 border border-slate-200 text-[11px] font-medium transition-colors"
+                title="Copy Complaint ID"
+              >
+                {copiedId ? <CheckCheck className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                <span>{copiedId ? 'Copied' : 'Copy'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleShareLink}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 border border-slate-200 text-[11px] font-medium transition-colors"
+                title="Copy Tracking Link"
+              >
+                <Share2 className="w-3 h-3" />
+                <span>Share</span>
+              </button>
             </div>
             <p className="text-xs text-slate-500">
               Assigned Department: <strong className="text-slate-900 font-semibold">{complaint.department?.name}</strong>
