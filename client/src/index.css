@@ -28,7 +28,7 @@
   }
 
   h1, h2, h3, h4, h5, h6 {
-    @apply text-slate-900 font-semibold tracking-tight;
+    @apply font-semibold tracking-tight;
   }
 }
 
@@ -240,22 +240,34 @@ span.skiptranslate {
 
   /* The official gazette paper sheet takes over the print page */
   .official-gazette-sheet {
-    display: block !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
     visibility: visible !important;
     position: static !important;
     width: 100% !important;
     max-width: 100% !important;
+    min-height: 290mm !important;
     margin: 0 auto !important;
-    padding: 0 !important;
+    padding: 10mm 13mm !important;
     border: none !important;
     box-shadow: none !important;
     background: #ffffff !important;
     color: #000000 !important;
     transform: none !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   .official-gazette-sheet * {
     visibility: visible !important;
+  }
+
+  .official-gazette-sheet table,
+  .official-gazette-sheet p,
+  .official-gazette-sheet h1,
+  .official-gazette-sheet td,
+  .official-gazette-sheet th {
     color: #000000 !important;
   }
 
@@ -268,7 +280,7 @@ span.skiptranslate {
 
   @page {
     size: A4 portrait;
-    margin: 12mm 15mm 12mm 15mm;
+    margin: 0;
   }
 }
 

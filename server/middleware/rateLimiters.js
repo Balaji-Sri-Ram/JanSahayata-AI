@@ -2,7 +2,7 @@ import rateLimit from 'express-rate-limit';
 
 export const generalApiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 200,
+  max: process.env.NODE_ENV === 'production' ? 300 : 2000,
   standardHeaders: true,
   legacyHeaders: false,
   message: {

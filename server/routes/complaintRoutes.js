@@ -9,7 +9,10 @@ import {
   verifyResolution,
   disputeResolution,
   sendComplaintTrackingEmail,
-  respondToInfoRequest
+  respondToInfoRequest,
+  escalateComplaintByCitizen,
+  getNearbyComplaints,
+  supportComplaint
 } from '../controllers/complaintController.js';
 import { complaintUpload, validateUploadedFiles } from '../middleware/upload.js';
 import { authenticateUser, optionalAuth } from '../middleware/auth.js';
@@ -23,13 +26,15 @@ import {
   updateComplaintSchema,
   verifyResolutionSchema,
   disputeResolutionSchema,
-  trackingEmailSchema
+  trackingEmailSchema,
+  escalateByCitizenSchema
 } from '../middleware/validate.js';
 
 const router = express.Router();
 
 // Public tracking route (returns ONLY complaintId, status, department, and timeline)
 router.get('/track/:id', validateParams(complaintIdParamSchema), trackComplaintPublic);
+router.get('/nearby', optionalAuth, getNearbyComplaints);
 
 // Public emergency complaint filing (optionalAuth; ignores spoofed citizenId)
 router.post('/', optionalAuth, complaintCreateLimiter, complaintUpload, validateUploadedFiles, validateBody(createComplaintSchema), createComplaint);
@@ -39,6 +44,8 @@ router.put('/:id', authenticateUser, validateParams(complaintIdParamSchema), val
 router.delete('/:id', authenticateUser, validateParams(complaintIdParamSchema), deleteComplaintByCitizen);
 router.post('/:id/verify-resolution', authenticateUser, validateParams(complaintIdParamSchema), validateBody(verifyResolutionSchema), verifyResolution);
 router.post('/:id/dispute', authenticateUser, validateParams(complaintIdParamSchema), complaintUpload, validateUploadedFiles, validateBody(disputeResolutionSchema), disputeResolution);
+router.post('/:id/escalate', authenticateUser, validateParams(complaintIdParamSchema), validateBody(escalateByCitizenSchema), escalateComplaintByCitizen);
+router.post('/:id/support', authenticateUser, validateParams(complaintIdParamSchema), supportComplaint);
 router.post('/:id/send-tracking-email', authenticateUser, validateParams(complaintIdParamSchema), validateBody(trackingEmailSchema), sendComplaintTrackingEmail);
 router.post('/:id/respond-info', authenticateUser, validateParams(complaintIdParamSchema), complaintUpload, validateUploadedFiles, respondToInfoRequest);
 

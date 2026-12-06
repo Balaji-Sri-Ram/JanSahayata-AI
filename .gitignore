@@ -49,3 +49,6 @@ server/uploads/tts/*
 # Datasets (large media & annotations)
 Datasets/
 
+# Local agent tooling
+.agents/
+

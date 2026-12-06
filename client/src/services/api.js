@@ -111,8 +111,24 @@ export const citizenApi = {
   deleteComplaint: (id) => {
     return api.delete(`/complaints/${id}`);
   },
-  verifyResolution: (id, feedback = 'Resolved satisfactorily') => {
-    return api.post(`/complaints/${id}/verify-resolution`, { feedback });
+  verifyResolution: (id, feedback = 'Resolved satisfactorily', rating = null) => {
+    return api.post(`/complaints/${id}/verify-resolution`, {
+      feedback,
+      ...(rating ? { rating } : {}),
+    });
+  },
+  escalateComplaint: (id, reason = '') => {
+    return api.post(`/complaints/${id}/escalate`, { reason });
+  },
+  getNearbyComplaints: (paramsOrLat, lng, category = '') => {
+    const params =
+      typeof paramsOrLat === 'object' && paramsOrLat !== null
+        ? paramsOrLat
+        : { lat: paramsOrLat, lng, ...(category ? { category } : {}) };
+    return api.get('/complaints/nearby', { params });
+  },
+  supportComplaint: (id) => {
+    return api.post(`/complaints/${id}/support`);
   },
   disputeResolution: (id, formData) => {
     return api.post(`/complaints/${id}/dispute`, formData, {

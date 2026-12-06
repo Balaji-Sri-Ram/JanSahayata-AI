@@ -12,14 +12,18 @@ import {
   FileCheck,
   UserCheck,
   Mail,
-  PhoneCall
+  PhoneCall,
+  KeyRound,
+  Bell
 } from 'lucide-react';
 import { citizenApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
+import SlaBadge from '../../components/SlaBadge';
 import CitizenEmailChangeModal from '../../components/CitizenEmailChangeModal';
+import ChangePasswordModal from '../../components/ChangePasswordModal';
 
 export default function CitizenDashboard() {
   const { user } = useAuth();
@@ -27,6 +31,7 @@ export default function CitizenDashboard() {
   const [complaints, setComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showEmailModal, setShowEmailModal] = useState(false);
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
 
   useEffect(() => {
     fetchCitizenData();
@@ -55,6 +60,21 @@ export default function CitizenDashboard() {
     ...infoRequestedComplaints.map(c => ({ ...c, _actionType: 'info' })),
     ...awaitingVerification.filter(c => !c.pendingInfoRequest?.isPending).map(c => ({ ...c, _actionType: 'verify' })),
   ];
+
+  const recentOfficerUpdates = complaints
+    .flatMap((c) =>
+      (c.progressUpdates || []).map((u) => ({
+        complaintId: c.complaintId,
+        category: c.category,
+        status: u.status,
+        message: u.message,
+        timestamp: u.timestamp,
+        officerName: u.officer?.name || 'Department Officer',
+      }))
+    )
+    .filter((u) => u.timestamp)
+    .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
+    .slice(0, 3);
 
   const getTimeGreeting = () => {
     const hour = new Date().getHours();
@@ -88,6 +108,15 @@ export default function CitizenDashboard() {
             >
               <Mail className="w-3 h-3 text-[#0b2545]" />
               <span>Change Email Address (OTP)</span>
+            </button>
+            <span>•</span>
+            <button
+              type="button"
+              onClick={() => setShowPasswordModal(true)}
+              className="text-[#0b2545] hover:text-[#e86100] font-semibold underline inline-flex items-center gap-1"
+            >
+              <KeyRound className="w-3 h-3 text-[#0b2545]" />
+              <span>Change Password</span>
             </button>
           </div>
         </div>
@@ -253,6 +282,12 @@ export default function CitizenDashboard() {
                   <StatusBadge status={c.status} size="sm" />
                 </div>
 
+                {c.slaDueAt && !['Resolved', 'Closed'].includes(c.status) && (
+                  <div>
+                    <SlaBadge slaDueAt={c.slaDueAt} status={c.status} />
+                  </div>
+                )}
+
                 <div>
                   <h3 className="text-xs font-bold text-slate-900 truncate">
                     {c.category}
@@ -278,10 +313,48 @@ export default function CitizenDashboard() {
         )}
       </div>
 
+      {/* Recent Department Updates Feed */}
+      {recentOfficerUpdates.length > 0 && (
+        <div className="gov-card p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <Bell className="w-4 h-4 text-blue-700" />
+            <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+              Recent Activity & Department Updates
+            </h2>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {recentOfficerUpdates.map((item, idx) => (
+              <Link
+                key={`${item.complaintId}-${idx}`}
+                to={`/complaint/${item.complaintId}`}
+                className="py-2.5 flex items-start justify-between gap-3 hover:bg-slate-50 px-2 -mx-2 rounded-lg transition-colors"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[11px] font-bold text-blue-900">{item.complaintId}</span>
+                    <StatusBadge status={item.status} size="sm" />
+                  </div>
+                  <p className="text-xs text-slate-700 truncate mt-0.5">{item.message}</p>
+                </div>
+                <span className="text-[10px] text-slate-400 font-mono shrink-0">
+                  {new Date(item.timestamp).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Citizen Email Change Modal */}
       <CitizenEmailChangeModal
         isOpen={showEmailModal}
         onClose={() => setShowEmailModal(false)}
+      />
+
+      {/* Citizen Change Password Modal */}
+      <ChangePasswordModal
+        isOpen={showPasswordModal}
+        onClose={() => setShowPasswordModal(false)}
       />
 
     </div>

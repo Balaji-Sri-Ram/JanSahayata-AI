@@ -191,7 +191,12 @@ export const updateComplaintSchema = z.object({
 });
 
 export const verifyResolutionSchema = z.object({
-  feedback: z.string().trim().max(1000).optional()
+  feedback: z.string().trim().max(1000).optional(),
+  rating: z.number().int().min(1).max(5).optional()
+});
+
+export const escalateByCitizenSchema = z.object({
+  reason: z.string().trim().max(1000).optional()
 });
 
 export const disputeResolutionSchema = z.object({

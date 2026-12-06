@@ -124,6 +124,41 @@ This file tracks all security audit findings, implemented fixes, verification re
 
 ---
 
+## Entry 5 — 2026-12-06: Capstone Hardening, Public Tracking PII Redaction, Auth Uploads & Refactoring
+
+### 1. What Changed
+- **Atomic Complaint ID Generation (`server/models/Counter.js`, `server/models/Complaint.js`):**
+  - Replaced `countDocuments() + 1` with an atomic `Counter` model using `findOneAndUpdate` with `$inc` and `upsert: true`, keyed per prefix and year (`complaint:JNS:YYYY`), eliminating race conditions and ID reuse after deletes while preserving the `PREFIX-YEAR-000001` format and unique index.
+- **Public Tracking PII Redaction (`server/controllers/complaints/trackingController.js`):**
+  - Added `sanitizePublicProgressMessage` to strip email addresses, phone numbers, and street/complaint addresses from public `progressUpdates` messages on `GET /api/complaints/track/:id` (keeping public lookup by complaint ID only per user preference).
+- **Authenticated `/uploads` Route (`server/app.js`, `client/src/components/AuthenticatedMedia.jsx`, `Timeline.jsx`, `ComplaintDetails.jsx`, `StaffComplaintDetail.jsx`, `RailwayComplaintDetail.jsx`):**
+  - Replaced public `express.static('/uploads')` with an authenticated handler (`authenticateUser`) that resolves the owning `Complaint` from stored media paths and authorizes only the complaint owner, matching department `EMPLOYEE`, or `SUPER_ADMIN` (`403` otherwise, `401` unauthenticated), while preserving `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'`, and `Content-Disposition` headers.
+  - Added `AuthenticatedMedia.jsx` on the client to fetch protected `/uploads` media as Blobs with the `Authorization` header.
+- **Reverse Proxy Trust & Unused Config Cleanup (`server/app.js`, `server/.env.example`):**
+  - Added `app.set('trust proxy', ...)` driven by `TRUST_PROXY` (default `false` in development) so IP-based rate limiters operate accurately behind reverse proxies.
+  - Removed unused `AI_SERVICE_URL` from `server/.env.example`.
+- **JWT Storage Trade-off Documentation (`localStorage` vs. `httpOnly` Cookie):**
+  - Kept the 2-hour JWT expiry (`JWT_EXPIRES_IN = '2h'`) and `tokenVersion` server-side revocation with `localStorage` + `Authorization: Bearer` transport rather than migrating to `httpOnly` cookies in this release (avoiding invasive cross-origin cookie/CSRF refactoring without `cookie-parser`).
+  - **Trade-off:** `localStorage` is readable by same-origin JavaScript if an XSS vulnerability were introduced, whereas `httpOnly` cookies are inaccessible to JS but require CSRF tokens and `SameSite`/`Secure` cross-origin configuration. Mitigated via `helmet` security headers, strict CORS allowlisting, Zod input validation, `express-mongo-sanitize`, and 2-hour token expiry. Migrating to `httpOnly` cookies + CSRF protection is documented under Future Work.
+- **Client Bundle Optimization (`client/public/`, `client/src/pages/admin/AdminHotspotMap.jsx`):**
+  - Removed duplicate `geoBoundariesStates.json` (924 KB), moved `telangana_districts.json` (6.0 MB) and `geoBoundariesAllStates.json` (923 KB) to `client/public/`, and updated `AdminHotspotMap.jsx` to lazy-load `/geoBoundariesAllStates.json` via `fetch`.
+  - Eliminated the `geoBoundariesAllStates` JS bundle chunk (`858.82 kB` / `305.39 kB` gzip → `0 kB` in JS bundle).
+- **Modular Code Refactoring (No Behavior Change):**
+  - Split `authController.js` into `server/services/authService.js` and `server/controllers/auth/` (`loginController.js`, `otpController.js`, `emailChangeController.js`).
+  - Split `complaintController.js` into `server/controllers/complaints/` (`complaintHelpers.js`, `citizenComplaintController.js`, `trackingController.js`, `aiComplaintController.js`, `railwayComplaintController.js`).
+  - Split `LanguageContext.jsx` into lazy-loaded `client/src/locales/*.json` files (reducing main `index.js` chunk from `978.16 kB` to `874.19 kB`).
+  - Split `AdminDashboard.jsx` and `AdminHotspotMap.jsx` helper/modal/tab components into `client/src/pages/admin/components/`.
+- **Seed Data, Tooling & CI (`server/seed.js`, `.gitignore`, `.github/workflows/ci.yml`):**
+  - Replaced personal names and phone numbers in `server/seed.js` with fictional demo identities and `+91 90000 000xx` numbers.
+  - Deleted `.agents/rules/auto-push-github.md` and added `.agents/` to `.gitignore`.
+  - Added `.github/workflows/ci.yml` to run `cd server && npm test` and `cd client && npm run build` on push and pull requests.
+
+### 2. Verification
+- `cd server && npm test`: **12/12** Jest tests passed across **2 suites** (`tests/security.test.js`: 9 tests including concurrent ID uniqueness, public tracking PII redaction, and authenticated `/uploads` 401/403/200 checks; `tests/lifecycle.test.js`: 3 tests covering create → officer status update → resolve → citizen verify, citizen dispute, and role/department RBAC).
+- `cd client && npm run build`: Vite production build succeeded cleanly (`index` chunk `874.19 kB` / `224.40 kB` gzip; `AdminHotspotMap` `172.55 kB` / `54.37 kB` gzip; 12 lazy locale chunks).
+
+---
+
 ## Template for Future Entries
 
 ```markdown

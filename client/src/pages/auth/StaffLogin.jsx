@@ -209,6 +209,7 @@ export default function StaffLogin() {
     setIdentifier(emailVal);
     setPassword(passVal);
     setError(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handlePasswordResetSuccess = (resetIdentifier) => {

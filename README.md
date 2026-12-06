@@ -1,12 +1,12 @@
-# JanSahayata AI — Citizen–Government Grievance Mediation Platform (MVP)
+# JanSahayata AI — Citizen–Government Grievance Mediation Platform
 
-An AI-powered, multi-department Civic & Railway Grievance Redressal Platform built in alignment with Government of India digital governance standards (CPGRAMS / JanSahayata). Connecting citizens directly with government departments (Railways, Municipal Corporation, Water Supply & Sewerage, PWD, Electricity Board) through multi-modal grievance reporting, automated LLM categorization, YOLOv8 computer vision detection, and transparent officer resolution workflows.
+An AI-assisted, multi-department Civic & Railway Grievance Redressal Platform built in alignment with Government of India digital governance standards (CPGRAMS / JanSahayata). The platform connects citizens with government departments (Railways, Municipal Corporation, Water Supply & Sewerage, PWD, Electricity Board, Public Health, Education, Transport) through multi-modal grievance reporting, automated LLM categorization, simulated category-mapped object detection previews, and role-based officer resolution workflows.
 
 ---
 
 ## Architecture Overview
 
-```
+```text
                       CITIZEN & USER ACCESS (WEB PORTAL)
                                        │
             ┌──────────────────────────┴──────────────────────────┐
@@ -24,8 +24,8 @@ An AI-powered, multi-department Civic & Railway Grievance Redressal Platform bui
             ▼                          ▼                          ▼
      [Citizen Portal]          [Staff / Officer]          [Super Admin Hub]
     • Submit Grievances       • Department Inbox         • Officer Approvals
-    • Track Timeline          • Verify & Action          • Email Change Logs
-    • Dispute Resolution      • Site Inspection Proofs   • Platform Analytics
+    • Track Status              • Verify & Action          • Email Change Logs
+    • Dispute Resolution      • Site Inspection Proofs   • Hotspot Map & Analytics
             │                          │                          │
             └──────────────────────────┼──────────────────────────┘
                                        │ REST APIs & Multipart Uploads (JWT Protected)
@@ -39,10 +39,11 @@ An AI-powered, multi-department Civic & Railway Grievance Redressal Platform bui
          ▼                             ▼                             ▼
 ┌─────────────────┐           ┌──────────────────┐          ┌──────────────────┐
 │ MongoDB Database│           │ AI Orchestration │          │ Communications   │
-│ • Users & Roles │           │ • Gemini 1.5 API │          │ • Nodemailer     │
+│ • Users & Roles │           │ • Gemini 3.5/3.8 │          │ • Nodemailer     │
 │ • Complaints    │           │ • OpenRouter API │          │   (Gmail SMTP)   │
-│ • Audit Logs    │           │ • YOLOv8 Vision  │          │ • OTP Dispatch   │
-│ • Email Requests│           │ • Fallback Engine│          │   (Email/SMS/WA) │
+│ • Counters      │           │ • Simulated CV   │          │ • Real Email OTP │
+│ • Audit Logs    │           │   (Category Map) │          │ • Simulated SMS/ │
+│ • Email Requests│           │ • Whisper STT/TTS│          │   WhatsApp OTP   │
 └─────────────────┘           └──────────────────┘          └──────────────────┘
 ```
 
@@ -52,49 +53,42 @@ An AI-powered, multi-department Civic & Railway Grievance Redressal Platform bui
 
 ### 1. Citizen Portal
 - **Multi-Modal Grievance Reporting (`/report`)**:
-  - **Text Description**: Raw input formalized automatically by AI.
-  - **Browser Voice Recorder & Whisper STT**: Real-time microphone audio capture with waveform visualizer, playback, re-recording, and OpenAI Whisper speech-to-text transcription (`/api/ai/transcribe`).
-  - **AI Voice Assistance Helpline (`/voice-helpline`)**: Interactive telephone keypad, live call status panel, transcript viewer, and guided voice grievance intake state machine.
-  - **Image & Video Evidence**: Drag-and-drop file upload with simulated YOLO computer vision bounding box detection.
-  - **One-Click Geolocation**: HTML5 GPS capture for auto-tagging incident coordinates and nearest landmarks.
+  - **Text Description**: Raw citizen input formalized automatically by LLM with a 3,000-character limit.
+  - **Browser Voice Recorder & Whisper STT**: Real-time microphone audio capture with playback, re-recording, and speech-to-text transcription (`/api/ai/transcribe`).
+  - **AI Voice Assistance Helpline (`/voice-helpline`)**: Interactive telephone keypad, live call status panel, transcript viewer, and guided voice grievance intake state machine with Gemini TTS audio synthesis.
+  - **Image & Video Evidence**: Drag-and-drop file upload with magic-byte MIME validation and simulated category-to-label bounding box previews.
+  - **One-Click Geolocation**: HTML5 GPS capture for auto-tagging incident coordinates.
   - **AI Formulation Card**: Gemini-powered automatic formalization converting informal complaints into structured official grievance statements.
-  - **Category & Urgency Classification**: Auto-selection with manual override across 10+ civic & railway categories and urgency tiers (Low, Medium, High, Critical).
-  - **Unique Grievance Tracking**: Formats official reference IDs (e.g., `RLY-2026-000001`, `MUN-2026-000002`).
-- **Grievance Tracking, Editing & Verification (`/my-complaints`, `/complaint/:id`)**:
-  - Filter by Active, In Progress, Resolved, Disputed, and Escalated statuses.
-  - Edit or withdraw/delete pending citizen complaints directly from the complaint detail view.
-  - Interactive multi-stage timeline showing officer assignment, inspection notes, and timestamped actions.
-  - **Resolution Verification Loop**: When marked *Resolved* by an officer, the citizen must inspect and verify:
-    - **Accept**: Closes the grievance.
-    - **Dispute**: Re-opens grievance with mandatory dispute notes and photographic proof.
+  - **Atomic Reference IDs**: Generates race-safe sequential IDs via an atomic MongoDB counter (e.g., `JNS-2026-000001`).
+- **Grievance Tracking, Editing & Verification (`/my-complaints`, `/track`, `/complaint/:id`)**:
+  - Public tracking (`GET /api/complaints/track/:id`) returns only non-PII status fields and strips emails, phone numbers, and addresses from public progress messages.
+  - Edit or delete pending citizen complaints (`Submitted` / `Under Review` stages).
+  - **Resolution Verification Loop**: When marked *Resolved* by an officer, the citizen can inspect proof media (served via authenticated `/uploads`) and either **Accept** (`Closed`) or **Dispute** (`Disputed`).
 
 ### 2. Department Officer & Railway Dashboard (`/staff/dashboard`, `/railway-dashboard`)
-- **Department Action Hub**: Live breakdown of departmental workload, urgent cases, and overdue complaints.
-- **Complaint Inspector**: Side-by-side view of citizen raw complaint vs AI formalized statement, uploaded media, and detected objects.
+- **Department Action Hub**: Live breakdown of departmental workload, urgent cases, SLA deadlines, and overdue complaints scoped strictly to the officer's department.
+- **Complaint Inspector**: Side-by-side view of citizen raw complaint vs. AI formalized statement, authenticated uploaded media, and simulated detection metadata.
 - **Action Execution**:
-  - Update progress stages (Under Review, In Progress, Scheduled).
-  - Add internal field inspection notes and attach on-site proof photos.
-  - **Mark as Resolved Modal**: Requires resolution report summary and proof photo.
-  - **Department Escalation**: Elevates critical safety and unresolved issues to higher oversight cells (e.g., DRM Safety Cell).
+  - Enforced status state machine (`Submitted` → `Under Review` → `Accepted` → `In Progress` → `Resolved`).
+  - On-site resolution proof upload with Haversine geo-distance verification (`proofVerification`).
+  - **Department Escalation**: Elevates critical safety and unresolved issues to higher oversight cells.
 
 ### 3. Super Admin Portal (`/admin/dashboard`)
 - **System Overview**: High-level platform statistics, departmental distribution metrics, and unresolved grievance escalations.
-- **Hotspot Clustering Map (`/admin/dashboard?tab=hotspots`)**: Interactive India-wide and state/district boundary hotspot visualization using geospatial clustering (Leaflet / optional Google Maps).
+- **Hotspot Clustering Map (`/admin/dashboard?tab=hotspots`)**: Interactive India-wide and state/district boundary hotspot visualization using geospatial clustering (Leaflet / optional Google Maps) with lazy-loaded GeoJSON boundaries from `client/public/`.
 - **Staff & Officer Management**: Register, activate, or deactivate department officers and assign jurisdictional categories.
 - **Official Email Change Approvals**: Review and approve/reject official email address change requests submitted by officers.
-- **Audit Logging**: Comprehensive chronological trail of system-wide actions for transparency.
+- **Audit Logging**: Chronological trail of system-wide actions (`AuditLog`).
 
 ### 4. Multilingual & Accessibility Support
-- **22 Indian Languages**: Built-in instant switching across official Indian languages (Hindi, English, Telugu, Bengali, Tamil, Marathi, Gujarati, Kannada, Malayalam, Odia, Punjabi, Urdu, etc.) through `LanguageContext`.
-- **National Identity Design**: Compliant with Government of India design standards featuring the State Emblem of India and the National Tricolor.
+- **22 Scheduled Indian Languages + English**: Instant switching via `LanguageContext` with lazy-loaded JSON locale bundles under `client/src/locales/` and optional Google Translate engine synchronization.
 
 ### 5. Security & Official Communications
-- **Role-Based Authentication (RBAC)**: Distinct permissions for Citizens, Department Staff, and Super Admins powered by JSON Web Tokens (JWT).
-- **Account Lockout Protection**: Automatic tracking of failed login attempts (`failedLoginAttempts`, `lockUntil`) to mitigate brute-force attacks.
-- **Government OTP Verification**:
-  - Multi-channel OTP verification (Email via Gmail SMTP, SMS, and WhatsApp simulation).
-  - Mandatory OTP validation for citizen registration, password changes, and forgot-password recovery (`/api/auth/forgot-password/*`).
-  - First-time login mandatory password reset workflow for department officers.
+- **Role-Based Authentication (RBAC)**: Distinct permissions for `CITIZEN`, `EMPLOYEE`, and `SUPER_ADMIN` powered by short-lived JWTs (`2h` expiry) with `tokenVersion` revocation.
+- **Account Lockout Protection**: 5-attempt / 15-minute account lockout (`failedLoginAttempts`, `lockUntil`).
+- **OTP Verification**:
+  - **Email OTP**: Real SMTP dispatch via Nodemailer (Gmail SMTP) with SHA-256 hashed OTPs, `crypto.timingSafeEqual`, 5-attempt cap, and 10-minute expiry.
+  - **SMS / WhatsApp OTP**: Simulated in `messagingService.js` for development/demonstration (not connected to a live SMS/WhatsApp gateway).
 
 ---
 
@@ -102,157 +96,163 @@ An AI-powered, multi-department Civic & Railway Grievance Redressal Platform bui
 
 ### Frontend (`client/`)
 - **Framework**: React 18.3 (Single Page Application)
-- **Tooling & Bundler**: Vite 6.0
+- **Tooling & Bundler**: Vite 6.4
 - **Styling**: Tailwind CSS v3, PostCSS, Autoprefixer
-- **Routing**: React Router v6
+- **Routing**: React Router v7
 - **Icons**: Lucide React
-- **API Client**: Axios
-- **State & Context**: AuthContext, LanguageContext (22 languages), ToastContext
+- **API Client**: Axios (with auth interceptors and authenticated Blob media fetching)
+- **State & Context**: `AuthContext`, `LanguageContext` (lazy-loaded `locales/*.json`), `ToastContext`
 
 ### Backend (`server/`)
 - **Runtime**: Node.js (ES Modules)
 - **Server Framework**: Express.js 4.21
 - **Database & ODM**: MongoDB with Mongoose 8.9
-- **Authentication**: JSON Web Tokens (`jsonwebtoken`), `bcryptjs`
-- **File Uploads**: Multer (multi-part support for images, videos, audio)
-- **Email Notifications**: Nodemailer (Gmail SMTP dispatch for official government alerts & OTPs)
-- **Logging & Utilities**: Morgan, UUID, Dotenv, CORS
+- **Authentication & Security**: `jsonwebtoken`, `bcryptjs`, `helmet`, `cors`, `express-rate-limit`, `express-mongo-sanitize`, `zod`
+- **File Uploads**: `multer` + `file-type` (magic-byte verification)
+- **Email Notifications**: `nodemailer` (Gmail SMTP)
+- **Testing**: Jest 30, Supertest 7, `mongodb-memory-server`
 
-### AI & Machine Learning Services
-- **Generative AI / LLM**: Google Gemini API (`gemini-1.5-flash`) with OpenRouter fallback and a heuristic rule-based engine.
-- **Computer Vision**: YOLOv8 dataset integration (`Datasets/Pothole Dataset`) with bounding box preview.
-- **Speech-to-Text**: Local Python Whisper transcription bridge (`server/services/ai/whisper_transcribe.py`) wired to `/api/ai/transcribe`.
+### AI & Speech Services (`server/services/ai/`)
+- **Generative AI / LLM (`aiService.js`)**: Google Gemini API (`gemini-3.5-flash-lite`, `gemini-3.8-flash`, `gemini-flash-latest`) with OpenRouter fallback (`google/gemini-2.0-flash-001`, `openai/gpt-4o-mini`) and a deterministic rule-based fallback engine.
+- **Computer Vision (`aiService.detectObjects`)**: Currently returns **simulated detections** from a fixed category-to-label mapping (`Simulated CV`). The `Datasets/Pothole Dataset/` directory holds reference YOLO-annotated imagery for future model training.
+- **Speech-to-Text (`aiService.transcribeAudio`)**: OpenAI Whisper API (`whisper-1`), local Python Whisper (`whisper_transcribe.py`), Gemini multimodal audio (`gemini-3.5-flash-lite`, `gemini-3.8-flash`, `gemini-flash-latest`), or simulated fallback.
+- **Text-to-Speech (`ttsService.js`)**: Gemini TTS (`gemini-2.5-flash-preview-tts`, `gemini-2.5-pro-preview-tts`) with local fallback.
+
+---
+
+## Security Features
+
+Key security controls are implemented and verified by automated integration tests; see [SECURITY_PROGRESS.md](SECURITY_PROGRESS.md) for the full audit trail and architectural trade-offs:
+- Atomic complaint ID generation (`Counter` model) and PII redaction on the public tracking endpoint.
+- Authenticated `/uploads` route enforcing owner, matching department officer, or `SUPER_ADMIN` authorization with `nosniff`, `Content-Security-Policy: default-src 'none'`, and `Content-Disposition` headers.
+- Magic-byte upload validation (`file-type`), strict MIME allowlists, and per-type size caps.
+- Configurable `TRUST_PROXY` setting for accurate IP rate limiting behind reverse proxies.
+- `JWT_SECRET` startup enforcement, 2-hour JWT expiry, `tokenVersion` revocation, 5-attempt login lockout, and SHA-256 hashed OTPs.
 
 ---
 
 ## Directory Structure
 
 ```text
-CAPSTONE/
+JanSahayata-AI/
+├── .github/
+│   └── workflows/
+│       └── ci.yml                        # GitHub Actions CI (server tests + client build)
 ├── client/                               # React 18 + Vite Frontend
-│   ├── public/                           # Static geoJSON boundaries & map assets
+│   ├── public/                           # Static GeoJSON boundaries & voice prompts
+│   │   ├── geoBoundaries-IND-ADM1.geojson
+│   │   ├── geoBoundariesAllStates.json   # Lazy-loaded by AdminHotspotMap
+│   │   └── telangana_districts.json      # Moved out of src/ for bundle optimization
 │   ├── src/
-│   │   ├── components/                   # Shared UI Components
-│   │   │   ├── helpline/                 # AI Voice Helpline keypad, transcript & status
-│   │   │   ├── AudioRecorder.jsx         # Browser audio recorder with Whisper STT
-│   │   │   ├── ChangePasswordModal.jsx   # Password change modal
-│   │   │   ├── CitizenEmailChangeModal.jsx # Citizen email update with OTP
-│   │   │   ├── EmblemLogo.jsx            # State Emblem of India
-│   │   │   ├── FirstTimePasswordResetModal.jsx # Officer first-time login modal
-│   │   │   ├── Footer.jsx                # Government portal footer
-│   │   │   ├── ForgotPasswordModal.jsx   # OTP-based forgot password recovery modal
-│   │   │   ├── Header.jsx                # Main navigation & language selector
-│   │   │   ├── ImageUploadPreview.jsx    # Photo/video drag-and-drop preview
-│   │   │   ├── IndianFlag.jsx            # Indian tricolor SVG component
-│   │   │   ├── LanguageDropdown.jsx      # 22-language switcher
-│   │   │   ├── OfficerEmailChangeModal.jsx # Officer email request modal
-│   │   │   ├── OtpInput.jsx              # Multi-digit OTP input component
-│   │   │   ├── ProtectedRoute.jsx        # Role-based route guard
-│   │   │   ├── StatusBadge.jsx           # Grievance status badge
+│   │   ├── components/
+│   │   │   ├── helpline/                 # AI Voice Helpline keypad, transcript & orb
+│   │   │   ├── AuthenticatedMedia.jsx    # Blob-fetched authenticated /uploads media
 │   │   │   ├── Timeline.jsx              # Status progression timeline
-│   │   │   └── UrgencyBadge.jsx          # Urgency indicator chip
-│   │   ├── context/                      # React Context Providers
-│   │   │   ├── AuthContext.jsx           # User session & role management
-│   │   │   ├── LanguageContext.jsx       # 22 Indian languages dictionary
-│   │   │   └── ToastContext.jsx          # Global toast notification provider
+│   │   │   └── ...                       # Modals, badges, header, footer, route guards
+│   │   ├── context/
+│   │   │   ├── AuthContext.jsx
+│   │   │   ├── LanguageContext.jsx       # Lazy-loading locale provider
+│   │   │   └── ToastContext.jsx
+│   │   ├── locales/                      # Per-language JSON translation files (13 locales)
 │   │   ├── pages/
-│   │   │   ├── admin/                    # Admin Dashboard, Hotspot Map & GeoData
+│   │   │   ├── admin/
+│   │   │   │   ├── components/           # Split modals, activity tab & map helpers
+│   │   │   │   ├── AdminDashboard.jsx
+│   │   │   │   └── AdminHotspotMap.jsx
 │   │   │   ├── auth/                     # Citizen & Staff Login / Register
-│   │   │   ├── citizen/                  # Home, Report, Voice Helpline, My Complaints
-│   │   │   ├── railway/                  # Railway Specific Dashboard
-│   │   │   └── staff/                    # Department Staff Inbox & Detail
-│   │   ├── services/
-│   │   │   ├── api.js                    # Axios API configuration & intercepts
-│   │   │   ├── helplineStateMachine.js   # Interactive IVR helpline flow controller
-│   │   │   └── voiceService.js           # Speech synthesis & voice recognition helpers
-│   │   ├── utils/
-│   │   │   └── locationUtils.js          # Geolocation & territory resolution helpers
-│   │   ├── App.jsx                       # Master route tree
-│   │   ├── index.css                     # Global styles & Tailwind directives
-│   │   └── main.jsx                      # React application entry point
-│   ├── .env.example                      # Template for frontend environment variables
-│   ├── tailwind.config.js
+│   │   │   ├── citizen/                  # Home, Report, Track, Details, Voice Helpline
+│   │   │   ├── railway/                  # Railway Department Dashboard & Detail
+│   │   │   └── staff/                    # Department Staff Inbox, Map & Detail
+│   │   └── services/
+│   │       └── api.js                    # Axios instance & endpoint wrappers
 │   └── vite.config.js
-│
 ├── server/                               # Node.js + Express Backend
 │   ├── config/
 │   │   ├── db.js                         # MongoDB connection handler
-│   │   └── departments.js                # Department registry configuration
+│   │   ├── departments.js                # Department registry configuration
+│   │   └── security.js                   # JWT_SECRET validation & expiry config
 │   ├── controllers/
-│   │   ├── adminController.js            # Admin metrics & officer approvals
-│   │   ├── authController.js             # RBAC auth, login, OTP dispatch
-│   │   ├── complaintController.js        # Complaint CRUD & citizen workflows
-│   │   └── staffController.js            # Department officer complaint actions
+│   │   ├── auth/                         # Split login, OTP & email-change controllers
+│   │   ├── complaints/                   # Split citizen, tracking, AI & railway controllers
+│   │   ├── adminController.js
+│   │   ├── authController.js             # Barrel re-exports
+│   │   ├── complaintController.js        # Barrel re-exports
+│   │   └── staffController.js
 │   ├── middleware/
-│   │   └── upload.js                     # Multer storage configuration
+│   │   ├── auth.js                       # JWT verification & RBAC guards
+│   │   ├── rateLimiters.js               # IP & account rate limiters
+│   │   ├── upload.js                     # Multer + magic-byte validation
+│   │   └── validate.js                   # Zod request validation schemas
 │   ├── models/
-│   │   ├── AuditLog.js                   # System audit logs schema
-│   │   ├── Complaint.js                  # Grievance complaint schema
-│   │   ├── EmailChangeRequest.js         # Officer email approval requests
-│   │   └── User.js                       # User & staff authentication schema
-│   ├── routes/
-│   │   ├── adminRoutes.js                # Super Admin API endpoints
-│   │   ├── aiRoutes.js                   # AI analysis endpoints
-│   │   ├── authRoutes.js                 # Authentication & OTP routes
-│   │   ├── complaintRoutes.js            # Citizen complaint routes
-│   │   ├── railwayRoutes.js              # Railway specific endpoints
-│   │   └── staffRoutes.js                # Staff grievance processing routes
+│   │   ├── AuditLog.js
+│   │   ├── Complaint.js
+│   │   ├── Counter.js                    # Atomic sequence counter for complaint IDs
+│   │   ├── EmailChangeRequest.js
+│   │   └── User.js
+│   ├── routes/                           # Express route definitions
 │   ├── services/
-│   │   ├── ai/
-│   │   │   ├── aiService.js              # Gemini/OpenRouter & YOLO vision bridge
-│   │   │   └── whisper_transcribe.py     # Local Python Whisper STT worker
-│   │   ├── emailService.js               # Nodemailer Gmail SMTP OTP service
-│   │   └── messagingService.js           # Multi-channel notification bridge
-│   ├── uploads/                          # Stored media (images, videos, audio)
-│   ├── .env.example                      # Template for backend environment variables
-│   ├── seed.js                           # Database seeder for demo accounts & data
-│   └── server.js                         # Express application entry point
-│
+│   │   ├── ai/                           # aiService.js, ttsService.js, whisper_transcribe.py
+│   │   ├── authService.js                # OTP hashing, lockout constants, JWT signing
+│   │   ├── emailService.js               # Nodemailer Gmail SMTP dispatch
+│   │   └── messagingService.js           # Simulated SMS/WhatsApp OTP bridge
+│   ├── tests/
+│   │   ├── lifecycle.test.js             # Lifecycle & RBAC integration tests
+│   │   └── security.test.js              # Security & upload regression suite
+│   ├── app.js                            # Express app, Helmet, CORS, auth uploads
+│   ├── seed.js                           # Demo database seeder (env/random passwords)
+│   └── server.js                         # HTTP server entrypoint
 ├── Datasets/
-│   └── Pothole Dataset/                  # YOLO annotated computer vision dataset
+│   └── Pothole Dataset/                  # Reference YOLO-annotated dataset
+├── SECURITY_PROGRESS.md                  # Security audit & change log
 └── README.md
 ```
 
 ---
-## Quick Start & Verification
 
-Create a `.env` file in the `server/` directory:
+## Environment Variables
 
-```env
-PORT=5001
-MONGODB_URI=mongodb://127.0.0.1:27017/grievance_platform
-CLIENT_URL=http://localhost:5173
-NODE_ENV=development
+### Backend (`server/.env`)
 
-# LLM Configuration (Google Gemini / OpenRouter)
-GEMINI_API_KEY=your_gemini_api_key_here
-OPENROUTER_API_KEY=your_openrouter_api_key_here
-LLM_PROVIDER=auto
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `PORT` | No | `5001` | Express server port |
+| `MONGODB_URI` | Yes | `mongodb://127.0.0.1:27017/grievance_platform` | MongoDB connection string |
+| `CLIENT_URL` | Yes | `http://localhost:5173` | Comma-separated allowed CORS origins |
+| `NODE_ENV` | No | `development` | Environment (`development`, `production`, `test`) |
+| `TRUST_PROXY` | No | `false` | Express `trust proxy` setting (`false`, `true`, hop count e.g. `1`) |
+| `JWT_SECRET` | Yes | — | Signing secret (minimum 32 characters; server exits if missing) |
+| `GEMINI_API_KEY` | No | — | Google Gemini API key for LLM, audio & TTS |
+| `OPENROUTER_API_KEY` | No | — | OpenRouter API key (fallback LLM) |
+| `LLM_PROVIDER` | No | `auto` | LLM provider priority (`gemini`, `openrouter`, `auto`) |
+| `SUPER_ADMIN_EMAIL` | No | `admin@jansahayata.gov.in` | Seeded Super Admin email |
+| `SUPER_ADMIN_PASSWORD` | No | Random | Seeded Super Admin password (generated if omitted) |
+| `SEED_OFFICER_PASSWORD` | No | Random | Seeded officer password (generated if omitted) |
+| `SEED_CITIZEN_PASSWORD` | No | Random | Seeded demo citizen password (generated if omitted) |
+| `GMAIL_USER` | No | — | Gmail address for SMTP OTP and notification emails |
+| `GMAIL_APP_PASSWORD` | No | — | Gmail 16-character App Password |
 
-# Security & Authentication
-JWT_SECRET=your_jwt_secret_key_here
-SUPER_ADMIN_EMAIL=admin@jansahayata.gov.in
-SUPER_ADMIN_PASSWORD=Admin@JanSahayata2026!
+### Frontend (`client/.env`)
 
-# Official Government Email & OTP Dispatch (Gmail SMTP)
-GMAIL_USER=your_email@gmail.com
-GMAIL_APP_PASSWORD=your_16_char_google_app_password
-```
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `VITE_API_URL` | No | `http://localhost:5001/api` | Backend API base URL |
+| `VITE_GOOGLE_MAPS_API_KEY` | No | — | Optional Google Maps JS API key (falls back to Leaflet) |
 
 ---
 
 ## Getting Started
 
 ### 1. Prerequisites
-- [Node.js](https://nodejs.org/) (v18.0 or higher)
+- [Node.js](https://nodejs.org/) (v18.0 or higher; CI runs Node 20)
 - [MongoDB](https://www.mongodb.com/) (running locally on port 27017 or MongoDB Atlas connection URI)
 
 ### 2. Backend Setup
 ```bash
 cd server
+cp .env.example .env   # Fill in JWT_SECRET (32+ chars) and MongoDB URI
 npm install
 
-# Seed the database with demo users, officers, and complaints
+# Seed the database with fictional demo users, officers, and complaints
 npm run seed
 
 # Start development server
@@ -260,9 +260,7 @@ npm run dev
 # Backend runs on http://localhost:5001
 ```
 
-
-
-### 3. Start Frontend Client
+### 3. Frontend Setup
 ```bash
 cd client
 cp .env.example .env   # Optional: configure VITE_API_URL or VITE_GOOGLE_MAPS_API_KEY
@@ -273,3 +271,48 @@ npm run dev
 # Frontend runs on http://localhost:5173
 ```
 
+---
+
+## How to Run Tests
+
+Backend integration and security tests use Jest, Supertest, and `mongodb-memory-server` (no external MongoDB instance required):
+
+```bash
+cd server
+npm test
+```
+
+Frontend production build verification:
+
+```bash
+cd client
+npm run build
+```
+
+Both checks run automatically on push and pull requests to `main` via `.github/workflows/ci.yml`.
+
+---
+
+## Screenshots
+
+Placeholder paths for capstone submission screenshots under `docs/screenshots/`:
+- Citizen Portal & Grievance Submission: `docs/screenshots/citizen-portal.png`
+- Public Grievance Tracking & Timeline: `docs/screenshots/complaint-tracking.png`
+- Department Officer Dashboard & Inspector: `docs/screenshots/staff-dashboard.png`
+- Super Admin India Hotspot Map: `docs/screenshots/admin-hotspot-map.png`
+
+---
+
+## Known Limitations
+
+- **Simulated Computer Vision**: `aiService.detectObjects` returns deterministic category-mapped bounding boxes rather than running a trained YOLOv8 model.
+- **Simulated SMS & WhatsApp OTP**: `messagingService.js` simulates SMS and WhatsApp OTP delivery; only Email OTP via Gmail SMTP is live.
+- **JWT Storage in `localStorage`**: The client stores the 2-hour JWT in `localStorage` rather than an `httpOnly` cookie; see [SECURITY_PROGRESS.md](SECURITY_PROGRESS.md) for the documented trade-off and mitigating controls.
+
+---
+
+## Future Work
+
+- **Real YOLOv8 Inference**: Deploy a trained YOLOv8 model (using `Datasets/Pothole Dataset/`) behind a dedicated inference service and connect it to `aiService.detectObjects`.
+- **Live SMS / WhatsApp Gateway**: Integrate a production provider (e.g., Twilio or MSG91) into `messagingService.js`.
+- **`httpOnly` Cookie Authentication**: Migrate JWT transport from `localStorage` to `httpOnly`, `Secure`, `SameSite` cookies with double-submit CSRF tokens.

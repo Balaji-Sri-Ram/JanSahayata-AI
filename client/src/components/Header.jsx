@@ -189,7 +189,7 @@ export default function Header() {
   ];
 
   const citizenNavLinks = [
-    { name: t('home'), path: '/' },
+    { name: t('home'), path: '/', hideWhenAuth: true },
     { name: t('citizenDashboard'), path: '/citizen/dashboard', requiresAuth: true, badge: pendingActionCount },
     { name: t('fileComplaint'), path: '/report' },
     { name: t('voiceHelpline'), path: '/voice-helpline' },
@@ -202,7 +202,9 @@ export default function Header() {
     ? adminNavLinks
     : isEmployee
     ? staffNavLinks
-    : citizenNavLinks.filter((item) => !item.requiresAuth || isAuthenticated);
+    : citizenNavLinks.filter(
+        (item) => (!item.requiresAuth || isAuthenticated) && (!item.hideWhenAuth || !isAuthenticated)
+      );
 
   return (
     <header 

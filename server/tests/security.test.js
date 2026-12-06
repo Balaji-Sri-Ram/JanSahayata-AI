@@ -1,5 +1,6 @@
 import { jest, describe, it, expect, beforeAll, afterAll, beforeEach } from '@jest/globals';
 import crypto from 'crypto';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { spawnSync } from 'child_process';
@@ -18,6 +19,7 @@ process.env.GMAIL_APP_PASSWORD = '';
 const { default: app } = await import('../app.js');
 const { User } = await import('../models/User.js');
 const { Complaint } = await import('../models/Complaint.js');
+const { Counter } = await import('../models/Counter.js');
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -41,7 +43,8 @@ afterAll(async () => {
 beforeEach(async () => {
   await Promise.all([
     User.deleteMany({}),
-    Complaint.deleteMany({})
+    Complaint.deleteMany({}),
+    Counter.deleteMany({})
   ]);
 });
 
@@ -126,7 +129,11 @@ describe('JanSahayata Security Test Suite', () => {
       urgency: 'High',
       location: { address: 'Secret Lane 42' },
       status: 'Resolved',
-      progressUpdates: [{ status: 'Submitted', message: 'Filed', officer: { department: 'Electricity Board (DISCOM)', role: 'System' } }]
+      progressUpdates: [{
+        status: 'Submitted',
+        message: 'Filed by user@example.com, contact +91 98765 43210 at Secret Lane 42',
+        officer: { department: 'Electricity Board (DISCOM)', role: 'System' }
+      }]
     });
 
     // Citizen A cannot read Citizen B's complaint
@@ -156,7 +163,7 @@ describe('JanSahayata Security Test Suite', () => {
     expect(listRes.status).toBe(200);
     expect(listRes.body.data).toHaveLength(0);
 
-    // Public track route returns only non-PII fields
+    // Public track route returns only non-PII fields and strips PII from progress messages
     const trackRes = await request(app).get(`/api/complaints/track/${complaintB.complaintId}`);
     expect(trackRes.status).toBe(200);
     expect(trackRes.body.data.complaintId).toBe(complaintB.complaintId);
@@ -165,6 +172,10 @@ describe('JanSahayata Security Test Suite', () => {
     expect(trackRes.body.data.citizenDetails).toBeUndefined();
     expect(trackRes.body.data.location).toBeUndefined();
     expect(trackRes.body.data.attachments).toBeUndefined();
+    const publicMsg = trackRes.body.data.progressUpdates[0].message;
+    expect(publicMsg).not.toContain('user@example.com');
+    expect(publicMsg).not.toContain('98765');
+    expect(publicMsg).not.toContain('Secret Lane 42');
   });
 
   it('3. Complaint creation ignores citizenId sent in the body', async () => {
@@ -308,5 +319,122 @@ describe('JanSahayata Security Test Suite', () => {
 
     expect(result.status).not.toBe(0);
     expect(result.stderr + result.stdout).toMatch(/JWT_SECRET/i);
+  });
+
+  it('8. Concurrent complaint creation generates unique sequential complaint IDs', async () => {
+    const { token } = await createUserAndLogin({
+      name: 'Concurrent Citizen',
+      email: 'concurrent@example.com',
+      password: 'Password123!'
+    });
+
+    const requests = Array.from({ length: 10 }, (_, idx) =>
+      request(app)
+        .post('/api/complaints')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          description: `Concurrent complaint number ${idx + 1} for water pipeline leak`,
+          category: 'Water Leakage',
+          departmentId: 'water_supply',
+          urgency: 'High',
+          locationAddress: `Main Road ${idx + 1}`
+        })
+    );
+
+    const responses = await Promise.all(requests);
+    responses.forEach((res) => {
+      expect(res.status).toBe(201);
+      expect(res.body.success).toBe(true);
+    });
+
+    const ids = responses.map((res) => res.body.data.complaintId);
+    const uniqueIds = new Set(ids);
+    expect(uniqueIds.size).toBe(10);
+    const year = new Date().getFullYear();
+    ids.forEach((id) => {
+      expect(id).toMatch(new RegExp(`^JNS-${year}-\\d{6}$`));
+    });
+  });
+
+  it('9. Authenticated uploads route blocks unauthenticated (401) and other citizens (403), allows owner/officer/admin', async () => {
+    const { user: owner, token: ownerToken } = await createUserAndLogin({
+      name: 'Media Owner',
+      email: 'mediaowner@example.com',
+      password: 'Password123!'
+    });
+    const { token: otherCitizenToken } = await createUserAndLogin({
+      name: 'Other Citizen',
+      email: 'othercitizen@example.com',
+      password: 'Password123!'
+    });
+    const { token: waterOfficerToken } = await createUserAndLogin({
+      name: 'Water Officer',
+      email: 'water.media@example.com',
+      password: 'Password123!',
+      role: 'EMPLOYEE',
+      department: { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' }
+    });
+    const { token: elecOfficerToken } = await createUserAndLogin({
+      name: 'Elec Officer',
+      email: 'elec.media@example.com',
+      password: 'Password123!',
+      role: 'EMPLOYEE',
+      department: { id: 'electricity', code: 'ELE', name: 'Electricity Board (DISCOM)' }
+    });
+
+    const uploadsImagesDir = path.join(serverRoot, 'uploads', 'images');
+    fs.mkdirSync(uploadsImagesDir, { recursive: true });
+    const testFilename = `test-media-${Date.now()}.png`;
+    const testFilePath = path.join(uploadsImagesDir, testFilename);
+    // Minimal 1x1 PNG
+    const pngBytes = Buffer.from(
+      '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082',
+      'hex'
+    );
+    fs.writeFileSync(testFilePath, pngBytes);
+
+    try {
+      const storedUrl = `/uploads/images/${testFilename}`;
+      await Complaint.create({
+        complaintId: 'JNS-2026-990001',
+        citizenId: String(owner._id),
+        citizenDetails: { name: owner.name, email: owner.email, phone: owner.phone },
+        description: 'Water pipe burst with attached photo',
+        category: 'Water Leakage',
+        department: { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' },
+        attachments: { images: [storedUrl], videos: [], audio: [] },
+        status: 'Submitted'
+      });
+
+      const unauthRes = await request(app).get(storedUrl);
+      expect(unauthRes.status).toBe(401);
+
+      const otherRes = await request(app)
+        .get(storedUrl)
+        .set('Authorization', `Bearer ${otherCitizenToken}`);
+      expect(otherRes.status).toBe(403);
+
+      const wrongDeptRes = await request(app)
+        .get(storedUrl)
+        .set('Authorization', `Bearer ${elecOfficerToken}`);
+      expect(wrongDeptRes.status).toBe(403);
+
+      const ownerRes = await request(app)
+        .get(storedUrl)
+        .set('Authorization', `Bearer ${ownerToken}`);
+      expect(ownerRes.status).toBe(200);
+      expect(ownerRes.headers['x-content-type-options']).toBe('nosniff');
+      expect(ownerRes.headers['content-security-policy']).toBe("default-src 'none'");
+      expect(ownerRes.headers['content-disposition']).toBe('inline');
+
+      const officerRes = await request(app)
+        .get(storedUrl)
+        .set('Authorization', `Bearer ${waterOfficerToken}`);
+      expect(officerRes.status).toBe(200);
+    } finally {
+      if (fs.existsSync(testFilePath)) {
+        fs.unlinkSync(testFilePath);
+      }
+    }
   });
 });
