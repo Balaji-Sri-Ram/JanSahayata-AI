@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../context/LanguageContext';
-import { useAuth } from '../../context/AuthContext';
 import EmblemLogo from '../../components/EmblemLogo';
 import { 
   PlusCircle, 
@@ -27,14 +26,12 @@ import {
   Shield,
   HelpCircle,
   Clock4,
-  CheckCircle,
-  LayoutDashboard
+  CheckCircle
 } from 'lucide-react';
 
 export default function CitizenHome() {
   const navigate = useNavigate();
   const { t, currentLang } = useLanguage();
-  const { isAuthenticated, isSuperAdmin, isEmployee } = useAuth();
   const [trackIdInput, setTrackIdInput] = useState('');
   const [trackError, setTrackError] = useState('');
 
@@ -243,36 +240,7 @@ export default function CitizenHome() {
               </Link>
             </div>
 
-            {/* Quick Status Lookup Box (or Citizen Dashboard shortcut when logged in) */}
-            {isAuthenticated && !isSuperAdmin && !isEmployee ? (
-              <div className="p-4 bg-slate-50 rounded-lg border border-slate-300 max-w-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <span className="block text-xs font-bold text-[#0b2545] uppercase tracking-wider">
-                    {t('citizenDashboard')}
-                  </span>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    Monitor your reported grievances, pending actions, and resolution updates.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Link
-                    to="/citizen/dashboard"
-                    id="hero-track-status-btn"
-                    className="gov-btn-primary text-xs py-2.5 px-5 whitespace-nowrap inline-flex items-center gap-1.5"
-                  >
-                    <LayoutDashboard className="w-4 h-4 text-amber-300" />
-                    <span>{t('citizenDashboard')}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                  <Link
-                    to="/my-complaints"
-                    className="gov-btn-secondary text-xs py-2.5 px-4 whitespace-nowrap"
-                  >
-                    {t('myComplaints')}
-                  </Link>
-                </div>
-              </div>
-            ) : (
+            {/* Quick Status Lookup Box */}
             <div className="p-4 bg-slate-50 rounded-lg border border-slate-300 max-w-2xl">
               <form onSubmit={handleTrackSubmit} noValidate>
                 <label 
@@ -316,7 +284,6 @@ export default function CitizenHome() {
                 )}
               </form>
             </div>
-            )}
 
           </div>
 
