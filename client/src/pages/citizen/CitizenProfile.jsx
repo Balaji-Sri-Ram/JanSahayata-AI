@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { authApi } from '../../services/api';
 import useBodyScrollLock from '../../hooks/useBodyScrollLock';
 import ChangePasswordModal from '../../components/ChangePasswordModal';
@@ -21,12 +22,12 @@ import {
   ArrowLeft,
   Calendar,
   Loader2,
-  CheckCircle2,
   AlertCircle
 } from 'lucide-react';
 
 export default function CitizenProfile() {
   const { user, updateUser, logout, refreshUser } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
 
   // Name editing state
@@ -38,9 +39,6 @@ export default function CitizenProfile() {
   const [editingPhone, setEditingPhone] = useState(false);
   const [phoneInput, setPhoneInput] = useState(user?.phone || '');
   const [savingPhone, setSavingPhone] = useState(false);
-
-  // Feedback banner
-  const [feedback, setFeedback] = useState(null); // { type: 'success' | 'error', text: string }
 
   // Security modals & status
   const [showEmailModal, setShowEmailModal] = useState(false);
@@ -92,7 +90,7 @@ export default function CitizenProfile() {
     e.preventDefault();
     const trimmed = nameInput.trim();
     if (trimmed.length < 2) {
-      setFeedback({ type: 'error', text: 'Full name must be at least 2 characters.' });
+      toast.warning('Full name must be at least 2 characters.');
       return;
     }
     if (trimmed === user?.name) {
@@ -101,19 +99,15 @@ export default function CitizenProfile() {
     }
 
     setSavingName(true);
-    setFeedback(null);
     try {
       const res = await authApi.updateProfile({ name: trimmed });
       if (res.data?.success && res.data.user) {
         updateUser(res.data.user);
         setEditingName(false);
-        setFeedback({ type: 'success', text: 'Your full name has been updated.' });
+        toast.success('Your full name has been updated.', { title: 'Profile Updated' });
       }
     } catch (err) {
-      setFeedback({
-        type: 'error',
-        text: err.response?.data?.message || 'Failed to update name. Please try again.'
-      });
+      toast.error(err.response?.data?.message || 'Failed to update name. Please try again.');
     } finally {
       setSavingName(false);
     }
@@ -123,10 +117,7 @@ export default function CitizenProfile() {
     e.preventDefault();
     const trimmed = phoneInput.trim();
     if (!/^[+]?[\d\s-]{10,15}$/.test(trimmed)) {
-      setFeedback({
-        type: 'error',
-        text: 'Please enter a valid phone number (e.g., 9876543210 or +91 9876543210).'
-      });
+      toast.warning('Please enter a valid phone number (e.g., 9876543210 or +91 9876543210).');
       return;
     }
     if (trimmed === user?.phone) {
@@ -135,19 +126,15 @@ export default function CitizenProfile() {
     }
 
     setSavingPhone(true);
-    setFeedback(null);
     try {
       const res = await authApi.updateProfile({ phone: trimmed });
       if (res.data?.success && res.data.user) {
         updateUser(res.data.user);
         setEditingPhone(false);
-        setFeedback({ type: 'success', text: 'Your phone number has been updated.' });
+        toast.success('Your phone number has been updated.', { title: 'Profile Updated' });
       }
     } catch (err) {
-      setFeedback({
-        type: 'error',
-        text: err.response?.data?.message || 'Failed to update phone number.'
-      });
+      toast.error(err.response?.data?.message || 'Failed to update phone number.');
     } finally {
       setSavingPhone(false);
     }
@@ -177,6 +164,9 @@ export default function CitizenProfile() {
     try {
       const res = await authApi.deleteAccount({ password: deletePassword });
       if (res.data?.success) {
+        toast.success('Your citizen account has been permanently deleted.', {
+          title: 'Account Deleted'
+        });
         await logout();
         navigate('/', { replace: true });
       }
@@ -237,35 +227,6 @@ export default function CitizenProfile() {
         </div>
       </section>
 
-      {/* Feedback Banner */}
-      {feedback && (
-        <div
-          role="alert"
-          className={`flex items-center justify-between gap-3 px-4 py-2.5 rounded-lg border text-xs font-medium ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-red-50 border-red-200 text-red-700'
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            {feedback.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-            ) : (
-              <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
-            )}
-            <span>{feedback.text}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="text-current/70 hover:text-current p-1"
-            aria-label="Dismiss notification"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
       {/* Personal Information Card */}
       <section className="gov-card overflow-hidden">
         <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center gap-2">
@@ -323,10 +284,7 @@ export default function CitizenProfile() {
             {!editingName && (
               <button
                 type="button"
-                onClick={() => {
-                  setFeedback(null);
-                  setEditingName(true);
-                }}
+                onClick={() => setEditingName(true)}
                 className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-[#0b2545] text-xs font-semibold transition-colors shrink-0"
               >
                 <Pencil className="w-3.5 h-3.5" />
@@ -388,10 +346,7 @@ export default function CitizenProfile() {
             {hasPhone && !editingPhone && (
               <button
                 type="button"
-                onClick={() => {
-                  setFeedback(null);
-                  setEditingPhone(true);
-                }}
+                onClick={() => setEditingPhone(true)}
                 className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-[#0b2545] text-xs font-semibold transition-colors shrink-0"
               >
                 <Phone className="w-3.5 h-3.5" />
