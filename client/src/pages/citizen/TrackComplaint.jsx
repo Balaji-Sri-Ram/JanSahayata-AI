@@ -1,22 +1,57 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, ShieldCheck, ArrowRight, FileText, CheckCircle2, Clock, AlertTriangle } from 'lucide-react';
+import { Search, ShieldCheck, ArrowRight, Clock, AlertTriangle, History } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { citizenApi } from '../../services/api';
 
 export default function TrackComplaint() {
   const [complaintId, setComplaintId] = useState('');
+  const [recentIds, setRecentIds] = useState([]);
   const navigate = useNavigate();
+  const { user, isAuthenticated, isSuperAdmin, isEmployee } = useAuth();
+  const { t } = useLanguage();
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('jansahayata_recent_tracks') || '[]');
+      if (Array.isArray(saved)) setRecentIds(saved.slice(0, 5));
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || isSuperAdmin || isEmployee) return;
+    citizenApi.getMyComplaints(user?._id || 'current')
+      .then((res) => {
+        if (!res.data?.success) return;
+        const ownIds = (res.data.data || []).slice(0, 4).map((c) => c.complaintId).filter(Boolean);
+        if (ownIds.length > 0) {
+          setRecentIds((prev) => Array.from(new Set([...ownIds, ...prev])).slice(0, 5));
+        }
+      })
+      .catch(() => {});
+  }, [isAuthenticated, isSuperAdmin, isEmployee, user?._id]);
+
+  const goToComplaint = (rawId) => {
+    const cleanId = rawId.trim();
+    if (!cleanId) return;
+    try {
+      const prev = JSON.parse(localStorage.getItem('jansahayata_recent_tracks') || '[]');
+      const updated = [cleanId, ...prev.filter((x) => x !== cleanId)].slice(0, 5);
+      localStorage.setItem('jansahayata_recent_tracks', JSON.stringify(updated));
+    } catch {}
+    navigate(`/complaint/${cleanId}`);
+  };
 
   const handleSearch = (e) => {
     e.preventDefault();
-    if (complaintId.trim()) {
-      navigate(`/complaint/${complaintId.trim()}`);
-    }
+    goToComplaint(complaintId);
   };
 
   const sampleIds = ['JNS-2026-000001', 'JNS-2026-000002', 'JNS-2026-000003', 'JNS-2026-000004'];
 
   return (
-    <div className="max-w-3xl mx-auto space-y-8 py-6 pb-16">
+    <div className="max-w-3xl mx-auto space-y-8 py-6 pb-24 sm:pb-16">
       
       <div className="gov-card p-6 sm:p-8 space-y-6">
         <div className="text-center max-w-xl mx-auto space-y-2">
@@ -48,30 +83,54 @@ export default function TrackComplaint() {
               />
               <button
                 type="submit"
-                className="gov-btn-primary px-6 shrink-0"
+                className="gov-btn-primary px-6 shrink-0 min-h-[44px]"
               >
-                <span>Track Status</span>
+                <span>{t('trackStatus')}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-2 text-xs text-slate-500">
-            <span className="font-medium">Official Reference Numbers (Sample records):</span>
-            {sampleIds.map((id) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  setComplaintId(id);
-                  navigate(`/complaint/${id}`);
-                }}
-                className="px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-100 hover:text-[#0b2545] text-slate-800 font-mono text-[11px] border border-slate-200 transition-colors"
-              >
-                {id}
-              </button>
-            ))}
-          </div>
+          {isAuthenticated && recentIds.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-2 text-xs text-slate-600">
+              <span className="font-semibold inline-flex items-center gap-1 text-[#0b2545]">
+                <History className="w-3.5 h-3.5" />
+                Recent:
+              </span>
+              {recentIds.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setComplaintId(id);
+                    goToComplaint(id);
+                  }}
+                  className="px-2.5 py-1 rounded bg-blue-50 hover:bg-blue-100 text-[#0b2545] font-mono text-[11px] font-semibold border border-blue-200 transition-colors"
+                >
+                  {id}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {!isAuthenticated && (
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-500">
+              <span className="font-medium">Official Reference Numbers (Sample records):</span>
+              {sampleIds.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setComplaintId(id);
+                    goToComplaint(id);
+                  }}
+                  className="px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-100 hover:text-[#0b2545] text-slate-800 font-mono text-[11px] border border-slate-200 transition-colors"
+                >
+                  {id}
+                </button>
+              ))}
+            </div>
+          )}
         </form>
       </div>
 

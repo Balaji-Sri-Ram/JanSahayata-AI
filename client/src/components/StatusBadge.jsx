@@ -35,6 +35,12 @@ export const STATUS_CONFIG = {
     dot: 'bg-sky-600',
     icon: Clock
   },
+  'Awaiting Citizen': {
+    label: 'Awaiting Citizen',
+    bg: 'bg-amber-50 text-amber-900 border-amber-300',
+    dot: 'bg-amber-500',
+    icon: Clock
+  },
   Resolved: {
     label: 'Resolved',
     bg: 'bg-emerald-50 text-emerald-800 border-emerald-300',

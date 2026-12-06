@@ -30,6 +30,7 @@ import StatesSolvedPage from './pages/citizen/StatesSolvedPage';
 import StaffDashboard from './pages/staff/StaffDashboard';
 import StaffComplaints from './pages/staff/StaffComplaints';
 import StaffComplaintDetail from './pages/staff/StaffComplaintDetail';
+import StaffHotspotMap from './pages/staff/StaffHotspotMap';
 
 // Admin Pages
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -63,6 +64,20 @@ export default function App() {
   const searchParams = new URLSearchParams(location.search);
   const tabParam = searchParams.get('tab');
   const isPolicyDocPage = location.pathname === '/help' && Boolean(tabParam) && tabParam !== 'help';
+  const hideFooterRoutes = [
+    '/login',
+    '/register',
+    '/staff-login',
+    '/report',
+    '/report-problem',
+    '/voice-helpline',
+    '/ai-helpline',
+    '/my-complaints',
+  ];
+  const shouldHideFooter =
+    isPolicyDocPage ||
+    hideFooterRoutes.includes(location.pathname) ||
+    location.pathname.startsWith('/complaint/');
 
   if (loading) {
     return (
@@ -160,6 +175,14 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/staff/hotspots"
+            element={
+              <ProtectedRoute allowedRoles={['EMPLOYEE', 'SUPER_ADMIN']}>
+                <StaffHotspotMap />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Super Admin Routes */}
           <Route
@@ -187,7 +210,7 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
-      {!isPolicyDocPage &&
+      {!shouldHideFooter &&
         (isSuperAdmin || isEmployee ? (
           <StaffFooter key={`staff-footer-${currentLang}`} />
         ) : (

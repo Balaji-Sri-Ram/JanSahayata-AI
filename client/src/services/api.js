@@ -124,6 +124,11 @@ export const citizenApi = {
   sendComplaintTrackingEmail: (id, email) => {
     return api.post(`/complaints/${id}/send-tracking-email`, { email });
   },
+  respondInfo: (id, formData) => {
+    return api.post(`/complaints/${id}/respond-info`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
   transcribeAudio: (audioFile) => {
     const formData = new FormData();
     formData.append('audio', audioFile);
@@ -162,6 +167,7 @@ export const staffApi = {
     });
   },
   escalateComplaint: (id, payload) => api.post(`/staff/complaints/${id}/escalate`, payload),
+  requestInfo: (id, payload) => api.post(`/staff/complaints/${id}/request-info`, payload),
   submitEmailChangeRequest: (payload) => api.post('/staff/email-change-request', payload),
   getEmailChangeStatus: () => api.get('/staff/email-change-request/status')
 };

@@ -2,7 +2,7 @@ import { Complaint } from '../models/Complaint.js';
 import { aiService } from '../services/ai/aiService.js';
 import { getDepartmentById, DEPARTMENTS } from '../config/departments.js';
 import { AuditLog } from '../models/AuditLog.js';
-import { sendComplaintConfirmationEmail } from '../services/emailService.js';
+import { sendComplaintConfirmationEmail, sendInfoResponseNotificationEmail } from '../services/emailService.js';
 
 // Helper to format relative upload URLs
 const getFileUrl = (req, file) => {
@@ -1156,6 +1156,128 @@ export const sendComplaintTrackingEmail = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Something went wrong. Please try again.'
+    });
+  }
+};
+
+/**
+ * POST /api/complaints/:id/respond-info
+ * Owning citizen replies to an officer's information request
+ */
+export const respondToInfoRequest = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { response } = req.body;
+
+    if (!response || typeof response !== 'string' || !response.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'A response message is required.'
+      });
+    }
+
+    const trimmedResponse = response.trim();
+    if (trimmedResponse.length > 1000) {
+      return res.status(400).json({
+        success: false,
+        message: 'Response message must not exceed 1000 characters.'
+      });
+    }
+
+    const query = buildComplaintQuery(id);
+    if (!query) {
+      return res.status(400).json({ success: false, message: 'Invalid complaint identifier' });
+    }
+
+    const complaint = await Complaint.findOne(query);
+    if (!complaint) {
+      return res.status(404).json({ success: false, message: 'Complaint not found' });
+    }
+
+    const isOwningCitizen =
+      req.user &&
+      req.user.role === 'CITIZEN' &&
+      (String(complaint.citizenId) === String(req.user._id) ||
+        (req.user.email &&
+          complaint.citizenDetails?.email &&
+          req.user.email.toLowerCase() === complaint.citizenDetails.email.toLowerCase()));
+
+    if (!isOwningCitizen) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Only the owning citizen can respond to this information request.'
+      });
+    }
+
+    if (complaint.status !== 'Awaiting Citizen') {
+      return res.status(400).json({
+        success: false,
+        message: 'This complaint is not currently awaiting citizen information.'
+      });
+    }
+
+    const attachmentUrls = [
+      ...(req.files?.images?.map((f) => getFileUrl(req, f)) || []),
+      ...(req.files?.resolutionMedia?.map((f) => getFileUrl(req, f)) || [])
+    ].filter(Boolean);
+
+    const now = new Date();
+
+    // Resume and extend SLA deadline by the time spent awaiting citizen reply
+    if (complaint.slaDueAt && complaint.infoRequest?.requestedAt) {
+      const pausedMs = Math.max(0, now.getTime() - new Date(complaint.infoRequest.requestedAt).getTime());
+      complaint.slaDueAt = new Date(new Date(complaint.slaDueAt).getTime() + pausedMs);
+    }
+
+    complaint.infoRequest = {
+      ...(complaint.infoRequest?.toObject ? complaint.infoRequest.toObject() : complaint.infoRequest || {}),
+      respondedAt: now,
+      response: trimmedResponse,
+      attachments: attachmentUrls
+    };
+
+    complaint.status = 'Under Review';
+
+    complaint.progressUpdates.push({
+      status: 'Under Review',
+      message: `Citizen provided requested information: "${trimmedResponse}"`,
+      officer: {
+        name: req.user.name || 'Citizen',
+        department: complaint.department?.name || 'Public Department',
+        role: 'Citizen'
+      },
+      media: attachmentUrls,
+      timestamp: now
+    });
+
+    await complaint.save();
+
+    sendInfoResponseNotificationEmail({
+      complaintId: complaint.complaintId,
+      departmentEmail: process.env.GMAIL_USER || null,
+      departmentName: complaint.department?.name || 'Public Department',
+      responseMessage: trimmedResponse
+    }).catch((err) => console.error('[respondToInfoRequest Email Error]', err));
+
+    await AuditLog.logAction({
+      action: 'INFO_RESPONDED',
+      performedBy: req.user,
+      targetType: 'Complaint',
+      targetId: complaint.complaintId,
+      details: `Citizen responded to info request on ${complaint.complaintId}; status returned to Under Review.`,
+      ipAddress: req.ip
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Your response has been submitted and the department has been notified.',
+      data: complaint
+    });
+  } catch (error) {
+    console.error('[respondToInfoRequest Error]', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to submit your response. Please try again.'
     });
   }
 };

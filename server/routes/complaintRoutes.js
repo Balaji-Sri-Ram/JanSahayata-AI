@@ -8,7 +8,8 @@ import {
   deleteComplaintByCitizen,
   verifyResolution,
   disputeResolution,
-  sendComplaintTrackingEmail
+  sendComplaintTrackingEmail,
+  respondToInfoRequest
 } from '../controllers/complaintController.js';
 import { complaintUpload, validateUploadedFiles } from '../middleware/upload.js';
 import { authenticateUser, optionalAuth } from '../middleware/auth.js';
@@ -39,5 +40,6 @@ router.delete('/:id', authenticateUser, validateParams(complaintIdParamSchema), 
 router.post('/:id/verify-resolution', authenticateUser, validateParams(complaintIdParamSchema), validateBody(verifyResolutionSchema), verifyResolution);
 router.post('/:id/dispute', authenticateUser, validateParams(complaintIdParamSchema), complaintUpload, validateUploadedFiles, validateBody(disputeResolutionSchema), disputeResolution);
 router.post('/:id/send-tracking-email', authenticateUser, validateParams(complaintIdParamSchema), validateBody(trackingEmailSchema), sendComplaintTrackingEmail);
+router.post('/:id/respond-info', authenticateUser, validateParams(complaintIdParamSchema), complaintUpload, validateUploadedFiles, respondToInfoRequest);
 
 export default router;

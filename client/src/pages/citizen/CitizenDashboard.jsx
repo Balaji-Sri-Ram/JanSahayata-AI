@@ -16,12 +16,14 @@ import {
 } from 'lucide-react';
 import { citizenApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
 import CitizenEmailChangeModal from '../../components/CitizenEmailChangeModal';
 
 export default function CitizenDashboard() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const [complaints, setComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showEmailModal, setShowEmailModal] = useState(false);
@@ -48,6 +50,11 @@ export default function CitizenDashboard() {
   const activeComplaints = complaints.filter(c => ['Submitted', 'Under Review', 'Accepted', 'In Progress', 'Disputed', 'Escalated'].includes(c.status));
   const awaitingVerification = complaints.filter(c => c.status === 'Resolved');
   const closedComplaints = complaints.filter(c => c.status === 'Closed');
+  const infoRequestedComplaints = complaints.filter(c => c.pendingInfoRequest?.isPending);
+  const actionQueue = [
+    ...infoRequestedComplaints.map(c => ({ ...c, _actionType: 'info' })),
+    ...awaitingVerification.filter(c => !c.pendingInfoRequest?.isPending).map(c => ({ ...c, _actionType: 'verify' })),
+  ];
 
   const getTimeGreeting = () => {
     const hour = new Date().getHours();
@@ -57,13 +64,13 @@ export default function CitizenDashboard() {
   };
 
   return (
-    <div className="space-y-6 pb-16">
+    <div className="space-y-6 pb-24 sm:pb-16">
       
       {/* Welcome & Citizen Identity Banner */}
       <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="text-xs font-semibold text-blue-700 uppercase tracking-wider block mb-1">
-            Citizen Grievance Account
+            {t('citizenDashboard')}
           </span>
           <h1 className="text-2xl font-bold text-slate-900">
             {getTimeGreeting()}, {user?.name || 'Citizen'}
@@ -88,75 +95,108 @@ export default function CitizenDashboard() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/report"
-            className="gov-btn-saffron text-xs py-2 px-3.5"
+            className="gov-btn-saffron text-xs py-2 px-3.5 min-h-[40px]"
           >
             <PlusCircle className="w-3.5 h-3.5" />
-            <span>Lodge Grievance</span>
+            <span>{t('fileComplaint')}</span>
           </Link>
           <Link
             to="/track"
-            className="gov-btn-secondary text-xs py-2 px-3"
+            className="gov-btn-secondary text-xs py-2 px-3 min-h-[40px]"
           >
             <Search className="w-3.5 h-3.5" />
-            <span>Track by ID</span>
+            <span>{t('trackStatus')}</span>
           </Link>
           <Link
             to="/voice-helpline"
-            className="gov-btn-primary text-xs py-2 px-3"
+            className="gov-btn-primary text-xs py-2 px-3 min-h-[40px]"
           >
             <PhoneCall className="w-3.5 h-3.5 text-amber-300" />
-            <span>AI Voice Helpline</span>
+            <span>{t('voiceHelpline')}</span>
           </Link>
         </div>
       </div>
 
-      {/* Summary KPI Cards */}
+      {/* Interactive Summary KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="gov-card p-4">
-          <span className="text-slate-500 text-xs font-medium block">Total Reported</span>
-          <p className="text-2xl font-bold text-slate-900 mt-1 font-mono">{complaints.length}</p>
+        <Link to="/my-complaints" className="gov-card p-4 hover:border-slate-400 hover:shadow-md transition-all group">
+          <div className="flex items-center justify-between">
+            <span className="text-slate-500 text-xs font-medium block">Total Reported</span>
+            <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-600 transition-colors" />
+          </div>
+          <p className="text-2xl font-bold text-slate-900 mt-1 font-mono">{loading ? '—' : complaints.length}</p>
           <span className="text-[11px] text-slate-400 mt-0.5 block">Lifetime grievances</span>
-        </div>
+        </Link>
 
-        <div className="gov-card p-4 border-blue-200 bg-blue-50/40">
-          <span className="text-blue-800 text-xs font-medium block">Active in Progress</span>
-          <p className="text-2xl font-bold text-blue-900 mt-1 font-mono">{activeComplaints.length}</p>
+        <Link to="/my-complaints?status=Active" className="gov-card p-4 border-blue-200 bg-blue-50/40 hover:border-blue-400 hover:shadow-md transition-all group">
+          <div className="flex items-center justify-between">
+            <span className="text-blue-800 text-xs font-medium block">Active in Progress</span>
+            <ArrowRight className="w-3.5 h-3.5 text-blue-300 group-hover:text-blue-700 transition-colors" />
+          </div>
+          <p className="text-2xl font-bold text-blue-900 mt-1 font-mono">{loading ? '—' : activeComplaints.length}</p>
           <span className="text-[11px] text-blue-600 mt-0.5 block">Under active investigation</span>
-        </div>
+        </Link>
 
-        <div className="gov-card p-4 border-amber-200 bg-amber-50/40">
-          <span className="text-amber-800 text-xs font-medium block">Awaiting Verification</span>
-          <p className="text-2xl font-bold text-amber-900 mt-1 font-mono">{awaitingVerification.length}</p>
+        <Link to="/my-complaints?status=Resolved" className="gov-card p-4 border-amber-200 bg-amber-50/40 hover:border-amber-400 hover:shadow-md transition-all group">
+          <div className="flex items-center justify-between">
+            <span className="text-amber-800 text-xs font-medium block">Awaiting Verification</span>
+            <ArrowRight className="w-3.5 h-3.5 text-amber-300 group-hover:text-amber-700 transition-colors" />
+          </div>
+          <p className="text-2xl font-bold text-amber-900 mt-1 font-mono">{loading ? '—' : awaitingVerification.length}</p>
           <span className="text-[11px] text-amber-600 mt-0.5 block">Requires citizen sign-off</span>
-        </div>
+        </Link>
 
-        <div className="gov-card p-4 border-emerald-200 bg-emerald-50/40">
-          <span className="text-emerald-800 text-xs font-medium block">Resolved & Closed</span>
-          <p className="text-2xl font-bold text-emerald-900 mt-1 font-mono">{closedComplaints.length}</p>
+        <Link to="/my-complaints?status=Closed" className="gov-card p-4 border-emerald-200 bg-emerald-50/40 hover:border-emerald-400 hover:shadow-md transition-all group">
+          <div className="flex items-center justify-between">
+            <span className="text-emerald-800 text-xs font-medium block">Resolved & Closed</span>
+            <ArrowRight className="w-3.5 h-3.5 text-emerald-300 group-hover:text-emerald-700 transition-colors" />
+          </div>
+          <p className="text-2xl font-bold text-emerald-900 mt-1 font-mono">{loading ? '—' : closedComplaints.length}</p>
           <span className="text-[11px] text-emerald-600 mt-0.5 block">Satisfactorily completed</span>
-        </div>
+        </Link>
       </div>
 
-      {/* Action Notice if Awaiting Verification */}
-      {awaitingVerification.length > 0 && (
-        <div className="p-4 bg-amber-50 border border-amber-300 rounded-xl flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-            <div>
-              <h3 className="text-xs font-bold text-amber-900">
-                Action Required: {awaitingVerification.length} Grievance(s) Ready for Your Verification
-              </h3>
-              <p className="text-xs text-amber-800 mt-0.5">
-                Department officials have reported work completion on your issue. Please review the proof and confirm or dispute the resolution.
-              </p>
+      {/* Needs Your Action Queue (Verification Sign-offs + Officer Info Requests) */}
+      {actionQueue.length > 0 && (
+        <div className="bg-amber-50/90 border border-amber-300 rounded-xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-5 h-5 text-amber-700 shrink-0" />
+              <h2 className="text-xs font-bold text-amber-950 uppercase tracking-wider">
+                Needs Your Action ({actionQueue.length})
+              </h2>
             </div>
+            <span className="text-[11px] text-amber-800 font-medium hidden sm:inline">
+              Respond promptly to avoid delays
+            </span>
           </div>
-          <Link
-            to={`/complaint/${awaitingVerification[0].complaintId}`}
-            className="gov-btn-primary text-xs py-1.5 px-3 bg-amber-700 hover:bg-amber-800 shrink-0"
-          >
-            Review Now
-          </Link>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {actionQueue.slice(0, 4).map((item) => (
+              <div key={item._id} className="bg-white rounded-lg border border-amber-200 p-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-bold text-[#0b2545]">{item.complaintId}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      item._actionType === 'info'
+                        ? 'bg-orange-100 text-orange-800'
+                        : 'bg-amber-100 text-amber-900'
+                    }`}>
+                      {item._actionType === 'info' ? 'Info Requested' : 'Verify Resolution'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 truncate mt-1">
+                    {item.category} • {item.department?.name || 'Department'}
+                  </p>
+                </div>
+                <Link
+                  to={`/complaint/${item.complaintId}`}
+                  className="gov-btn-primary text-xs py-1.5 px-3 bg-amber-700 hover:bg-amber-800 shrink-0"
+                >
+                  {item._actionType === 'info' ? 'Reply' : 'Review'}
+                </Link>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -176,7 +216,25 @@ export default function CitizenDashboard() {
         </div>
 
         {loading ? (
-          <div className="gov-card p-8 text-center text-xs text-slate-400">Loading complaints...</div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="gov-card p-4 space-y-3 animate-pulse">
+                <div className="flex items-center justify-between">
+                  <div className="h-4 w-28 bg-slate-200 rounded" />
+                  <div className="h-5 w-20 bg-slate-200 rounded-full" />
+                </div>
+                <div className="space-y-1.5">
+                  <div className="h-3.5 w-40 bg-slate-200 rounded" />
+                  <div className="h-3 w-full bg-slate-100 rounded" />
+                  <div className="h-3 w-2/3 bg-slate-100 rounded" />
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                  <div className="h-3 w-24 bg-slate-100 rounded" />
+                  <div className="h-3 w-12 bg-slate-200 rounded" />
+                </div>
+              </div>
+            ))}
+          </div>
         ) : complaints.length === 0 ? (
           <div className="gov-card p-8 text-center space-y-3">
             <p className="text-xs text-slate-500">You have not submitted any complaints yet.</p>
