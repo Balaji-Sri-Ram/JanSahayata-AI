@@ -278,6 +278,11 @@ export default function StaffComplaints() {
                           <UrgencyBadge urgency={c.urgency} size="sm" />
                           <SlaBadge slaDueAt={c.slaDueAt} urgency={c.urgency} status={c.status} size="sm" />
                           <ChronicAlertBadge chronicAlert={c.chronicAlert} size="sm" />
+                          {c.supportCount > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">
+                              ▲ {c.supportCount} {c.supportCount === 1 ? 'Upvote' : 'Upvotes'}
+                            </span>
+                          )}
                         </div>
                       </td>
 

@@ -169,7 +169,7 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
               <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
                 Government of India • JanSahayata (CPGRAMS)
               </div>
-              <h3 className="text-sm font-bold">Secure Password Reset & Verification</h3>
+              <h3 className="text-sm font-bold text-white">Secure Password Reset & Verification</h3>
             </div>
           </div>
           <button

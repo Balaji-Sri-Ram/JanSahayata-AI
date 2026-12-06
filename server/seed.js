@@ -33,9 +33,9 @@ const seedDatabase = async () => {
     const { password: adminPassword, generated: adminPwGenerated } = resolveSeedPassword('SUPER_ADMIN_PASSWORD');
     const adminPasswordHash = await User.hashPassword(adminPassword);
     const superAdmin = await User.create({
-      name: 'Phaniswar',
+      name: 'Demo Super Admin',
       email: process.env.SUPER_ADMIN_EMAIL || 'admin@jansahayata.gov.in',
-      phone: '+91 94150 11223',
+      phone: '+91 90000 00001',
       passwordHash: adminPasswordHash,
       role: 'SUPER_ADMIN',
       department: {
@@ -54,9 +54,9 @@ const seedDatabase = async () => {
     const officerPasswordHash = await User.hashPassword(officerPassword);
     const employees = await User.create([
       {
-        name: 'K. Kiran Sai Karthik',
+        name: 'Demo Railway Officer',
         email: 'officer.railway@jansahayata.gov.in',
-        phone: '+91 98480 22334',
+        phone: '+91 90000 00002',
         passwordHash: officerPasswordHash,
         role: 'EMPLOYEE',
         mustResetPassword: true,
@@ -70,9 +70,9 @@ const seedDatabase = async () => {
         status: 'Active'
       },
       {
-        name: 'P. Balaji Sri Ram',
+        name: 'Demo Water Officer',
         email: 'officer.water@jansahayata.gov.in',
-        phone: '+91 97230 44556',
+        phone: '+91 90000 00003',
         passwordHash: officerPasswordHash,
         role: 'EMPLOYEE',
         mustResetPassword: true,
@@ -86,9 +86,9 @@ const seedDatabase = async () => {
         status: 'Active'
       },
       {
-        name: 'P. Balu Lakshman Pavan',
+        name: 'Demo Municipal Officer',
         email: 'officer.muni@jansahayata.gov.in',
-        phone: '+91 96120 77889',
+        phone: '+91 90000 00004',
         passwordHash: officerPasswordHash,
         role: 'EMPLOYEE',
         mustResetPassword: true,
@@ -102,9 +102,9 @@ const seedDatabase = async () => {
         status: 'Active'
       },
       {
-        name: 'K. Pavan Kalyan',
+        name: 'Demo Roads Officer',
         email: 'officer.roads@jansahayata.gov.in',
-        phone: '+91 95010 33445',
+        phone: '+91 90000 00005',
         passwordHash: officerPasswordHash,
         role: 'EMPLOYEE',
         mustResetPassword: true,
@@ -118,9 +118,9 @@ const seedDatabase = async () => {
         status: 'Active'
       },
       {
-        name: 'Allada Pavan',
+        name: 'Demo Electricity Officer',
         email: 'officer.electricity@jansahayata.gov.in',
-        phone: '+91 94400 55667',
+        phone: '+91 90000 00006',
         passwordHash: officerPasswordHash,
         role: 'EMPLOYEE',
         mustResetPassword: true,
@@ -134,9 +134,9 @@ const seedDatabase = async () => {
         status: 'Active'
       },
       {
-        name: 'Dr. Sneha Reddy',
+        name: 'Demo Health Officer',
         email: 'officer.health@jansahayata.gov.in',
-        phone: '+91 94401 66778',
+        phone: '+91 90000 00007',
         passwordHash: officerPasswordHash,
         role: 'EMPLOYEE',
         mustResetPassword: true,
@@ -150,9 +150,9 @@ const seedDatabase = async () => {
         status: 'Active'
       },
       {
-        name: 'Prof. Ramesh Naidu',
+        name: 'Demo Education Officer',
         email: 'officer.education@jansahayata.gov.in',
-        phone: '+91 94402 77889',
+        phone: '+91 90000 00008',
         passwordHash: officerPasswordHash,
         role: 'EMPLOYEE',
         mustResetPassword: true,
@@ -166,9 +166,9 @@ const seedDatabase = async () => {
         status: 'Active'
       },
       {
-        name: 'Vikram Singh Rathore',
+        name: 'Demo Transport Officer',
         email: 'officer.transport@jansahayata.gov.in',
-        phone: '+91 94403 88990',
+        phone: '+91 90000 00009',
         passwordHash: officerPasswordHash,
         role: 'EMPLOYEE',
         mustResetPassword: true,
@@ -188,9 +188,9 @@ const seedDatabase = async () => {
     const { password: citizenPassword, generated: citizenPwGenerated } = resolveSeedPassword('SEED_CITIZEN_PASSWORD');
     const citizenPasswordHash = await User.hashPassword(citizenPassword);
     const citizen = await User.create({
-      name: 'Ravi Teja Sharma',
-      email: 'citizen@gmail.com',
-      phone: '+91 98765 43210',
+      name: 'Demo Citizen',
+      email: 'citizen@example.com',
+      phone: '+91 90000 00010',
       passwordHash: citizenPasswordHash,
       role: 'CITIZEN',
       status: 'Active'
@@ -242,13 +242,13 @@ const seedDatabase = async () => {
           {
             status: 'Under Review',
             message: 'Grievance reviewed by Platform Superintendent. Forwarded to Civil Engineering Team.',
-            officer: { name: 'K. Kiran Sai Karthik', department: 'Railway Department', role: 'Station Superintendent' },
+            officer: { name: 'Demo Railway Officer', department: 'Railway Department', role: 'Station Superintendent' },
             timestamp: new Date(Date.now() - 24 * 3600 * 1000)
           },
           {
             status: 'In Progress',
             message: 'Civil repair crew deployed on Platform 2 with quick-setting polymer concrete mix.',
-            officer: { name: 'M. S. Ananth', department: 'Railway Department', role: 'Senior Section Engineer' },
+            officer: { name: 'Demo Section Engineer', department: 'Railway Department', role: 'Senior Section Engineer' },
             timestamp: new Date(Date.now() - 6 * 3600 * 1000)
           }
         ],
@@ -297,7 +297,7 @@ const seedDatabase = async () => {
           {
             status: 'Under Review',
             message: 'Emergency repair squad alerted. Sluice valve isolated to prevent further flooding.',
-            officer: { name: 'P. Balaji Sri Ram', department: 'Water Supply & Sewerage Board', role: 'Assistant Executive Engineer' },
+            officer: { name: 'Demo Water Officer', department: 'Water Supply & Sewerage Board', role: 'Assistant Executive Engineer' },
             timestamp: new Date(Date.now() - 1 * 3600 * 1000)
           }
         ],
@@ -351,13 +351,13 @@ const seedDatabase = async () => {
           {
             status: 'In Progress',
             message: 'Sanitation vehicle assigned to Ward 12 route.',
-            officer: { name: 'P. Balu Lakshman Pavan', department: 'Municipal Corporation', role: 'Chief Sanitary Inspector' },
+            officer: { name: 'Demo Municipal Officer', department: 'Municipal Corporation', role: 'Chief Sanitary Inspector' },
             timestamp: new Date(Date.now() - 12 * 3600 * 1000)
           },
           {
             status: 'Resolved',
             message: 'Waste removed completely and area disinfected. Awaiting citizen resolution verification.',
-            officer: { name: 'P. Balu Lakshman Pavan', department: 'Municipal Corporation', role: 'Chief Sanitary Inspector' },
+            officer: { name: 'Demo Municipal Officer', department: 'Municipal Corporation', role: 'Chief Sanitary Inspector' },
             timestamp: new Date(Date.now() - 5 * 3600 * 1000)
           }
         ],
@@ -411,7 +411,7 @@ const seedDatabase = async () => {
           {
             status: 'Resolved',
             message: 'Temporary patching completed by local gang.',
-            officer: { name: 'K. Pavan Kalyan', department: 'Roads & Infrastructure (PWD)', role: 'Assistant Engineer' },
+            officer: { name: 'Demo Roads Officer', department: 'Roads & Infrastructure (PWD)', role: 'Assistant Engineer' },
             timestamp: new Date(Date.now() - 16 * 3600 * 1000)
           },
           {
@@ -427,9 +427,9 @@ const seedDatabase = async () => {
         complaintId: 'JNS-2026-000005',
         citizenId: 'CITIZEN-DEMO-001',
         citizenDetails: {
-          name: 'Priya Nambiar',
-          email: 'priya.n@example.com',
-          phone: '+91 94451 88990'
+          name: 'Demo Citizen Two',
+          email: 'demo.citizen2@example.com',
+          phone: '+91 90000 00011'
         },
         description: 'Dangling high-voltage electricity cable hanging within reach of pedestrians on Park Avenue sidewalk near Electric Transformer 14.',
         generatedProblemStatement: 'Power Hazard: Live overhead electricity conductor dislodged from insulator arm on Park Avenue. High shock risk to school children and commuters.',

@@ -27,7 +27,8 @@ import {
   Copy,
   Check,
   Mail,
-  Search
+  Search,
+  ThumbsUp
 } from 'lucide-react';
 import { citizenApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -158,6 +159,9 @@ export default function ReportProblem() {
   const [longitude, setLongitude] = useState(null);
   const [locating, setLocating] = useState(false);
   const [locationSuccess, setLocationSuccess] = useState(false);
+  const [nearbyIssues, setNearbyIssues] = useState([]);
+  const [ownDuplicate, setOwnDuplicate] = useState(null);
+  const [supportingId, setSupportingId] = useState(null);
 
   // Citizen Contact (if guest/anonymous submission)
   const [citizenName, setCitizenName] = useState(user?.name || '');
@@ -308,6 +312,74 @@ export default function ReportProblem() {
       toast.error(errText, { title: 'Dispatch Error' });
     } finally {
       setSendingTrackingEmail(false);
+    }
+  };
+
+  // Fetch matching open issues (same problem statement + department + category + location)
+  useEffect(() => {
+    const hasCoords = Boolean(latitude && longitude);
+    const cleanAddr = address.trim();
+    const statement = (aiGeneratedDescription || description || '').trim();
+    if ((!hasCoords && cleanAddr.length < 4) || !category || !departmentId || statement.length < 8) {
+      setNearbyIssues([]);
+      setOwnDuplicate(null);
+      return;
+    }
+
+    let active = true;
+    const timer = setTimeout(() => {
+      citizenApi
+        .getNearbyComplaints({
+          ...(hasCoords ? { lat: latitude, lng: longitude } : {}),
+          ...(cleanAddr ? { address: cleanAddr } : {}),
+          category,
+          departmentId,
+          problemStatement: statement
+        })
+        .then((res) => {
+          if (!active) return;
+          if (res.data?.success) {
+            setNearbyIssues(res.data.data || []);
+            setOwnDuplicate(res.data.ownDuplicate || null);
+          }
+        })
+        .catch(() => {
+          if (active) {
+            setNearbyIssues([]);
+            setOwnDuplicate(null);
+          }
+        });
+    }, 350);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [latitude, longitude, address, category, departmentId, aiGeneratedDescription, description]);
+
+  const handleSupportNearby = async (complaintId) => {
+    if (!user) {
+      toast.info('Please sign in to upvote an existing grievance.');
+      return;
+    }
+    try {
+      setSupportingId(complaintId);
+      const res = await citizenApi.supportComplaint(complaintId);
+      if (res.data?.success) {
+        const updatedCount = res.data.data?.supportCount;
+        setNearbyIssues((prev) =>
+          prev.map((item) =>
+            item.complaintId === complaintId
+              ? { ...item, supportCount: updatedCount ?? item.supportCount + 1, hasSupported: true }
+              : item
+          )
+        );
+        toast.success(res.data.message || 'Support recorded!');
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Unable to support this grievance.');
+    } finally {
+      setSupportingId(null);
     }
   };
 
@@ -684,6 +756,10 @@ export default function ReportProblem() {
       }
     } catch (err) {
       console.error('Submission error:', err);
+      const dup = err.response?.data?.existingComplaint;
+      if (err.response?.status === 409 && dup) {
+        setOwnDuplicate(dup);
+      }
       setSubmitError(err.response?.data?.message || err.message || 'Error communicating with grievance server.');
     } finally {
       setSubmitting(false);
@@ -711,19 +787,6 @@ export default function ReportProblem() {
             Step {currentStep} of 3
           </span>
         </div>
-
-        {draftRestored && currentStep < 4 && (
-          <div className="mb-4 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-xs text-amber-900">
-            <span>Saved draft restored automatically.</span>
-            <button
-              type="button"
-              onClick={handleClearDraft}
-              className="font-semibold underline hover:text-amber-700 shrink-0"
-            >
-              Clear Draft
-            </button>
-          </div>
-        )}
 
         {/* Step Indicator Bar */}
         <div className="grid grid-cols-3 gap-2 text-center text-xs font-medium">
@@ -761,9 +824,20 @@ export default function ReportProblem() {
 
           {/* Text Description */}
           <div>
-            <label htmlFor="description" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-              Detailed Problem Description <span className="text-red-500">*</span>
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <label htmlFor="description" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                Detailed Problem Description <span className="text-red-500">*</span>
+              </label>
+              {(draftRestored || description.trim().length > 0) && (
+                <button
+                  type="button"
+                  onClick={handleClearDraft}
+                  className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 underline cursor-pointer shrink-0"
+                >
+                  Clear Draft
+                </button>
+              )}
+            </div>
             <textarea
               id="description"
               ref={descriptionRef}
@@ -1023,6 +1097,89 @@ export default function ReportProblem() {
                 </select>
               </div>
             </div>
+
+            {ownDuplicate && (
+              <div className="mt-3 p-3.5 rounded-xl bg-blue-50 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <AlertCircle className="w-4 h-4 text-blue-700 shrink-0" />
+                    <span className="text-xs font-bold text-blue-950">
+                      You already raised this complaint
+                    </span>
+                    <span className="font-mono text-xs font-bold text-blue-900 bg-white px-2 py-0.5 rounded border border-blue-200">
+                      {ownDuplicate.complaintId}
+                    </span>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                      {ownDuplicate.status}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-blue-800">
+                    Your existing grievance in {ownDuplicate.department?.name || 'this department'} is already active. Track its live progress instead of creating a duplicate.
+                  </p>
+                </div>
+                <Link
+                  to={`/complaint/${ownDuplicate.complaintId}`}
+                  className="gov-btn-primary text-xs py-1.5 px-3.5 shrink-0"
+                >
+                  <span>Track Status</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            )}
+
+            {nearbyIssues.length > 0 && (
+              <div className="mt-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+                    <AlertCircle className="w-4 h-4 text-amber-700" />
+                    Similar Open Grievances Reported Here ({nearbyIssues.length})
+                  </span>
+                  <span className="text-[10px] text-amber-800 font-medium">
+                    Upvote an existing issue to prioritize faster action
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {nearbyIssues.map((item) => (
+                    <div
+                      key={item.complaintId}
+                      className="bg-white rounded-lg border border-amber-200 p-2.5 flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <Link
+                            to={`/complaint/${item.complaintId}`}
+                            className="font-mono text-xs font-bold text-blue-900 hover:underline"
+                          >
+                            {item.complaintId}
+                          </Link>
+                          {item.distanceMeters != null && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
+                              {item.distanceMeters}m away
+                            </span>
+                          )}
+                          <span className="text-[10px] text-slate-500">{item.status}</span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={item.hasSupported || supportingId === item.complaintId}
+                        onClick={() => handleSupportNearby(item.complaintId)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+                          item.hasSupported
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 cursor-default'
+                            : 'bg-blue-50 hover:bg-blue-100 text-blue-800 border-blue-200 cursor-pointer'
+                        }`}
+                      >
+                        <ThumbsUp className="w-3 h-3" />
+                        <span>
+                          {item.hasSupported ? 'Supported' : 'Me Too'} ({item.supportCount || 0})
+                        </span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Citizen Contact Details (if not authenticated) */}

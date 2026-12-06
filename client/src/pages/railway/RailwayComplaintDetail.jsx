@@ -27,6 +27,7 @@ import { railwayApi } from '../../services/api';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
 import Timeline from '../../components/Timeline';
+import { AuthenticatedAudio, AuthenticatedImage, AuthenticatedMediaLink, AuthenticatedVideo } from '../../components/AuthenticatedMedia';
 
 export default function RailwayComplaintDetail() {
   const { id } = useParams();
@@ -364,11 +365,11 @@ export default function RailwayComplaintDetail() {
             {/* Visual Bounding Box Demonstration */}
             <div className="relative rounded-xl overflow-hidden bg-black/60 border border-white/10 aspect-video max-h-64 flex items-center justify-center">
               {complaint.attachments?.images?.[0] ? (
-                <img
-                  src={`http://localhost:5001${complaint.attachments.images[0]}`}
+                <AuthenticatedImage
+                  src={complaint.attachments.images[0]}
+                  fallbackSrc="https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=600&q=80"
                   alt="Uploaded Site Media"
                   className="w-full h-full object-cover"
-                  onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=600&q=80'; }}
                 />
               ) : (
                 <div className="text-center p-6 text-slate-400">
@@ -433,28 +434,26 @@ export default function RailwayComplaintDetail() {
               {complaint.attachments.images?.length > 0 && (
                 <div className="grid grid-cols-3 gap-2">
                   {complaint.attachments.images.map((img, idx) => (
-                    <a
+                    <AuthenticatedMediaLink
                       key={idx}
-                      href={`http://localhost:5001${img}`}
-                      target="_blank"
-                      rel="noreferrer"
+                      src={img}
                       className="rounded-lg overflow-hidden border border-slate-200 aspect-video bg-slate-100 hover:ring-2 hover:ring-railway-500 transition-all"
                     >
-                      <img
-                        src={`http://localhost:5001${img}`}
+                      <AuthenticatedImage
+                        src={img}
+                        fallbackSrc="https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=300&q=80"
                         alt="Evidence"
                         className="w-full h-full object-cover"
-                        onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=300&q=80'; }}
                       />
-                    </a>
+                    </AuthenticatedMediaLink>
                   ))}
                 </div>
               )}
 
               {/* Video */}
               {complaint.attachments.videos?.length > 0 && (
-                <video
-                  src={`http://localhost:5001${complaint.attachments.videos[0]}`}
+                <AuthenticatedVideo
+                  src={complaint.attachments.videos[0]}
                   controls
                   className="w-full max-h-48 rounded-xl bg-black mt-2"
                 />
@@ -467,8 +466,8 @@ export default function RailwayComplaintDetail() {
                     <Volume2 className="w-4 h-4 text-emerald-600" />
                     Voice Recording
                   </span>
-                  <audio
-                    src={`http://localhost:5001${complaint.attachments.audio[0]}`}
+                  <AuthenticatedAudio
+                    src={complaint.attachments.audio[0]}
                     controls
                     className="h-8 max-w-xs"
                   />

@@ -62,7 +62,7 @@ export default function ScrollToTop() {
 
   return (
     <div
-      className={`fixed bottom-6 right-6 z-[9999] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] transform ${
+      className={`fixed bottom-6 right-6 z-[9999] print:hidden no-print transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] transform ${
         isVisible
           ? 'translate-x-0 opacity-100 pointer-events-auto scale-100'
           : 'translate-x-28 opacity-0 pointer-events-none scale-90'

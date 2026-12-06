@@ -1,6 +1,7 @@
 import React from 'react';
 import { STATUS_CONFIG } from './StatusBadge';
 import { Clock, ShieldCheck, User, Building2, CheckCircle2 } from 'lucide-react';
+import { AuthenticatedImage, AuthenticatedMediaLink } from './AuthenticatedMedia';
 
 export default function Timeline({ updates = [] }) {
   if (!updates || updates.length === 0) {
@@ -74,20 +75,18 @@ export default function Timeline({ updates = [] }) {
               {entry.media && entry.media.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {entry.media.map((item, mIdx) => (
-                    <a
+                    <AuthenticatedMediaLink
                       key={mIdx}
-                      href={item.startsWith('http') ? item : `http://localhost:5001${item}`}
-                      target="_blank"
-                      rel="noreferrer"
+                      src={item}
                       className="group/img relative w-16 h-16 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 hover:ring-2 hover:ring-blue-600 transition-all"
                     >
-                      <img
-                        src={item.startsWith('http') ? item : `http://localhost:5001${item}`}
+                      <AuthenticatedImage
+                        src={item}
+                        fallbackSrc="https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=300&q=80"
                         alt="Progress update proof"
                         className="w-full h-full object-cover group-hover/img:scale-105 transition-transform"
-                        onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=300&q=80'; }}
                       />
-                    </a>
+                    </AuthenticatedMediaLink>
                   ))}
                 </div>
               )}

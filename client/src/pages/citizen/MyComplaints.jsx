@@ -10,13 +10,16 @@ import {
   FileText,
   Clock,
   Building2,
-  Calendar
+  Calendar,
+  Printer
 } from 'lucide-react';
 import { citizenApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
+import SlaBadge from '../../components/SlaBadge';
+import OfficialGrievanceReceipt from '../../components/OfficialGrievanceReceipt';
 
 const ACTIVE_STATUSES = ['Submitted', 'Under Review', 'Accepted', 'In Progress', 'Disputed', 'Escalated'];
 const STATUS_TABS = ['All', 'Active', 'Submitted', 'Under Review', 'In Progress', 'Resolved', 'Closed', 'Disputed'];
@@ -35,6 +38,20 @@ export default function MyComplaints() {
     initialStatus && STATUS_TABS.includes(initialStatus) ? initialStatus : 'All'
   );
   const [searchQuery, setSearchQuery] = useState('');
+  const [printingComplaint, setPrintingComplaint] = useState(null);
+
+  useEffect(() => {
+    if (!printingComplaint) return;
+    const handleAfterPrint = () => setPrintingComplaint(null);
+    window.addEventListener('afterprint', handleAfterPrint);
+    const timer = setTimeout(() => {
+      window.print();
+    }, 60);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
+  }, [printingComplaint]);
 
   useEffect(() => {
     const paramStatus = searchParams.get('status');
@@ -124,7 +141,8 @@ export default function MyComplaints() {
   });
 
   return (
-    <div className="space-y-6 pb-24 sm:pb-16">
+    <div className="space-y-6 pb-24 sm:pb-16 print:space-y-0 print:pb-0">
+      <div className="print:hidden space-y-6">
       
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 gov-section-header">
@@ -241,14 +259,24 @@ export default function MyComplaints() {
         </div>
       ) : (
         <div className="gov-card overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="gov-table">
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="gov-table min-w-[1040px] w-full [&_th]:px-4 [&_th]:py-3.5 [&_th]:align-middle [&_th]:whitespace-nowrap [&_td]:px-4 [&_td]:py-4 [&_td]:align-middle [&_th:last-child]:pr-6 [&_td:last-child]:pr-6">
+              <colgroup>
+                <col className="w-[140px]" />
+                <col />
+                <col className="w-[180px]" />
+                <col className="w-[130px]" />
+                <col className="w-[155px]" />
+                <col className="w-[140px]" />
+                <col className="w-[180px]" />
+              </colgroup>
               <thead>
                 <tr>
                   <th>Complaint ID</th>
-                  <th>Issue & Category</th>
+                  <th>Issue &amp; Category</th>
                   <th>Department</th>
-                  <th>Submitted Date</th>
+                  <th>Submitted</th>
                   <th>Status</th>
                   <th>Priority</th>
                   <th className="text-right">Action</th>
@@ -264,13 +292,13 @@ export default function MyComplaints() {
 
                   return (
                     <tr key={c._id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="font-mono font-bold text-blue-900 text-xs">
+                      <td className="font-mono font-bold text-blue-900 text-xs whitespace-nowrap">
                         <Link to={`/complaint/${c.complaintId}`} className="hover:underline">
                           {c.complaintId}
                         </Link>
                       </td>
 
-                      <td className="max-w-xs">
+                      <td className="max-w-[260px]">
                         <p className="text-xs font-semibold text-slate-900 truncate">
                           {c.category}
                         </p>
@@ -279,30 +307,55 @@ export default function MyComplaints() {
                         </p>
                       </td>
 
-                      <td className="text-xs text-slate-700">
-                        {c.department?.name || 'Department'}
+                      <td className="text-xs text-slate-700 max-w-[180px]">
+                        <span className="block truncate leading-snug" title={c.department?.name || 'Department'}>
+                          {c.department?.name || 'Department'}
+                        </span>
                       </td>
 
-                      <td className="text-xs text-slate-500 font-mono">
+                      <td className="text-xs text-slate-500 font-mono whitespace-nowrap">
                         {dateStr}
                       </td>
 
-                      <td>
-                        <StatusBadge status={c.status} size="sm" />
+                      <td className="whitespace-nowrap">
+                        <div className="flex flex-col items-start gap-1.5">
+                          <StatusBadge status={c.status} size="sm" />
+                          {c.slaDueAt && !['Resolved', 'Closed'].includes(c.status) && (
+                            <SlaBadge slaDueAt={c.slaDueAt} status={c.status} />
+                          )}
+                        </div>
                       </td>
 
-                      <td>
-                        <UrgencyBadge urgency={c.urgency} size="sm" />
+                      <td className="whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <UrgencyBadge urgency={c.urgency} size="sm" />
+                          {c.supportCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-bold">
+                              ▲ {c.supportCount}
+                            </span>
+                          )}
+                        </div>
                       </td>
 
-                      <td className="text-right">
-                        <Link
-                          to={`/complaint/${c.complaintId}`}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900 hover:underline"
-                        >
-                          <span>View Details</span>
-                          <ArrowRight className="w-3 h-3" />
-                        </Link>
+                      <td className="text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setPrintingComplaint(c)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-800 text-[11px] font-semibold transition-colors cursor-pointer"
+                            title={`Print Official Receipt for ${c.complaintId}`}
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>Print</span>
+                          </button>
+                          <Link
+                            to={`/complaint/${c.complaintId}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-blue-50 hover:bg-blue-100 text-xs font-semibold text-blue-800 transition-colors"
+                          >
+                            <span>Details</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -310,9 +363,62 @@ export default function MyComplaints() {
               </tbody>
             </table>
           </div>
+
+          {/* Mobile Card List (zero horizontal scroll) */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {filteredComplaints.map((c) => {
+              const dateStr = new Date(c.createdAt).toLocaleDateString('en-IN', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric'
+              });
+              return (
+                <div key={c._id} className="p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Link to={`/complaint/${c.complaintId}`} className="font-mono font-bold text-xs text-blue-900 hover:underline">
+                      {c.complaintId}
+                    </Link>
+                    <span className="text-[11px] text-slate-500 font-mono">{dateStr}</span>
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-slate-900">{c.category}</p>
+                    <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5">
+                      {c.generatedProblemStatement || c.description}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={c.status} size="sm" />
+                      <UrgencyBadge urgency={c.urgency} size="sm" />
+                    </div>
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setPrintingComplaint(c)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 bg-white text-slate-700 text-[11px] font-semibold cursor-pointer"
+                      >
+                        <Printer className="w-3 h-3" />
+                        <span>Print</span>
+                      </button>
+                      <Link
+                        to={`/complaint/${c.complaintId}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-50 text-blue-800 text-[11px] font-semibold"
+                      >
+                        <span>Details</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
+      </div>
 
+      {/* In-place Official Print Receipt (stays on /my-complaints without navigating) */}
+      <OfficialGrievanceReceipt complaint={printingComplaint} />
     </div>
   );
 }

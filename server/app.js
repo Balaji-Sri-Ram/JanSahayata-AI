@@ -4,10 +4,13 @@ import helmet from 'helmet';
 import mongoSanitize from 'express-mongo-sanitize';
 import morgan from 'morgan';
 import dotenv from 'dotenv';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import './config/security.js';
 import { generalApiLimiter } from './middleware/rateLimiters.js';
+import { authenticateUser } from './middleware/auth.js';
+import { Complaint } from './models/Complaint.js';
 import complaintRoutes from './routes/complaintRoutes.js';
 import railwayRoutes from './routes/railwayRoutes.js';
 import aiRoutes from './routes/aiRoutes.js';
@@ -21,6 +24,17 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+
+// Trust proxy configuration for accurate client IP rate limiting behind reverse proxies
+const parseTrustProxy = (value) => {
+  if (!value) return false;
+  const trimmed = String(value).trim().toLowerCase();
+  if (trimmed === 'false' || trimmed === '0' || trimmed === '') return false;
+  if (trimmed === 'true') return true;
+  if (/^\d+$/.test(trimmed)) return Number(trimmed);
+  return String(value).trim();
+};
+app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
 
 // Security headers
 app.use(helmet({
@@ -64,25 +78,85 @@ app.use(mongoSanitize());
 // General rate limit on /api
 app.use('/api', generalApiLimiter);
 
-// Safe static uploads serving
+// Authenticated uploads serving (owner, matching department officer, or SUPER_ADMIN only)
 const MEDIA_INLINE_EXTENSIONS = new Set([
   '.jpg', '.jpeg', '.png', '.webp',
   '.mp4', '.webm', '.mov', '.avi',
   '.wav', '.mp3', '.ogg', '.m4a'
 ]);
 
-app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
-  setHeaders: (res, filePath) => {
+const uploadsRoot = path.resolve(__dirname, 'uploads');
+
+const canUserAccessComplaintMedia = (complaint, user) => {
+  if (!complaint || !user) return false;
+  if (user.role === 'SUPER_ADMIN') return true;
+  if (user.role === 'EMPLOYEE') {
+    return Boolean(user.department?.id && complaint.department?.id === user.department.id);
+  }
+  return Boolean(
+    String(complaint.citizenId) === String(user._id) ||
+    (user.email && complaint.citizenDetails?.email && user.email.toLowerCase() === complaint.citizenDetails.email.toLowerCase())
+  );
+};
+
+app.use('/uploads', authenticateUser, async (req, res) => {
+  try {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      return res.status(405).json({ success: false, message: 'Method not allowed' });
+    }
+
+    const relativePath = decodeURIComponent(req.path || '').replace(/^\/+/, '');
+    if (!relativePath) {
+      return res.status(404).json({ success: false, message: 'File not found' });
+    }
+
+    const resolvedPath = path.resolve(uploadsRoot, relativePath);
+    if (!resolvedPath.startsWith(uploadsRoot + path.sep)) {
+      return res.status(400).json({ success: false, message: 'Invalid file path.' });
+    }
+
+    const storedPath = `/uploads/${relativePath.replace(/\\/g, '/')}`;
+    const complaint = await Complaint.findOne({
+      $or: [
+        { 'attachments.images': storedPath },
+        { 'attachments.videos': storedPath },
+        { 'attachments.audio': storedPath },
+        { 'evidence.url': storedPath },
+        { 'progressUpdates.media': storedPath },
+        { 'dispute.media': storedPath },
+        { 'resolution.media': storedPath },
+        { 'infoRequest.attachments': storedPath }
+      ]
+    })
+      .select('citizenId citizenDetails.email department.id')
+      .lean();
+
+    if (!complaint) {
+      return res.status(404).json({ success: false, message: 'File not found' });
+    }
+
+    if (!canUserAccessComplaintMedia(complaint, req.user)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: You are not authorized to access this file.'
+      });
+    }
+
+    if (!fs.existsSync(resolvedPath) || !fs.statSync(resolvedPath).isFile()) {
+      return res.status(404).json({ success: false, message: 'File not found' });
+    }
+
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'");
-    const ext = path.extname(filePath).toLowerCase();
-    if (MEDIA_INLINE_EXTENSIONS.has(ext)) {
-      res.setHeader('Content-Disposition', 'inline');
-    } else {
-      res.setHeader('Content-Disposition', 'attachment');
-    }
+    const ext = path.extname(resolvedPath).toLowerCase();
+    res.setHeader('Content-Disposition', MEDIA_INLINE_EXTENSIONS.has(ext) ? 'inline' : 'attachment');
+
+    return res.sendFile(resolvedPath);
+  } catch (error) {
+    console.error('[Authenticated Uploads Error]', error);
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
-}));
+});
 
 // API Routes
 app.use('/api/auth', authRoutes);

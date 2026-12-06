@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { 
   CheckCircle2, 
   AlertTriangle, 
@@ -14,16 +14,22 @@ import {
   Trash2,
   X,
   Copy,
-  Share2
+  Share2,
+  Printer,
+  Star,
+  ArrowUpCircle
 } from 'lucide-react';
 import { citizenApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
+import SlaBadge from '../../components/SlaBadge';
+import OfficialGrievanceReceipt from '../../components/OfficialGrievanceReceipt';
 import Timeline from '../../components/Timeline';
 import CitizenInfoRequestBanner from '../../components/CitizenInfoRequestBanner';
 import ProofVerificationBadge from '../../components/ProofVerificationBadge';
+import { AuthenticatedAudio, AuthenticatedImage, AuthenticatedMediaLink } from '../../components/AuthenticatedMedia';
 
 const FALLBACK_CATEGORIES = [
   'Pothole / Road Damage',
@@ -41,6 +47,7 @@ const FALLBACK_CATEGORIES = [
 
 export default function ComplaintDetails() {
   const { id } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, isSuperAdmin } = useAuth();
   const toast = useToast();
@@ -51,7 +58,9 @@ export default function ComplaintDetails() {
   // Verification & Dispute States
   const [showVerifyModal, setShowVerifyModal] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const [rating, setRating] = useState(5);
   const [verifying, setVerifying] = useState(false);
+  const [escalating, setEscalating] = useState(false);
 
   const [showDisputeModal, setShowDisputeModal] = useState(false);
   const [disputeReason, setDisputeReason] = useState('');
@@ -111,6 +120,17 @@ export default function ComplaintDetails() {
   useEffect(() => {
     fetchComplaintDetails();
   }, [id]);
+
+  useEffect(() => {
+    if (!loading && complaint && searchParams.get('print') === '1') {
+      const timer = setTimeout(() => {
+        window.print();
+        searchParams.delete('print');
+        setSearchParams(searchParams, { replace: true });
+      }, 300);
+      return () => clearTimeout(timer);
+    }
+  }, [loading, complaint, searchParams, setSearchParams]);
 
   // Lock background page scroll and support Escape key while any modal is open
   const isAnyModalOpen = showEditModal || showDeleteModal || showVerifyModal || showDisputeModal;
@@ -182,15 +202,38 @@ export default function ComplaintDetails() {
     e.preventDefault();
     try {
       setVerifying(true);
-      const res = await citizenApi.verifyResolution(id, feedback || 'Resolved satisfactorily');
+      const res = await citizenApi.verifyResolution(
+        id,
+        feedback || 'Resolved satisfactorily',
+        rating
+      );
       if (res.data?.success) {
         setComplaint(res.data.data);
         setShowVerifyModal(false);
+        toast.success('Resolution verified and grievance closed.');
       }
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to verify resolution.');
     } finally {
       setVerifying(false);
+    }
+  };
+
+  const handleCitizenEscalate = async () => {
+    try {
+      setEscalating(true);
+      const res = await citizenApi.escalateComplaint(
+        id,
+        'SLA resolution deadline breached; escalated by citizen.'
+      );
+      if (res.data?.success) {
+        setComplaint(res.data.data);
+        toast.success('Complaint escalated to the Divisional Grievance Cell.');
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Unable to escalate complaint.');
+    } finally {
+      setEscalating(false);
     }
   };
 
@@ -357,23 +400,21 @@ export default function ComplaintDetails() {
   });
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 pb-16">
+    <div className="max-w-4xl mx-auto space-y-6 pb-16 print:max-w-none print:space-y-0 print:pb-0">
+      <div className="print:hidden space-y-6">
       
       {/* Top Bar: Back Link Left + Clean Text-Type Edit/Delete with Icons Right (Before Accepted Stage Only) */}
-      {(!isSuperAdmin || canModifyBeforeAccepted) && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {!isSuperAdmin && (
-            <Link
-              to="/my-complaints"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Complaints</span>
-            </Link>
-          )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link
+          to={isSuperAdmin ? '/admin/dashboard?tab=complaints' : '/my-complaints'}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>{isSuperAdmin ? 'Back to All Grievances' : 'Back to Complaints'}</span>
+        </Link>
 
-          {canModifyBeforeAccepted && (
-            <div className="inline-flex items-center gap-3.5 text-xs font-semibold">
+        {canModifyBeforeAccepted && (
+          <div className="inline-flex items-center gap-3.5 text-xs font-semibold">
             <button
               type="button"
               onClick={openEditModal}
@@ -395,10 +436,9 @@ export default function ComplaintDetails() {
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete</span>
             </button>
-            </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
 
       {/* Main Grievance Header Card */}
       <div className="gov-card p-6 space-y-5">
@@ -423,16 +463,36 @@ export default function ComplaintDetails() {
               <button
                 type="button"
                 onClick={handleShareLink}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 border border-slate-200 text-[11px] font-medium transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 border border-slate-200 text-[11px] font-medium transition-colors print:hidden"
                 title="Copy Tracking Link"
               >
                 <Share2 className="w-3 h-3" />
                 <span>Share</span>
               </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 border border-slate-200 text-[11px] font-medium transition-colors print:hidden"
+                title="Print or Save Official Complaint PDF"
+              >
+                <Printer className="w-3 h-3" />
+                <span>Print Complaint</span>
+              </button>
             </div>
-            <p className="text-xs text-slate-500">
-              Assigned Department: <strong className="text-slate-900 font-semibold">{complaint.department?.name}</strong>
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs text-slate-500">
+                Assigned Department: <strong className="text-slate-900 font-semibold">{complaint.department?.name}</strong>
+              </p>
+              {complaint.slaDueAt && !['Resolved', 'Closed'].includes(complaint.status) && (
+                <SlaBadge slaDueAt={complaint.slaDueAt} status={complaint.status} />
+              )}
+              {complaint.verification?.rating && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">
+                  <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
+                  <span>{complaint.verification.rating}/5 Rated</span>
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -555,6 +615,33 @@ export default function ComplaintDetails() {
             </div>
           </div>
         )}
+
+        {/* Citizen SLA Breach One-Click Escalation */}
+        {isOwnerCitizen &&
+          complaint.slaDueAt &&
+          new Date(complaint.slaDueAt) <= new Date() &&
+          !['Resolved', 'Closed', 'Escalated'].includes(complaint.status) && (
+            <div className="p-4 bg-red-50 border border-red-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs print:hidden">
+              <div className="flex items-start gap-2.5 text-red-900">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="block font-bold">SLA Resolution Deadline Breached</strong>
+                  <p className="text-red-700 mt-0.5">
+                    This grievance has exceeded its scheduled resolution timeframe. You may escalate it directly to the Divisional Grievance Cell.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={escalating}
+                onClick={handleCitizenEscalate}
+                className="gov-btn-primary bg-red-700 hover:bg-red-800 text-white text-xs py-2 px-3.5 shrink-0"
+              >
+                <ArrowUpCircle className="w-3.5 h-3.5" />
+                <span>{escalating ? 'Escalating...' : 'Escalate Now'}</span>
+              </button>
+            </div>
+          )}
       </div>
 
       {/* Grievance Details Grid */}
@@ -618,20 +705,18 @@ export default function ComplaintDetails() {
                 {complaint.attachments?.images && complaint.attachments.images.length > 0 ? (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     {complaint.attachments.images.map((img, idx) => (
-                      <a
+                      <AuthenticatedMediaLink
                         key={idx}
-                        href={img.startsWith('http') ? img : `http://localhost:5001${img}`}
-                        target="_blank"
-                        rel="noreferrer"
+                        src={img}
                         className="group relative h-28 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 block"
                       >
-                        <img
-                          src={img.startsWith('http') ? img : `http://localhost:5001${img}`}
+                        <AuthenticatedImage
+                          src={img}
+                          fallbackSrc="https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=400&q=80"
                           alt="Citizen evidence"
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                          onError={(e) => { e.target.src = 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=400&q=80'; }}
                         />
-                      </a>
+                      </AuthenticatedMediaLink>
                     ))}
                   </div>
                 ) : (
@@ -644,10 +729,10 @@ export default function ComplaintDetails() {
                 {complaint.attachments?.audio && complaint.attachments.audio.length > 0 && (
                   <div className="pt-2">
                     <span className="text-[11px] font-semibold text-slate-600 block mb-1">Voice Recording:</span>
-                    <audio
+                    <AuthenticatedAudio
                       controls
                       className="w-full h-8"
-                      src={complaint.attachments.audio[0].startsWith('http') ? complaint.attachments.audio[0] : `http://localhost:5001${complaint.attachments.audio[0]}`}
+                      src={complaint.attachments.audio[0]}
                     />
                   </div>
                 )}
@@ -664,19 +749,17 @@ export default function ComplaintDetails() {
               </h3>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {complaint.resolution.media.map((img, idx) => (
-                  <a
+                  <AuthenticatedMediaLink
                     key={idx}
-                    href={img.startsWith('http') ? img : `http://localhost:5001${img}`}
-                    target="_blank"
-                    rel="noreferrer"
+                    src={img}
                     className="group relative h-28 rounded-lg overflow-hidden border border-emerald-200 bg-emerald-50 block"
                   >
-                    <img
-                      src={img.startsWith('http') ? img : `http://localhost:5001${img}`}
+                    <AuthenticatedImage
+                      src={img}
                       alt="Work completed proof"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                     />
-                  </a>
+                  </AuthenticatedMediaLink>
                 ))}
               </div>
             </div>
@@ -751,6 +834,10 @@ export default function ComplaintDetails() {
         </div>
 
       </div>
+      </div>
+
+      {/* Dedicated Clean Print / PDF Official Government Receipt */}
+      <OfficialGrievanceReceipt complaint={complaint} />
 
       {/* Confirmation Modal */}
       {showVerifyModal && (
@@ -771,8 +858,34 @@ export default function ComplaintDetails() {
 
             <form onSubmit={handleConfirmResolution} className="space-y-4">
               <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Satisfaction Rating
+                </label>
+                <div className="flex items-center gap-1.5">
+                  {[1, 2, 3, 4, 5].map((starVal) => (
+                    <button
+                      key={starVal}
+                      type="button"
+                      onClick={() => setRating(starVal)}
+                      className="p-1 rounded hover:bg-amber-50 transition-colors cursor-pointer"
+                      aria-label={`Rate ${starVal} out of 5`}
+                    >
+                      <Star
+                        className={`w-6 h-6 ${
+                          starVal <= rating
+                            ? 'fill-amber-400 text-amber-500'
+                            : 'text-slate-300'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                  <span className="ml-2 text-xs font-semibold text-slate-600">{rating} / 5</span>
+                </div>
+              </div>
+
+              <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Feedback / Rating Note (Optional)
+                  Feedback Note (Optional)
                 </label>
                 <textarea
                   rows={3}

@@ -28,6 +28,7 @@ import { staffApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
+import { AuthenticatedImage, AuthenticatedMediaLink } from '../../components/AuthenticatedMedia';
 import SlaBadge from '../../components/SlaBadge';
 import ProofVerificationBadge from '../../components/ProofVerificationBadge';
 import ChronicAlertBadge from '../../components/ChronicAlertBadge';
@@ -316,6 +317,16 @@ export default function StaffComplaintDetail() {
             <SlaBadge slaDueAt={complaint.slaDueAt} urgency={complaint.urgency} status={complaint.status} size="md" />
             <ProofVerificationBadge proofVerification={complaint.proofVerification} size="md" />
             <ChronicAlertBadge chronicAlert={complaint.chronicAlert} size="md" />
+            {complaint.supportCount > 0 && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-bold">
+                ▲ {complaint.supportCount} Citizen {complaint.supportCount === 1 ? 'Upvote' : 'Upvotes'}
+              </span>
+            )}
+            {complaint.verification?.rating && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">
+                ★ {complaint.verification.rating}/5 Citizen Rating
+              </span>
+            )}
           </div>
         </div>
 
@@ -416,19 +427,17 @@ export default function StaffComplaintDetail() {
             {complaint.attachments?.images && complaint.attachments.images.length > 0 ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {complaint.attachments.images.map((img, idx) => (
-                  <a
+                  <AuthenticatedMediaLink
                     key={idx}
-                    href={img.startsWith('http') ? img : `http://localhost:5001${img}`}
-                    target="_blank"
-                    rel="noreferrer"
+                    src={img}
                     className="group relative h-32 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 block"
                   >
-                    <img
-                      src={img.startsWith('http') ? img : `http://localhost:5001${img}`}
+                    <AuthenticatedImage
+                      src={img}
                       alt="Citizen evidence"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                     />
-                  </a>
+                  </AuthenticatedMediaLink>
                 ))}
               </div>
             ) : (

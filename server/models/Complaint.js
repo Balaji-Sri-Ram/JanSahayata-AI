@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { Counter } from './Counter.js';
 
 const ProgressUpdateSchema = new mongoose.Schema({
   status: {
@@ -189,8 +190,16 @@ const ComplaintSchema = new mongoose.Schema({
   verification: {
     isVerified: { type: Boolean, default: false },
     verifiedAt: { type: Date, default: null },
-    feedback: { type: String, default: '' }
-  }
+    feedback: { type: String, default: '' },
+    rating: { type: Number, min: 1, max: 5, default: null }
+  },
+  supportCount: {
+    type: Number,
+    default: 0
+  },
+  supporters: [{
+    type: String
+  }]
 }, {
   timestamps: true
 });
@@ -237,12 +246,17 @@ ComplaintSchema.pre('save', function (next) {
   next();
 });
 
-// Helper static to generate formatted dynamic complaint ID (e.g. JNS-2026-000001 or RLY-2026-000001)
+// Helper static to generate formatted dynamic complaint ID atomically (e.g. JNS-2026-000001)
 ComplaintSchema.statics.generateComplaintId = async function (deptCode = 'JNS') {
   const currentYear = new Date().getFullYear();
-  const count = await this.countDocuments();
-  const seq = String(count + 1).padStart(6, '0');
   const prefix = deptCode || 'JNS';
+  const counterKey = `complaint:${prefix}:${currentYear}`;
+  const counter = await Counter.findOneAndUpdate(
+    { _id: counterKey },
+    { $inc: { seq: 1 } },
+    { new: true, upsert: true }
+  );
+  const seq = String(counter.seq).padStart(6, '0');
   return `${prefix}-${currentYear}-${seq}`;
 };
 
