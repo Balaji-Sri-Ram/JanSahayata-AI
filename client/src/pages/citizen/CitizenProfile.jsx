@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { authApi } from '../../services/api';
+import useBodyScrollLock from '../../hooks/useBodyScrollLock';
 import ChangePasswordModal from '../../components/ChangePasswordModal';
 import CitizenEmailChangeModal from '../../components/CitizenEmailChangeModal';
 import {
@@ -53,6 +54,8 @@ export default function CitizenProfile() {
   const [showDeletePassword, setShowDeletePassword] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
+
+  useBodyScrollLock(showDeleteModal);
 
   useEffect(() => {
     setNameInput(user?.name || '');

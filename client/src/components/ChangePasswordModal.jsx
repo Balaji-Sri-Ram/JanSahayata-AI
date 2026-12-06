@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { authApi } from '../services/api';
+import useBodyScrollLock from '../hooks/useBodyScrollLock';
 import EmblemLogo from './EmblemLogo';
 import OtpInput from './OtpInput';
 import { 
@@ -20,6 +21,7 @@ import {
 
 export default function ChangePasswordModal({ isOpen, onClose }) {
   const { user, updateUser, refreshUser, setAuthData } = useAuth();
+  useBodyScrollLock(isOpen);
 
   const [step, setStep] = useState('REQUEST_OTP'); // 'REQUEST_OTP' | 'VERIFY_OTP' | 'SUCCESS'
   const [loading, setLoading] = useState(false);
