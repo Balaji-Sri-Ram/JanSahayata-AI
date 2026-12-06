@@ -501,25 +501,25 @@ export default function CitizenProfile() {
       {/* Second Confirmation Modal for Account Deletion */}
       {showDeleteModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-account-modal-title"
         >
-          <div className="w-full max-w-md rounded-2xl bg-white/85 backdrop-blur-xl border border-white/60 ring-1 ring-slate-900/10 shadow-[0_20px_50px_rgba(15,23,42,0.25)] overflow-hidden">
-            <div className="px-6 py-4 bg-red-50/75 backdrop-blur-md border-b border-red-200/70 flex items-center justify-between">
+          <div className="w-full max-w-md rounded-2xl bg-white/95 backdrop-blur-md border border-white/70 ring-1 ring-slate-900/10 shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 bg-red-600/95 border-b border-red-700/40 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-full bg-red-100/90 text-red-600 flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-full bg-white/20 text-white flex items-center justify-center shrink-0">
                   <AlertTriangle className="w-4 h-4" />
                 </div>
-                <h3 id="delete-account-modal-title" className="text-sm font-bold text-slate-900">
+                <h3 id="delete-account-modal-title" className="text-sm font-bold !text-white">
                   Confirm Account Deletion
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => !deletingAccount && setShowDeleteModal(false)}
-                className="text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-lg p-1.5 transition-colors"
+                className="!text-white/85 hover:!text-white hover:bg-white/15 rounded-lg p-1.5 transition-colors"
                 aria-label="Close confirmation dialog"
               >
                 <X className="w-4 h-4" />
@@ -527,21 +527,21 @@ export default function CitizenProfile() {
             </div>
 
             <form onSubmit={handleDeleteAccount} className="p-6 space-y-4">
-              <div className="rounded-xl bg-red-50/75 border border-red-200/70 p-3.5 text-xs text-red-800 leading-relaxed">
+              <div className="rounded-xl bg-red-50/90 border border-red-200/80 p-3.5 text-xs text-red-800 leading-relaxed">
                 Are you sure you want to permanently delete your account (
                 <span className="font-semibold">{user?.email}</span>)? You will lose access to
                 your citizen dashboard and saved profile immediately.
               </div>
 
               {deleteError && (
-                <div className="rounded-lg bg-red-50/90 border border-red-200 px-3 py-2 text-xs font-medium text-red-700 flex items-center gap-2">
+                <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs font-medium text-red-700 flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{deleteError}</span>
                 </div>
               )}
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-slate-700">
+                <label className="block text-xs font-semibold text-slate-700">
                   Type <span className="font-bold text-red-600">DELETE</span> to confirm
                 </label>
                 <input
@@ -550,12 +550,12 @@ export default function CitizenProfile() {
                   onChange={(e) => setDeleteConfirmText(e.target.value)}
                   placeholder="DELETE"
                   autoComplete="off"
-                  className="w-full px-3 py-2 text-sm bg-white/75 border border-slate-300/80 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500 transition-colors"
+                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500 transition-colors"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-slate-700">
+                <label className="block text-xs font-semibold text-slate-700">
                   Enter your current password
                 </label>
                 <div className="relative">
@@ -564,12 +564,12 @@ export default function CitizenProfile() {
                     value={deletePassword}
                     onChange={(e) => setDeletePassword(e.target.value)}
                     placeholder="Current password"
-                    className="w-full px-3 py-2 pr-10 text-sm bg-white/75 border border-slate-300/80 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500 transition-colors"
+                    className="w-full px-3.5 py-2 pr-10 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500 transition-colors"
                   />
                   <button
                     type="button"
                     onClick={() => setShowDeletePassword((prev) => !prev)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700"
                     aria-label={showDeletePassword ? 'Hide password' : 'Show password'}
                   >
                     {showDeletePassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -577,12 +577,12 @@ export default function CitizenProfile() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-2">
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-200/70">
                 <button
                   type="button"
                   disabled={deletingAccount}
                   onClick={() => setShowDeleteModal(false)}
-                  className="px-4 py-2 rounded-lg border border-slate-300/80 bg-white/70 hover:bg-white text-slate-700 text-xs font-semibold transition-colors"
+                  className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
                 >
                   Cancel
                 </button>
