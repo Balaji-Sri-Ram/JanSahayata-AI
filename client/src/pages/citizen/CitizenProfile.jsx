@@ -553,7 +553,7 @@ export default function CitizenProfile() {
 
               <div className="space-y-1.5">
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700">
-                  Type DELETE to Confirm <span className="text-red-600">*</span>
+                  Type <span className="text-red-600">&quot;DELETE&quot;</span> to Confirm <span className="text-red-600">*</span>
                 </label>
                 <input
                   type="text"
