@@ -202,6 +202,65 @@ export default function ReportProblem() {
   const [sendingTrackingEmail, setSendingTrackingEmail] = useState(false);
   const [trackingEmailSentMsg, setTrackingEmailSentMsg] = useState(null);
   const [trackingEmailError, setTrackingEmailError] = useState(null);
+  const [draftRestored, setDraftRestored] = useState(false);
+
+  // Restore saved grievance draft on mount
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('jansahayata_report_draft');
+      if (!raw) return;
+      const draft = JSON.parse(raw);
+      if (draft && (draft.description || draft.address || draft.landmark)) {
+        if (draft.description) setDescription(draft.description);
+        if (!searchParams.get('dept') && draft.departmentId) setDepartmentId(draft.departmentId);
+        if (draft.category) setCategory(draft.category);
+        if (draft.urgency) setUrgency(draft.urgency);
+        if (draft.address) setAddress(draft.address);
+        if (draft.landmark) setLandmark(draft.landmark);
+        if (!user?.name && draft.citizenName) setCitizenName(draft.citizenName);
+        if (!user?.phone && draft.citizenPhone) setCitizenPhone(draft.citizenPhone);
+        if (!user?.email && draft.citizenEmail) setCitizenEmail(draft.citizenEmail);
+        setDraftRestored(true);
+      }
+    } catch {
+      // ignore invalid draft
+    }
+  }, []);
+
+  // Auto-save grievance draft while editing steps 1-3
+  useEffect(() => {
+    if (currentStep >= 4) return;
+    if (!description && !address && !landmark) return;
+    try {
+      localStorage.setItem(
+        'jansahayata_report_draft',
+        JSON.stringify({
+          description,
+          departmentId,
+          category,
+          urgency,
+          address,
+          landmark,
+          citizenName,
+          citizenPhone,
+          citizenEmail,
+          savedAt: Date.now(),
+        })
+      );
+    } catch {
+      // ignore quota errors
+    }
+  }, [currentStep, description, departmentId, category, urgency, address, landmark, citizenName, citizenPhone, citizenEmail]);
+
+  const handleClearDraft = () => {
+    localStorage.removeItem('jansahayata_report_draft');
+    setDescription('');
+    setAddress('');
+    setLandmark('');
+    setDraftRestored(false);
+    setCurrentStep(1);
+    toast.info('Saved draft cleared.');
+  };
 
   const handleCopyTrackingId = async (id) => {
     try {
@@ -608,6 +667,16 @@ export default function ReportProblem() {
       const response = await citizenApi.createComplaint(formData);
 
       if (response.data?.success) {
+        localStorage.removeItem('jansahayata_report_draft');
+        setDraftRestored(false);
+        const newId = response.data.data?.complaintId;
+        if (newId) {
+          try {
+            const prev = JSON.parse(localStorage.getItem('jansahayata_recent_tracks') || '[]');
+            const updated = [newId, ...prev.filter((x) => x !== newId)].slice(0, 5);
+            localStorage.setItem('jansahayata_recent_tracks', JSON.stringify(updated));
+          } catch {}
+        }
         setSubmittedComplaint(response.data.data);
         setCurrentStep(4);
       } else {
@@ -642,6 +711,19 @@ export default function ReportProblem() {
             Step {currentStep} of 3
           </span>
         </div>
+
+        {draftRestored && currentStep < 4 && (
+          <div className="mb-4 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-xs text-amber-900">
+            <span>Saved draft restored automatically.</span>
+            <button
+              type="button"
+              onClick={handleClearDraft}
+              className="font-semibold underline hover:text-amber-700 shrink-0"
+            >
+              Clear Draft
+            </button>
+          </div>
+        )}
 
         {/* Step Indicator Bar */}
         <div className="grid grid-cols-3 gap-2 text-center text-xs font-medium">

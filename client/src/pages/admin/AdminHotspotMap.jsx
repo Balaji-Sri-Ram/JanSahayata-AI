@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import FilterBar from './FilterBar';
 import StateCard from './StateCard';
-import { adminApi } from '../../services/api';
+import { adminApi, staffApi } from '../../services/api';
 import {
   clusterGrievances,
   isValidCoordinate,
@@ -577,7 +577,8 @@ function SearchableSelect({
   );
 }
 
-export default function AdminHotspotMap() {
+export default function AdminHotspotMap({ mode = 'admin', departmentName = '' }) {
+  const isStaffMode = mode === 'staff';
   // ── State Management (Real Database Complaints Only) ──
   const [liveGrievances, setLiveGrievances] = useState([]);
   const [loadingLive, setLoadingLive] = useState(true);
@@ -706,13 +707,13 @@ export default function AdminHotspotMap() {
   useEffect(() => {
     window.__antigravity_view_complaint = (complaintId) => {
       if (complaintId) {
-        navigate(`/complaint/${complaintId}`);
+        navigate(isStaffMode ? `/staff/complaints/${complaintId}` : `/complaint/${complaintId}`);
       }
     };
     return () => {
       delete window.__antigravity_view_complaint;
     };
-  }, [navigate]);
+  }, [navigate, isStaffMode]);
 
   // ── Fetch Live Grievances from Backend Database API ──
   const fetchLiveComplaints = useCallback(async () => {
@@ -720,7 +721,9 @@ export default function AdminHotspotMap() {
     setIsRefreshing(true);
     setFetchError(null);
     try {
-      const res = await adminApi.getAllComplaints({ limit: 200 });
+      const res = isStaffMode
+        ? await staffApi.getComplaints()
+        : await adminApi.getAllComplaints({ limit: 200 });
       if (res.data?.success && Array.isArray(res.data.data)) {
         // Normalize backend complaint model and enrich with Indian administrative territory
         const normalized = res.data.data.map((c) => {
@@ -762,7 +765,7 @@ export default function AdminHotspotMap() {
       setLoadingLive(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [isStaffMode]);
 
   useEffect(() => {
     fetchLiveComplaints();
@@ -771,10 +774,15 @@ export default function AdminHotspotMap() {
   // ── Active Grievance Dataset (100% Real Live Database by default; + Nationwide Showcase when toggled for faculty) ──
   const activeRawList = useMemo(() => {
     if (isShowcaseActive) {
-      return [...liveGrievances, ...SHOWCASE_INDIAN_GRIEVANCES];
+      const deptShowcase = isStaffMode && departmentName
+        ? SHOWCASE_INDIAN_GRIEVANCES.filter(
+            (g) => (g.department || '').toLowerCase() === departmentName.toLowerCase()
+          )
+        : SHOWCASE_INDIAN_GRIEVANCES;
+      return [...liveGrievances, ...deptShowcase];
     }
     return liveGrievances;
-  }, [liveGrievances, isShowcaseActive]);
+  }, [liveGrievances, isShowcaseActive, isStaffMode, departmentName]);
 
   // ── Extract Available Filter Options ──
   const availableDepartments = useMemo(() => {
@@ -786,15 +794,15 @@ export default function AdminHotspotMap() {
   }, [activeRawList]);
 
   const availableCategories = useMemo(() => {
-    if (selectedDepartment === 'All') return ['All'];
+    if (!isStaffMode && selectedDepartment === 'All') return ['All'];
     const cats = new Set(['All']);
     activeRawList.forEach((g) => {
-      if (g.department === selectedDepartment && g.category) {
+      if ((isStaffMode || g.department === selectedDepartment) && g.category) {
         cats.add(g.category);
       }
     });
     return Array.from(cats);
-  }, [activeRawList, selectedDepartment]);
+  }, [activeRawList, selectedDepartment, isStaffMode]);
 
   const availableStatuses = useMemo(() => {
     const sts = new Set(['All']);
@@ -2266,7 +2274,9 @@ export default function AdminHotspotMap() {
               className="w-7 h-7 sm:w-8 sm:h-8 object-contain shrink-0"
             />
             <h1 className="text-lg sm:text-xl font-bold tracking-tight text-white leading-tight">
-              National Grievance Hotspot Analysis
+              {isStaffMode
+                ? `${departmentName || 'Department'} Grievance Hotspot Analysis`
+                : 'National Grievance Hotspot Analysis'}
             </h1>
           </div>
 
@@ -2479,6 +2489,8 @@ export default function AdminHotspotMap() {
         onDateRangeChange={setSelectedDateRange}
         activeFilterCount={activeFilterCount}
         onClearFilters={handleClearFilters}
+        hideDepartmentFilter={isStaffMode}
+        hideCategoryFilter={isStaffMode}
       />
 
       {/* Error Banner with Retry */}

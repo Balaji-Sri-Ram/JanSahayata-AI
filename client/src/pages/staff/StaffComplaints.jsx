@@ -13,8 +13,10 @@ import { staffApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
+import SlaBadge from '../../components/SlaBadge';
+import ChronicAlertBadge from '../../components/ChronicAlertBadge';
 
-const STATUS_TABS = ['All', 'Submitted', 'Under Review', 'Accepted', 'In Progress', 'Resolved', 'Disputed', 'Escalated', 'Closed'];
+const STATUS_TABS = ['All', 'Submitted', 'Under Review', 'Accepted', 'In Progress', 'Awaiting Citizen', 'Resolved', 'Disputed', 'Escalated', 'Closed'];
 
 export default function StaffComplaints() {
   const { user } = useAuth();
@@ -24,28 +26,42 @@ export default function StaffComplaints() {
   const [refreshCountdown, setRefreshCountdown] = useState(0);
   const [error, setError] = useState(null);
 
-  // Filters
+  // Filters & Pagination
   const [statusFilter, setStatusFilter] = useState('All');
   const [urgencyFilter, setUrgencyFilter] = useState('All');
+  const [sortBy, setSortBy] = useState('createdAt');
   const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const limit = 20;
+
+  useEffect(() => {
+    setPage(1);
+  }, [statusFilter, urgencyFilter, sortBy, searchQuery]);
 
   useEffect(() => {
     fetchComplaints();
-  }, [statusFilter, urgencyFilter]);
+  }, [statusFilter, urgencyFilter, sortBy, searchQuery, page]);
 
   // Real-time live polling (every 8s)
   useEffect(() => {
     const timer = setInterval(() => {
-      const params = {};
+      const params = { page, limit, sortBy };
       if (statusFilter !== 'All') params.status = statusFilter;
       if (urgencyFilter !== 'All') params.urgency = urgencyFilter;
+      if (searchQuery.trim()) params.search = searchQuery.trim();
       staffApi.getComplaints(params).then(res => {
-        if (res.data?.success) setComplaints(res.data.data || []);
+        if (res.data?.success) {
+          setComplaints(res.data.data || []);
+          setTotal(res.data.total ?? (res.data.data || []).length);
+          setTotalPages(res.data.totalPages || 1);
+        }
       }).catch(() => {});
     }, 8000);
 
     return () => clearInterval(timer);
-  }, [statusFilter, urgencyFilter]);
+  }, [statusFilter, urgencyFilter, sortBy, searchQuery, page]);
 
   const fetchComplaints = async (isManual = false) => {
     try {
@@ -60,9 +76,10 @@ export default function StaffComplaints() {
         setLoading(true);
       }
       setError(null);
-      const params = {};
+      const params = { page, limit, sortBy };
       if (statusFilter !== 'All') params.status = statusFilter;
       if (urgencyFilter !== 'All') params.urgency = urgencyFilter;
+      if (searchQuery.trim()) params.search = searchQuery.trim();
 
       const [res] = await Promise.all([
         staffApi.getComplaints(params),
@@ -70,6 +87,8 @@ export default function StaffComplaints() {
       ]);
       if (res.data?.success) {
         setComplaints(res.data.data || []);
+        setTotal(res.data.total ?? (res.data.data || []).length);
+        setTotalPages(res.data.totalPages || 1);
       }
     } catch (err) {
       console.error('Error fetching staff complaints:', err);
@@ -80,18 +99,6 @@ export default function StaffComplaints() {
       setRefreshCountdown(0);
     }
   };
-
-  const filteredComplaints = complaints.filter((c) => {
-    if (!searchQuery.trim()) return true;
-    const query = searchQuery.toLowerCase();
-    return (
-      c.complaintId?.toLowerCase().includes(query) ||
-      c.description?.toLowerCase().includes(query) ||
-      c.generatedProblemStatement?.toLowerCase().includes(query) ||
-      c.category?.toLowerCase().includes(query) ||
-      c.location?.address?.toLowerCase().includes(query)
-    );
-  });
 
   return (
     <div className="space-y-6 pb-16">
@@ -173,30 +180,47 @@ export default function StaffComplaints() {
           </div>
         </div>
 
-        {/* Urgency Filter Row */}
-        <div className="flex items-center gap-2 pt-2 border-t border-slate-100 text-xs text-slate-600">
-          <Filter className="w-3.5 h-3.5 text-slate-400" />
-          <span className="text-[11px] font-medium text-slate-500">Urgency:</span>
-          {['All', 'Critical', 'High', 'Medium', 'Low'].map((urg) => (
-            <button
-              key={urg}
-              onClick={() => setUrgencyFilter(urg)}
-              className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
-                urgencyFilter === urg
-                  ? 'bg-slate-900 text-white font-bold'
-                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-              }`}
+        {/* Urgency Filter & Sort Row */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 text-xs text-slate-600">
+          <div className="flex flex-wrap items-center gap-2">
+            <Filter className="w-3.5 h-3.5 text-slate-400" />
+            <span className="text-[11px] font-medium text-slate-500">Urgency:</span>
+            {['All', 'Critical', 'High', 'Medium', 'Low'].map((urg) => (
+              <button
+                key={urg}
+                onClick={() => setUrgencyFilter(urg)}
+                className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
+                  urgencyFilter === urg
+                    ? 'bg-slate-900 text-white font-bold'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                }`}
+              >
+                {urg}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <label htmlFor="staff-sort-select" className="text-[11px] font-medium text-slate-500">
+              Sort:
+            </label>
+            <select
+              id="staff-sort-select"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400"
             >
-              {urg}
-            </button>
-          ))}
+              <option value="createdAt">Newest first</option>
+              <option value="overdue">Overdue first</option>
+            </select>
+          </div>
         </div>
       </div>
 
       {/* Table of Department Complaints */}
       {loading ? (
         <div className="gov-card p-12 text-center text-xs text-slate-400">Loading department queue...</div>
-      ) : filteredComplaints.length === 0 ? (
+      ) : complaints.length === 0 ? (
         <div className="gov-card p-12 text-center space-y-3">
           <p className="text-sm font-bold text-slate-800">No grievances in this queue</p>
           <p className="text-xs text-slate-500">New grievances routed to your department will appear here.</p>
@@ -217,7 +241,7 @@ export default function StaffComplaints() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredComplaints.map((c) => {
+                {complaints.map((c) => {
                   const dateStr = new Date(c.createdAt).toLocaleDateString('en-IN', {
                     day: 'numeric',
                     month: 'short',
@@ -250,7 +274,11 @@ export default function StaffComplaints() {
                       </td>
 
                       <td>
-                        <UrgencyBadge urgency={c.urgency} size="sm" />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <UrgencyBadge urgency={c.urgency} size="sm" />
+                          <SlaBadge slaDueAt={c.slaDueAt} urgency={c.urgency} status={c.status} size="sm" />
+                          <ChronicAlertBadge chronicAlert={c.chronicAlert} size="sm" />
+                        </div>
                       </td>
 
                       <td>
@@ -271,6 +299,32 @@ export default function StaffComplaints() {
                 })}
               </tbody>
             </table>
+          </div>
+
+          {/* Pagination Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 bg-slate-50/60 text-xs text-slate-600">
+            <span>
+              Showing page <strong className="text-slate-900">{page}</strong> of{' '}
+              <strong className="text-slate-900">{totalPages}</strong> ({total} total)
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1}
+                className="gov-btn-secondary text-xs py-1 px-3 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+                className="gov-btn-secondary text-xs py-1 px-3 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Next
+              </button>
+            </div>
           </div>
         </div>
       )}

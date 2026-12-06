@@ -3,6 +3,7 @@ import { AuditLog } from '../models/AuditLog.js';
 import { User } from '../models/User.js';
 import { EmailChangeRequest } from '../models/EmailChangeRequest.js';
 import { getDepartmentById } from '../config/departments.js';
+import { sendInfoRequestEmail } from '../services/emailService.js';
 
 const getFileUrl = (req, file) => {
   if (!file) return null;
@@ -24,6 +25,8 @@ export const getStaffDashboardStats = async (req, res) => {
 
     const filter = { 'department.id': userDeptId };
 
+    const now = new Date();
+
     const [
       total,
       submitted,
@@ -35,6 +38,8 @@ export const getStaffDashboardStats = async (req, res) => {
       escalated,
       closed,
       urgentCritical,
+      overdue,
+      needsAttention,
       recentComplaints
     ] = await Promise.all([
       Complaint.countDocuments(filter),
@@ -47,6 +52,41 @@ export const getStaffDashboardStats = async (req, res) => {
       Complaint.countDocuments({ ...filter, status: 'Escalated' }),
       Complaint.countDocuments({ ...filter, status: 'Closed' }),
       Complaint.countDocuments({ ...filter, urgency: { $in: ['High', 'Critical'] }, status: { $nin: ['Resolved', 'Closed'] } }),
+      Complaint.countDocuments({
+        ...filter,
+        status: { $nin: ['Resolved', 'Closed'] },
+        slaDueAt: { $ne: null, $lt: now }
+      }),
+      Complaint.aggregate([
+        {
+          $match: {
+            ...filter,
+            status: { $nin: ['Resolved', 'Closed'] },
+            $or: [
+              { urgency: { $in: ['Critical', 'High'] } },
+              { slaDueAt: { $ne: null, $lt: now } },
+              { status: 'Disputed' }
+            ]
+          }
+        },
+        {
+          $addFields: {
+            _missingSla: { $cond: [{ $ifNull: ['$slaDueAt', false] }, 0, 1] }
+          }
+        },
+        { $sort: { _missingSla: 1, slaDueAt: 1, createdAt: 1 } },
+        { $limit: 5 },
+        {
+          $project: {
+            complaintId: 1,
+            category: 1,
+            urgency: 1,
+            status: 1,
+            slaDueAt: 1,
+            createdAt: 1
+          }
+        }
+      ]),
       Complaint.find(filter).sort({ createdAt: -1 }).limit(6)
     ]);
 
@@ -77,9 +117,11 @@ export const getStaffDashboardStats = async (req, res) => {
           disputed,
           escalated,
           closed,
-          urgentCritical
+          urgentCritical,
+          overdue
         },
         categoryStats,
+        needsAttention,
         recentComplaints
       }
     });
@@ -105,8 +147,14 @@ export const getStaffComplaints = async (req, res) => {
       category,
       search,
       sortBy = 'createdAt',
-      sortOrder = 'desc'
+      sortOrder = 'desc',
+      page: rawPage = '1',
+      limit: rawLimit = '20'
     } = req.query;
+
+    const page = Math.max(1, parseInt(rawPage, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(rawLimit, 10) || 20));
+    const skip = (page - 1) * limit;
 
     const filter = {};
     if (userDeptId) {
@@ -129,15 +177,63 @@ export const getStaffComplaints = async (req, res) => {
       ];
     }
 
-    const sort = {};
-    sort[sortBy] = sortOrder === 'asc' ? 1 : -1;
+    let total = 0;
+    let complaints = [];
 
-    const complaints = await Complaint.find(filter).sort(sort);
+    if (sortBy === 'overdue') {
+      const [aggTotal, aggComplaints] = await Promise.all([
+        Complaint.countDocuments(filter),
+        Complaint.aggregate([
+          { $match: filter },
+          {
+            $addFields: {
+              _isClosedOrResolved: {
+                $cond: [{ $in: ['$status', ['Resolved', 'Closed']] }, 1, 0]
+              },
+              _missingSla: {
+                $cond: [{ $ifNull: ['$slaDueAt', false] }, 0, 1]
+              }
+            }
+          },
+          { $sort: { _isClosedOrResolved: 1, _missingSla: 1, slaDueAt: 1, createdAt: -1 } },
+          { $skip: skip },
+          { $limit: limit },
+          { $project: { _isClosedOrResolved: 0, _missingSla: 0 } }
+        ])
+      ]);
+      total = aggTotal;
+      complaints = aggComplaints;
+    } else {
+      const sort = {};
+      sort[sortBy] = sortOrder === 'asc' ? 1 : -1;
+
+      const [countRes, listRes] = await Promise.all([
+        Complaint.countDocuments(filter),
+        Complaint.find(filter).sort(sort).skip(skip).limit(limit)
+      ]);
+      total = countRes;
+      complaints = listRes;
+    }
+
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+
+    let enrichedComplaints = complaints.map((c) => (c.toObject ? c.toObject() : c));
+    if (page === 1 && enrichedComplaints.length > 0) {
+      const alerts = await Promise.all(enrichedComplaints.map((c) => findChronicAlert(c)));
+      enrichedComplaints = enrichedComplaints.map((c, idx) => ({
+        ...c,
+        chronicAlert: alerts[idx]
+      }));
+    }
 
     return res.status(200).json({
       success: true,
-      count: complaints.length,
-      data: complaints
+      count: enrichedComplaints.length,
+      total,
+      page,
+      limit,
+      totalPages,
+      data: enrichedComplaints
     });
   } catch (error) {
     console.error('[getStaffComplaints Error]', error);
@@ -169,14 +265,27 @@ export const getStaffComplaintById = async (req, res) => {
       });
     }
 
+    const chronicAlert = await findChronicAlert(complaint);
+    const complaintData = complaint.toObject ? complaint.toObject() : complaint;
+    complaintData.chronicAlert = chronicAlert;
+
     return res.status(200).json({
       success: true,
-      data: complaint
+      data: complaintData
     });
   } catch (error) {
     console.error('[getStaffComplaintById Error]', error);
     return res.status(500).json({ success: false, message: 'Failed to fetch complaint.' });
   }
+};
+
+const ALLOWED_STAFF_TRANSITIONS = {
+  Submitted: ['Under Review', 'Accepted', 'Awaiting Citizen', 'Escalated'],
+  'Under Review': ['Accepted', 'In Progress', 'Awaiting Citizen', 'Escalated'],
+  Accepted: ['In Progress', 'Awaiting Citizen', 'Escalated'],
+  'In Progress': ['Awaiting Citizen', 'Resolved', 'Escalated'],
+  'Awaiting Citizen': ['Under Review', 'In Progress', 'Escalated'],
+  Escalated: ['Under Review', 'In Progress', 'Awaiting Citizen', 'Resolved']
 };
 
 /**
@@ -187,9 +296,16 @@ export const updateStaffStatus = async (req, res) => {
     const { id } = req.params;
     const { status, message } = req.body;
 
-    const validTransitions = ['Submitted', 'Under Review', 'Accepted', 'In Progress', 'Resolved', 'Disputed', 'Escalated', 'Closed'];
-    if (!validTransitions.includes(status)) {
+    const allStatuses = ['Submitted', 'Under Review', 'Accepted', 'In Progress', 'Awaiting Citizen', 'Resolved', 'Disputed', 'Escalated', 'Closed'];
+    if (!allStatuses.includes(status)) {
       return res.status(400).json({ success: false, message: 'Invalid status provided.' });
+    }
+
+    if (status === 'Disputed' || status === 'Closed') {
+      return res.status(400).json({
+        success: false,
+        message: `Officers cannot set status to "${status}". Disputed and Closed statuses belong to the citizen verification flow.`
+      });
     }
 
     const query = id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-')
@@ -210,6 +326,16 @@ export const updateStaffStatus = async (req, res) => {
     }
 
     const prevStatus = complaint.status;
+    const allowedNext = ALLOWED_STAFF_TRANSITIONS[prevStatus] || [];
+    if (!allowedNext.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid status transition from "${prevStatus}" to "${status}".${
+          allowedNext.length > 0 ? ` Allowed transitions: ${allowedNext.join(', ')}.` : ' No further officer transitions allowed.'
+        }`
+      });
+    }
+
     complaint.status = status;
 
     const officerName = req.user?.name || 'Government Officer';
@@ -324,13 +450,106 @@ export const addStaffProgressUpdate = async (req, res) => {
   }
 };
 
+export const PROOF_VERIFICATION_RANGE_METERS = 150;
+export const CHRONIC_RADIUS_METERS = 200;
+export const CHRONIC_WINDOW_DAYS = 30;
+export const CHRONIC_MIN_OTHER_COUNT = 2;
+
+const findChronicAlert = async (complaint) => {
+  const lat = Number(complaint?.location?.latitude);
+  const lng = Number(complaint?.location?.longitude);
+  if (
+    complaint?.location?.latitude == null ||
+    complaint?.location?.longitude == null ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    !complaint?.category ||
+    !complaint?.department?.id
+  ) {
+    return null;
+  }
+
+  const cutoff = new Date(Date.now() - CHRONIC_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+  try {
+    const related = await Complaint.aggregate([
+      {
+        $geoNear: {
+          near: { type: 'Point', coordinates: [lng, lat] },
+          distanceField: 'distanceMeters',
+          maxDistance: CHRONIC_RADIUS_METERS,
+          spherical: true,
+          query: {
+            'department.id': complaint.department.id,
+            category: complaint.category,
+            createdAt: { $gte: cutoff },
+            _id: { $ne: complaint._id }
+          }
+        }
+      },
+      { $limit: 10 },
+      {
+        $project: {
+          _id: 0,
+          complaintId: 1,
+          status: 1,
+          createdAt: 1,
+          distanceMeters: { $round: ['$distanceMeters', 0] }
+        }
+      }
+    ]);
+
+    if (related.length >= CHRONIC_MIN_OTHER_COUNT) {
+      return {
+        count: related.length + 1,
+        windowDays: CHRONIC_WINDOW_DAYS,
+        radiusMeters: CHRONIC_RADIUS_METERS,
+        relatedComplaints: related
+      };
+    }
+    return null;
+  } catch (err) {
+    console.error('[findChronicAlert Error]', err.message);
+    return null;
+  }
+};
+
+const computeDistanceMeters = (lat1, lng1, lat2, lng2) => {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371000; // Earth radius in meters
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+};
+
+const parseProofLocation = (rawLocation) => {
+  if (!rawLocation) return null;
+  let parsed = rawLocation;
+  if (typeof rawLocation === 'string') {
+    try {
+      parsed = JSON.parse(rawLocation);
+    } catch {
+      return null;
+    }
+  }
+  const lat = Number(parsed?.lat);
+  const lng = Number(parsed?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    return null;
+  }
+  return { lat, lng };
+};
+
 /**
  * POST /api/staff/complaints/:id/resolve (Resolve Complaint with Resolution Evidence)
  */
 export const resolveStaffComplaint = async (req, res) => {
   try {
     const { id } = req.params;
-    const { resolutionDescription } = req.body;
+    const { resolutionDescription, proofLocation: rawProofLocation } = req.body;
 
     if (!resolutionDescription || !resolutionDescription.trim()) {
       return res.status(400).json({ success: false, message: 'Resolution summary and work details are required.' });
@@ -354,14 +573,42 @@ export const resolveStaffComplaint = async (req, res) => {
     const officerName = req.user?.name || 'Department Officer';
     const officerDept = req.user?.department?.name || complaint.department?.name || 'Department';
     const officerRole = req.user?.designation || 'Grievance Officer';
+    const now = new Date();
+
+    const parsedProofLoc = parseProofLocation(rawProofLocation);
+    const compLat = Number(complaint.location?.latitude);
+    const compLng = Number(complaint.location?.longitude);
+    const hasComplaintCoords =
+      complaint.location?.latitude != null &&
+      complaint.location?.longitude != null &&
+      Number.isFinite(compLat) &&
+      Number.isFinite(compLng);
+
+    let distanceMeters = null;
+    let withinRange = false;
+    if (parsedProofLoc && hasComplaintCoords) {
+      distanceMeters = Math.round(
+        computeDistanceMeters(parsedProofLoc.lat, parsedProofLoc.lng, compLat, compLng)
+      );
+      withinRange = distanceMeters <= PROOF_VERIFICATION_RANGE_METERS;
+    }
 
     complaint.status = 'Resolved';
     complaint.resolution = {
       notes: resolutionDescription.trim(),
-      resolvedAt: new Date(),
+      resolvedAt: now,
       officer: `${officerName} (${officerRole}, ${officerDept})`,
       media: resolutionMedia
     };
+    complaint.proofVerification = {
+      distanceMeters,
+      withinRange,
+      checkedAt: now
+    };
+
+    const geoAuditNote = withinRange
+      ? `[Geo-verified: ${distanceMeters}m from reported spot]`
+      : `[Location not verified${distanceMeters !== null ? `: ${distanceMeters}m away` : ': coordinates unavailable'}]`;
 
     complaint.progressUpdates.push({
       status: 'Resolved',
@@ -372,7 +619,7 @@ export const resolveStaffComplaint = async (req, res) => {
         role: officerRole
       },
       media: resolutionMedia,
-      timestamp: new Date()
+      timestamp: now
     });
 
     await complaint.save();
@@ -382,7 +629,7 @@ export const resolveStaffComplaint = async (req, res) => {
       performedBy: req.user,
       targetType: 'Complaint',
       targetId: complaint.complaintId,
-      details: `Officer marked ${complaint.complaintId} as Resolved: "${resolutionDescription.trim().substring(0, 100)}"`,
+      details: `Officer marked ${complaint.complaintId} as Resolved ${geoAuditNote}: "${resolutionDescription.trim().substring(0, 100)}"`,
       ipAddress: req.ip
     });
 
@@ -464,6 +711,112 @@ export const escalateStaffComplaint = async (req, res) => {
   } catch (error) {
     console.error('[escalateStaffComplaint Error]', error);
     return res.status(500).json({ success: false, message: 'Failed to escalate complaint.' });
+  }
+};
+
+/**
+ * POST /api/staff/complaints/:id/request-info
+ * Request additional information from the citizen (moves status to Awaiting Citizen)
+ */
+export const requestMoreInfo = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { message } = req.body;
+
+    if (!message || typeof message !== 'string' || !message.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'A clear information request message is required.'
+      });
+    }
+
+    const trimmedMsg = message.trim();
+    if (trimmedMsg.length > 500) {
+      return res.status(400).json({
+        success: false,
+        message: 'Information request message must not exceed 500 characters.'
+      });
+    }
+
+    const query = id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-')
+      ? { complaintId: id }
+      : { _id: id };
+
+    const complaint = await Complaint.findOne(query);
+    if (!complaint) {
+      return res.status(404).json({ success: false, message: 'Complaint not found.' });
+    }
+
+    if (req.user.role === 'EMPLOYEE' && complaint.department?.id !== req.user.department?.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: You cannot request information for complaints outside your department.'
+      });
+    }
+
+    if (['Resolved', 'Closed'].includes(complaint.status)) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot request information on a ${complaint.status} complaint.`
+      });
+    }
+
+    const officerName = req.user?.name || 'Department Officer';
+    const officerDept = req.user?.department?.name || complaint.department?.name || 'Department';
+    const officerRole = req.user?.designation || 'Grievance Officer';
+    const now = new Date();
+
+    complaint.status = 'Awaiting Citizen';
+    complaint.infoRequest = {
+      message: trimmedMsg,
+      requestedAt: now,
+      requestedBy: officerName,
+      respondedAt: null,
+      response: '',
+      attachments: []
+    };
+
+    complaint.progressUpdates.push({
+      status: 'Awaiting Citizen',
+      message: `Information requested from citizen by ${officerName}: "${trimmedMsg}"`,
+      officer: {
+        name: officerName,
+        department: officerDept,
+        role: officerRole
+      },
+      timestamp: now
+    });
+
+    await complaint.save();
+
+    if (complaint.citizenDetails?.email) {
+      sendInfoRequestEmail({
+        complaintId: complaint.complaintId,
+        recipientEmail: complaint.citizenDetails.email,
+        recipientName: complaint.citizenDetails?.name || 'Citizen',
+        departmentName: officerDept,
+        officerName,
+        message: trimmedMsg
+      }).catch((err) => console.error('[requestMoreInfo Email Error]', err));
+    }
+
+    await AuditLog.logAction({
+      action: 'INFO_REQUESTED',
+      performedBy: req.user,
+      targetType: 'Complaint',
+      targetId: complaint.complaintId,
+      details: `Officer ${officerName} requested additional info on ${complaint.complaintId}: "${trimmedMsg.substring(0, 120)}"`,
+      ipAddress: req.ip
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Information request sent to citizen.',
+      data: complaint
+    });
+  } catch (error) {
+    console.error('[requestMoreInfo Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to send information request.' });
   }
 };
 

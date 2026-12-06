@@ -13,12 +13,15 @@ import {
   Layers,
   AlertCircle,
   FileCheck,
-  Mail
+  Mail,
+  MapPin
 } from 'lucide-react';
 import { staffApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
+import SlaBadge from '../../components/SlaBadge';
+import NeedsAttentionCard from '../../components/NeedsAttentionCard';
 import OfficerEmailChangeModal from '../../components/OfficerEmailChangeModal';
 
 export default function StaffDashboard() {
@@ -85,7 +88,8 @@ export default function StaffDashboard() {
     disputed: 0,
     escalated: 0,
     closed: 0,
-    urgentCritical: 0
+    urgentCritical: 0,
+    overdue: 0
   };
 
   const department = statsData?.department || user?.department || { name: 'Department' };
@@ -133,11 +137,11 @@ export default function StaffDashboard() {
           </button>
 
           <Link
-            to="/staff/complaints"
-            className="gov-btn-primary bg-blue-600 hover:bg-blue-500 text-white text-xs py-2 px-3.5 font-semibold"
+            to="/staff/hotspots"
+            className="gov-btn-secondary bg-amber-400 hover:bg-amber-300 border-amber-400 text-slate-950 text-xs py-2 px-3 font-bold"
           >
-            <Inbox className="w-3.5 h-3.5" />
-            <span>Open Department Inbox</span>
+            <MapPin className="w-3.5 h-3.5" />
+            <span>Hotspot Map</span>
           </Link>
         </div>
       </div>
@@ -150,7 +154,7 @@ export default function StaffDashboard() {
       )}
 
       {/* KPI Workload Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
         <div className="gov-card p-4">
           <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block">
             Total Ingested
@@ -182,7 +186,23 @@ export default function StaffDashboard() {
           <p className="text-2xl font-bold text-red-900 font-mono mt-1">{counts.disputed + counts.escalated}</p>
           <span className="text-[11px] text-red-600 mt-0.5 block">High priority review</span>
         </div>
+
+        <div className="gov-card p-4 border-amber-300 bg-amber-50/50">
+          <span className="text-xs font-semibold text-amber-900 uppercase tracking-wider block">
+            Overdue
+          </span>
+          <p className="text-2xl font-bold text-red-700 font-mono mt-1">{counts.overdue || 0}</p>
+          <span className="text-[11px] text-amber-700 mt-0.5 block">Past SLA deadline</span>
+        </div>
       </div>
+
+      {/* Needs Attention Today */}
+      <NeedsAttentionCard
+        items={statsData?.needsAttention || []}
+        loading={loading && !statsData}
+        error={error}
+        onRetry={() => fetchStats(true)}
+      />
 
       {/* Status Breakdown Bar */}
       <div className="gov-card p-5 space-y-4">
@@ -190,7 +210,7 @@ export default function StaffDashboard() {
           Grievance Status Breakdown
         </h2>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-center">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 text-center">
           <div className="p-3 rounded-lg bg-blue-50 border border-blue-200">
             <span className="text-[11px] font-semibold text-blue-800 block">Submitted</span>
             <p className="text-lg font-bold text-blue-900 font-mono mt-0.5">{counts.submitted}</p>
@@ -198,6 +218,10 @@ export default function StaffDashboard() {
           <div className="p-3 rounded-lg bg-amber-50 border border-amber-200">
             <span className="text-[11px] font-semibold text-amber-800 block">Under Review</span>
             <p className="text-lg font-bold text-amber-900 font-mono mt-0.5">{counts.underReview}</p>
+          </div>
+          <div className="p-3 rounded-lg bg-indigo-50 border border-indigo-200">
+            <span className="text-[11px] font-semibold text-indigo-800 block">Accepted</span>
+            <p className="text-lg font-bold text-indigo-900 font-mono mt-0.5">{counts.accepted}</p>
           </div>
           <div className="p-3 rounded-lg bg-sky-50 border border-sky-200">
             <span className="text-[11px] font-semibold text-sky-800 block">In Progress</span>
@@ -242,12 +266,13 @@ export default function StaffDashboard() {
             {statsData.recentComplaints.map((c) => (
               <div key={c._id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/60 transition-colors rounded-lg px-2">
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono font-bold text-xs text-blue-900">
                       {c.complaintId}
                     </span>
                     <StatusBadge status={c.status} size="sm" />
                     <UrgencyBadge urgency={c.urgency} size="sm" />
+                    <SlaBadge slaDueAt={c.slaDueAt} urgency={c.urgency} status={c.status} size="sm" />
                   </div>
                   <p className="text-xs font-semibold text-slate-900 truncate max-w-md">
                     {c.category} — <span className="font-normal text-slate-600">{c.generatedProblemStatement || c.description}</span>

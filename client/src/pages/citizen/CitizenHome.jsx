@@ -317,6 +317,7 @@ export default function CitizenHome() {
                       />
                     </div>
                     <button
+                      id="hero-track-status-btn"
                       type="submit"
                       className="gov-btn-primary text-xs py-2.5 px-6 whitespace-nowrap active:scale-[0.98] transition-transform"
                     >
