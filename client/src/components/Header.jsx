@@ -462,16 +462,18 @@ export default function Header() {
 
                     <div className="border-t border-slate-100 my-1"></div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUserDropdownOpen(false);
-                        setShowChangePasswordModal(true);
-                      }}
-                      className="w-full flex items-center gap-2 px-4 py-2 text-xs text-slate-700 hover:bg-slate-100 text-left font-medium"
-                    >
-                      <KeyRound className="w-4 h-4 text-[#0b2545]" /> {t('changePassword')}
-                    </button>
+                    {(isEmployee || isSuperAdmin) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserDropdownOpen(false);
+                          setShowChangePasswordModal(true);
+                        }}
+                        className="w-full flex items-center gap-2 px-4 py-2 text-xs text-slate-700 hover:bg-slate-100 text-left font-medium"
+                      >
+                        <KeyRound className="w-4 h-4 text-[#0b2545]" /> {t('changePassword')}
+                      </button>
+                    )}
 
                     {isEmployee && (
                       <button
@@ -483,19 +485,6 @@ export default function Header() {
                         className="w-full flex items-center gap-2 px-4 py-2 text-xs text-slate-700 hover:bg-slate-100 text-left font-medium"
                       >
                         <Mail className="w-4 h-4 text-[#0b2545]" /> {t('requestEmailChange')}
-                      </button>
-                    )}
-
-                    {!isEmployee && !isSuperAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUserDropdownOpen(false);
-                          setShowCitizenEmailModal(true);
-                        }}
-                        className="w-full flex items-center gap-2 px-4 py-2 text-xs text-slate-700 hover:bg-slate-100 text-left font-medium"
-                      >
-                        <Mail className="w-4 h-4 text-[#0b2545]" /> Change Email Address (OTP)
                       </button>
                     )}
 
@@ -820,16 +809,18 @@ export default function Header() {
                     <User className="w-3.5 h-3.5 text-[#0b2545]" /> My Profile
                   </Link>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setShowChangePasswordModal(true);
-                  }}
-                  className="w-full flex items-center justify-center gap-2 gov-btn-secondary text-slate-800 text-xs py-2 font-semibold"
-                >
-                  <KeyRound className="w-3.5 h-3.5 text-[#0b2545]" /> Change Password (OTP)
-                </button>
+                {(isEmployee || isSuperAdmin) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setShowChangePasswordModal(true);
+                    }}
+                    className="w-full flex items-center justify-center gap-2 gov-btn-secondary text-slate-800 text-xs py-2 font-semibold"
+                  >
+                    <KeyRound className="w-3.5 h-3.5 text-[#0b2545]" /> Change Password (OTP)
+                  </button>
+                )}
                 {isEmployee && (
                   <button
                     type="button"
@@ -840,18 +831,6 @@ export default function Header() {
                     className="w-full flex items-center justify-center gap-2 gov-btn-secondary text-slate-800 text-xs py-2 font-semibold"
                   >
                     <Mail className="w-3.5 h-3.5 text-[#0b2545]" /> Request Email Change
-                  </button>
-                )}
-                {!isEmployee && !isSuperAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      setShowCitizenEmailModal(true);
-                    }}
-                    className="w-full flex items-center justify-center gap-2 gov-btn-secondary text-slate-800 text-xs py-2 font-semibold"
-                  >
-                    <Mail className="w-3.5 h-3.5 text-[#0b2545]" /> Change Email Address (OTP)
                   </button>
                 )}
                 <button
