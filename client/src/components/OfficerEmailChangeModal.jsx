@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { staffApi } from '../services/api';
+import useBodyScrollLock from '../hooks/useBodyScrollLock';
 import EmblemLogo from './EmblemLogo';
 import {
   Mail,
@@ -20,6 +21,7 @@ import {
 
 export default function OfficerEmailChangeModal({ isOpen, onClose }) {
   const { user } = useAuth();
+  useBodyScrollLock(isOpen);
 
   const [loading, setLoading] = useState(false);
   const [fetchingStatus, setFetchingStatus] = useState(true);

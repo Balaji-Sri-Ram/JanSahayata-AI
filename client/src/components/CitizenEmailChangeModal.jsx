@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { authApi } from '../services/api';
+import useBodyScrollLock from '../hooks/useBodyScrollLock';
 import EmblemLogo from './EmblemLogo';
 import OtpInput from './OtpInput';
 import {
@@ -23,6 +24,7 @@ import {
 
 export default function CitizenEmailChangeModal({ isOpen, onClose }) {
   const { user, updateUser } = useAuth();
+  useBodyScrollLock(isOpen);
 
   // Mode: 'DUAL_OTP' | 'LOST_ACCESS'
   const [activeTab, setActiveTab] = useState('DUAL_OTP');

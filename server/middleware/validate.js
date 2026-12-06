@@ -145,6 +145,18 @@ export const requestAdminEmailChangeSchema = z.object({
   newEmailOtp: z.union([z.string().trim().regex(OTP_REGEX, 'OTP must be a 6-digit code.'), z.literal('')]).optional()
 });
 
+export const updateProfileSchema = z.object({
+  name: z.string().trim().min(2, 'Full name must be at least 2 characters.').max(80, 'Full name must not exceed 80 characters.').optional(),
+  phone: z.string().trim().regex(PHONE_REGEX, 'Please enter a valid phone number (e.g., 9876543210 or +91 9876543210).').optional()
+}).refine(
+  (data) => data.name !== undefined || data.phone !== undefined,
+  { message: 'Provide a name or phone number to update.' }
+);
+
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1, 'Please enter your current password to confirm account deletion.').max(200)
+});
+
 // ==========================================
 // Complaint Schemas
 // ==========================================
