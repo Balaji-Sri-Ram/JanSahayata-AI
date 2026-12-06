@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../context/LanguageContext';
 import EmblemLogo from '../../components/EmblemLogo';
@@ -31,11 +31,58 @@ import {
   CheckCircle
 } from 'lucide-react';
 
+const HOME_SCROLL_STORAGE_KEY = 'jansahayata_home_scroll_y';
+
 export default function CitizenHome() {
   const navigate = useNavigate();
   const { t, currentLang } = useLanguage();
   const [trackIdInput, setTrackIdInput] = useState('');
   const [trackError, setTrackError] = useState('');
+  const lastScrollYRef = useRef(0);
+  const isAnimatingReturnRef = useRef(false);
+
+  // Save Home scroll position when leaving and smoothly animate back from top on return
+  useEffect(() => {
+    const savedRaw = sessionStorage.getItem(HOME_SCROLL_STORAGE_KEY);
+    const savedY = savedRaw ? parseInt(savedRaw, 10) : 0;
+    let restoreTimerId = null;
+    let settleTimerId = null;
+
+    if (savedY > 0) {
+      sessionStorage.removeItem(HOME_SCROLL_STORAGE_KEY);
+      isAnimatingReturnRef.current = true;
+      lastScrollYRef.current = savedY;
+
+      window.scrollTo(0, 0);
+      restoreTimerId = window.setTimeout(() => {
+        window.scrollTo({ top: savedY, behavior: 'smooth' });
+        settleTimerId = window.setTimeout(() => {
+          isAnimatingReturnRef.current = false;
+        }, 800);
+      }, 80);
+    } else {
+      lastScrollYRef.current = window.scrollY || 0;
+    }
+
+    const handleScroll = () => {
+      if (!isAnimatingReturnRef.current) {
+        lastScrollYRef.current = window.scrollY || document.documentElement.scrollTop || 0;
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (restoreTimerId) window.clearTimeout(restoreTimerId);
+      if (settleTimerId) window.clearTimeout(settleTimerId);
+      if (lastScrollYRef.current > 0) {
+        sessionStorage.setItem(HOME_SCROLL_STORAGE_KEY, String(lastScrollYRef.current));
+      } else {
+        sessionStorage.removeItem(HOME_SCROLL_STORAGE_KEY);
+      }
+    };
+  }, []);
 
   const handleTrackSubmit = (e) => {
     e.preventDefault();
