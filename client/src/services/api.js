@@ -81,6 +81,10 @@ export const authApi = {
   confirmNewEmail: (data) => api.post('/auth/citizen-email-change/confirm-new-email', data),
   requestAdminEmailChange: (data) => api.post('/auth/citizen-email-change/request-admin', data),
   getCitizenEmailChangeStatus: () => api.get('/auth/citizen-email-change/status'),
+
+  // Citizen Profile Update & Account Deletion
+  updateProfile: (data) => api.patch('/auth/profile', data),
+  deleteAccount: (data) => api.delete('/auth/account', { data }),
 };
 
 // ==========================================

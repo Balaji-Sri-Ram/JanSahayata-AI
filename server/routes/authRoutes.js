@@ -18,7 +18,9 @@ import {
   sendCitizenNewEmailOtp,
   confirmCitizenNewEmail,
   requestCitizenAdminEmailChange,
-  getCitizenEmailChangeStatus
+  getCitizenEmailChangeStatus,
+  updateCitizenProfile,
+  deleteCitizenAccount
 } from '../controllers/authController.js';
 import { authenticateUser } from '../middleware/auth.js';
 import { authIpLimiter, authAccountLimiter } from '../middleware/rateLimiters.js';
@@ -36,7 +38,9 @@ import {
   verifyOtpOnlySchema,
   sendNewEmailOtpSchema,
   confirmNewEmailSchema,
-  requestAdminEmailChangeSchema
+  requestAdminEmailChangeSchema,
+  updateProfileSchema,
+  deleteAccountSchema
 } from '../middleware/validate.js';
 
 const router = express.Router();
@@ -64,5 +68,9 @@ router.post('/citizen-email-change/send-new-otp', authenticateUser, authIpLimite
 router.post('/citizen-email-change/confirm-new-email', authenticateUser, authIpLimiter, authAccountLimiter, validateBody(confirmNewEmailSchema), confirmCitizenNewEmail);
 router.post('/citizen-email-change/request-admin', authenticateUser, authIpLimiter, authAccountLimiter, validateBody(requestAdminEmailChangeSchema), requestCitizenAdminEmailChange);
 router.get('/citizen-email-change/status', authenticateUser, getCitizenEmailChangeStatus);
+
+// Citizen Profile Management & Account Deletion
+router.patch('/profile', authenticateUser, validateBody(updateProfileSchema), updateCitizenProfile);
+router.delete('/account', authenticateUser, validateBody(deleteAccountSchema), deleteCitizenAccount);
 
 export default router;

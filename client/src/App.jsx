@@ -25,6 +25,7 @@ import TrackComplaint from './pages/citizen/TrackComplaint';
 import HelpPage from './pages/citizen/HelpPage';
 import VoiceHelpline from './pages/citizen/VoiceHelpline';
 import StatesSolvedPage from './pages/citizen/StatesSolvedPage';
+import CitizenProfile from './pages/citizen/CitizenProfile';
 
 // Staff / Government Employee Pages
 import StaffDashboard from './pages/staff/StaffDashboard';
@@ -146,6 +147,14 @@ export default function App() {
             element={
               <ProtectedRoute allowedRoles={['CITIZEN']}>
                 <MyComplaints />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute allowedRoles={['CITIZEN']}>
+                <CitizenProfile />
               </ProtectedRoute>
             }
           />
