@@ -186,11 +186,13 @@ export function LanguageProvider({ children }) {
   });
   const [loadedLocales, setLoadedLocales] = useState(() => ({ en: enTranslations }));
   const currentLangRef = useRef(currentLang);
+  const loadedLocalesRef = useRef(loadedLocales);
   const isApplyingDomRef = useRef(false);
   const inFlightKeysRef = useRef(new Set());
   const scanTimerRef = useRef(null);
 
   currentLangRef.current = currentLang;
+  loadedLocalesRef.current = loadedLocales;
 
   const loadLocale = useCallback(async (langCode) => {
     if (!langCode || langCode === 'en') return;
@@ -199,7 +201,13 @@ export function LanguageProvider({ children }) {
     try {
       const mod = await loader();
       const dict = mod.default || mod;
+      loadedLocalesRef.current = { ...loadedLocalesRef.current, [langCode]: dict };
       setLoadedLocales((prev) => (prev[langCode] ? prev : { ...prev, [langCode]: dict }));
+      if (currentLangRef.current === langCode) {
+        window.requestAnimationFrame(() => {
+          translateDomForLanguage(langCode);
+        });
+      }
     } catch (err) {
       console.warn(`[LanguageContext] Failed to lazy-load locale "${langCode}":`, err);
     }
@@ -221,7 +229,8 @@ export function LanguageProvider({ children }) {
     if (!rootEl) return;
 
     const langObj = SUPPORTED_LANGUAGES.find((l) => l.code === langCode);
-    const cache = readLangCache(langCode);
+    const staticPhrases = loadedLocalesRef.current?.[langCode]?._phrases || {};
+    const cache = { ...staticPhrases, ...readLangCache(langCode) };
     const { textTargets, placeholderTargets } = collectTranslatableTargets(rootEl);
 
     // 1. Immediately apply cached translations (0ms)
