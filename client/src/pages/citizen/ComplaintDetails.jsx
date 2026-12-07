@@ -539,7 +539,7 @@ export default function ComplaintDetails() {
         </div>
 
         {/* Citizen Information Request Banner (owner view) */}
-        {!complaint.isPublicTrackView && (
+        {Boolean(localStorage.getItem('jansahayata_token')) && (
           <CitizenInfoRequestBanner
             complaint={complaint}
             onSuccess={(updated) => setComplaint(updated)}
@@ -547,7 +547,7 @@ export default function ComplaintDetails() {
         )}
 
         {/* Action Banner if RESOLVED (owner / authorized view only) */}
-        {complaint.status === 'Resolved' && !complaint.isPublicTrackView && (
+        {complaint.status === 'Resolved' && Boolean(localStorage.getItem('jansahayata_token')) && (
           <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-xl space-y-3">
             <div className="flex items-start gap-3">
               <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
@@ -650,95 +650,74 @@ export default function ComplaintDetails() {
         {/* Left 2 Cols: Statement & Evidence */}
         <div className="md:col-span-2 space-y-6">
 
-          {complaint.isPublicTrackView ? (
-            <div className="gov-card p-5 bg-blue-50/70 border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <h3 className="text-xs font-bold text-blue-950 uppercase tracking-wider">
-                  Public Status Tracking View
-                </h3>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  For citizen privacy, personal details, location, description, and uploaded media are hidden. Sign in as the complaint owner to view full details or confirm/dispute resolution.
+          {/* Structured Grievance Statement */}
+          <div className="gov-card p-5 space-y-3">
+            <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+              Problem Description & Statement
+            </h3>
+            
+            <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200">
+              <p className="text-xs text-slate-800 leading-relaxed">
+                {complaint.generatedProblemStatement || complaint.aiGeneratedDescription || complaint.description}
+              </p>
+            </div>
+
+            {complaint.description && (complaint.generatedProblemStatement !== complaint.description) && (
+              <div>
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
+                  Citizen Raw Input:
+                </span>
+                <p className="text-xs text-slate-600 italic bg-white p-2.5 rounded-md border border-slate-100">
+                  "{complaint.description}"
                 </p>
               </div>
-              <Link
-                to="/login"
-                className="gov-btn-primary text-xs py-2 px-4 shrink-0"
-              >
-                Sign In
-              </Link>
-            </div>
-          ) : (
-            <>
-              {/* Structured Grievance Statement */}
-              <div className="gov-card p-5 space-y-3">
-                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                  Problem Description & Statement
-                </h3>
-                
-                <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200">
-                  <p className="text-xs text-slate-800 leading-relaxed">
-                    {complaint.generatedProblemStatement || complaint.aiGeneratedDescription || complaint.description}
-                  </p>
-                </div>
+            )}
+          </div>
 
-                {complaint.description && (complaint.generatedProblemStatement !== complaint.description) && (
-                  <div>
-                    <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
-                      Citizen Raw Input:
-                    </span>
-                    <p className="text-xs text-slate-600 italic bg-white p-2.5 rounded-md border border-slate-100">
-                      "{complaint.description}"
-                    </p>
-                  </div>
-                )}
-              </div>
+          {/* Citizen Attachments / Evidence */}
+          <div className="gov-card p-5 space-y-3">
+            <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center justify-between">
+              <span>Attached Evidence</span>
+              <span className="text-slate-400 font-normal text-[11px]">
+                {complaint.attachments?.images?.length || 0} image(s)
+              </span>
+            </h3>
 
-              {/* Citizen Attachments / Evidence */}
-              <div className="gov-card p-5 space-y-3">
-                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center justify-between">
-                  <span>Attached Evidence</span>
-                  <span className="text-slate-400 font-normal text-[11px]">
-                    {complaint.attachments?.images?.length || 0} image(s)
-                  </span>
-                </h3>
-
-                {complaint.attachments?.images && complaint.attachments.images.length > 0 ? (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {complaint.attachments.images.map((img, idx) => (
-                      <AuthenticatedMediaLink
-                        key={idx}
-                        src={img}
-                        className="group relative h-28 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 block"
-                      >
-                        <AuthenticatedImage
-                          src={img}
-                          fallbackSrc="https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=400&q=80"
-                          alt="Citizen evidence"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                        />
-                      </AuthenticatedMediaLink>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-slate-400 bg-slate-50 p-4 rounded-lg text-center">
-                    No photo attachments provided.
-                  </p>
-                )}
-
-                {/* Audio Attachment */}
-                {complaint.attachments?.audio && complaint.attachments.audio.length > 0 && (
-                  <div className="pt-2">
-                    <span className="text-[11px] font-semibold text-slate-600 block mb-1">Voice Recording:</span>
-                    <AuthenticatedAudio
-                      controls
-                      className="w-full h-8"
-                      src={complaint.attachments.audio[0]}
+            {complaint.attachments?.images && complaint.attachments.images.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {complaint.attachments.images.map((img, idx) => (
+                  <AuthenticatedMediaLink
+                    key={idx}
+                    src={img}
+                    className="group relative h-28 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 block"
+                  >
+                    <AuthenticatedImage
+                      src={img}
+                      fallbackSrc="https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=400&q=80"
+                      alt="Citizen evidence"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                     />
-                  </div>
-                )}
+                  </AuthenticatedMediaLink>
+                ))}
               </div>
-            </>
-          )}
+            ) : (
+              <p className="text-xs text-slate-400 bg-slate-50 p-4 rounded-lg text-center">
+                No photo attachments provided.
+              </p>
+            )}
+
+            {/* Audio Attachment */}
+            {complaint.attachments?.audio && complaint.attachments.audio.length > 0 && (
+              <div className="pt-2">
+                <span className="text-[11px] font-semibold text-slate-600 block mb-1">Voice Recording:</span>
+                <AuthenticatedAudio
+                  controls
+                  className="w-full h-8"
+                  src={complaint.attachments.audio[0]}
+                />
+              </div>
+            )}
+          </div>
 
           {/* Department Resolution Evidence (if present) */}
           {complaint.resolution?.media && complaint.resolution.media.length > 0 && (
@@ -789,14 +768,14 @@ export default function ComplaintDetails() {
                 <span className="text-[10px] text-slate-500 font-mono">Code: {complaint.department?.code}</span>
               </div>
 
-              {!complaint.isPublicTrackView && complaint.category && (
+              {complaint.category && (
                 <div>
                   <span className="text-slate-400 block text-[11px]">Category</span>
                   <p className="font-semibold text-slate-900">{complaint.category}</p>
                 </div>
               )}
 
-              {!complaint.isPublicTrackView && complaint.location?.address && (
+              {complaint.location?.address && (
                 <div>
                   <span className="text-slate-400 block text-[11px]">Incident Location</span>
                   <p className="font-semibold text-slate-900 flex items-start gap-1 mt-0.5">
@@ -811,7 +790,7 @@ export default function ComplaintDetails() {
                 <p className="font-medium text-slate-700 font-mono">{formattedCreatedDate}</p>
               </div>
 
-              {!complaint.isPublicTrackView && complaint.urgency && (
+              {complaint.urgency && (
                 <div>
                   <span className="text-slate-400 block text-[11px]">Priority Rating</span>
                   <div className="mt-1">

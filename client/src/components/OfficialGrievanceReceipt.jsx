@@ -168,7 +168,7 @@ export default function OfficialGrievanceReceipt({ complaint }) {
               <td className="border border-slate-900 px-3 py-2 font-bold w-1/4 bg-slate-100">Current Status</td>
               <td className="border border-slate-900 px-3 py-2 font-bold w-1/4 uppercase">{complaint.status}</td>
             </tr>
-            {!complaint.isPublicTrackView && (
+            {complaint.citizenDetails && (
               <tr>
                 <td className="border border-slate-900 px-3 py-2 font-bold bg-slate-100">Complainant Name</td>
                 <td className="border border-slate-900 px-3 py-2">{complaint.citizenDetails?.name || 'Citizen'}</td>
@@ -202,14 +202,12 @@ export default function OfficialGrievanceReceipt({ complaint }) {
                 </td>
               </tr>
             )}
-            {!complaint.isPublicTrackView && (
-              <tr>
-                <td className="border border-slate-900 px-3 py-2 font-bold bg-slate-100">Incident Location</td>
-                <td className="border border-slate-900 px-3 py-2" colSpan={3}>
-                  {complaint.location?.address || 'Not specified'}
-                </td>
-              </tr>
-            )}
+            <tr>
+              <td className="border border-slate-900 px-3 py-2 font-bold bg-slate-100">Incident Location</td>
+              <td className="border border-slate-900 px-3 py-2" colSpan={3}>
+                {complaint.location?.address || 'Not specified'}
+              </td>
+            </tr>
             {complaint.verification?.isVerified && (
               <tr>
                 <td className="border border-slate-900 px-3 py-2 font-bold bg-slate-100">Citizen Verification</td>
@@ -223,15 +221,14 @@ export default function OfficialGrievanceReceipt({ complaint }) {
           </tbody>
         </table>
 
-        {!complaint.isPublicTrackView && (
-          <div className="space-y-4">
-            <div className="border border-slate-900 p-3.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider border-b border-slate-300 pb-1.5 mb-2">
-                Standardized Grievance Statement
-              </div>
-              <p>{complaint.generatedProblemStatement || complaint.description}</p>
+        <div className="space-y-4">
+          <div className="border border-slate-900 p-3.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider border-b border-slate-300 pb-1.5 mb-2">
+              Standardized Grievance Statement
             </div>
-            {complaint.generatedProblemStatement && complaint.description && (
+            <p>{complaint.generatedProblemStatement || complaint.description}</p>
+          </div>
+          {complaint.generatedProblemStatement && complaint.description && (
               <div className="border border-slate-900 p-3.5">
                 <div className="text-[10px] font-bold uppercase tracking-wider border-b border-slate-300 pb-1.5 mb-2">
                   Original Citizen Submission
@@ -240,7 +237,6 @@ export default function OfficialGrievanceReceipt({ complaint }) {
               </div>
             )}
           </div>
-        )}
 
         {complaint.resolution?.notes && (
           <div className="border border-slate-900 p-3.5">

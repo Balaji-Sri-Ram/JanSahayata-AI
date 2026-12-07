@@ -122,6 +122,7 @@ export default function CitizenLogin() {
     setPassword(demoPass);
     setError(null);
     setSuccessNotice(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
