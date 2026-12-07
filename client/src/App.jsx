@@ -57,9 +57,16 @@ function NotFound() {
 }
 
 export default function App() {
-  const { user, loading, isSuperAdmin, isEmployee } = useAuth();
+  const { user, loading, isSuperAdmin, isEmployee, isCitizen } = useAuth();
   const { currentLang } = useLanguage();
   const location = useLocation();
+  const authenticatedDashboardPath = isSuperAdmin
+    ? '/admin/dashboard'
+    : isEmployee
+    ? '/staff/dashboard'
+    : isCitizen
+    ? '/citizen/dashboard'
+    : null;
 
   // Check if viewing a standalone policy document (terms, privacy, website-policies, etc.)
   const searchParams = new URLSearchParams(location.search);
@@ -104,13 +111,17 @@ export default function App() {
           <Route
             path="/"
             element={
-              isSuperAdmin ? (
-                <Navigate to="/admin/dashboard" replace />
-              ) : isEmployee ? (
-                <Navigate to="/staff/dashboard" replace />
+              authenticatedDashboardPath ? (
+                <Navigate to={authenticatedDashboardPath} replace />
               ) : (
                 <CitizenHome />
               )
+            }
+          />
+          <Route
+            path="/home"
+            element={
+              <Navigate to={authenticatedDashboardPath || '/'} replace />
             }
           />
           <Route path="/login" element={<CitizenLogin />} />

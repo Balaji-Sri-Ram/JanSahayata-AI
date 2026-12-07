@@ -50,7 +50,13 @@ export default function Header() {
     ? 'Officer'
     : 'Citizen';
 
-  const homeLink = isSuperAdmin ? '/admin/dashboard' : isEmployee ? '/staff/dashboard' : '/';
+  const homeLink = isSuperAdmin
+    ? '/admin/dashboard'
+    : isEmployee
+    ? '/staff/dashboard'
+    : isAuthenticated
+    ? '/citizen/dashboard'
+    : '/';
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
