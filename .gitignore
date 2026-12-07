@@ -53,7 +53,6 @@ Datasets/
 .agents/
 
 # Local-only files (excluded from GitHub)
-.github/workflows/
 PAPERS/
 scratch/
 SECURITY_PROGRESS.md
