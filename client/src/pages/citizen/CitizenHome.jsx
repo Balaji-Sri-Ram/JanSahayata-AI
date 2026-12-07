@@ -40,8 +40,26 @@ export default function CitizenHome() {
   const [trackError, setTrackError] = useState('');
   const lastScrollYRef = useRef(0);
   const isAnimatingReturnRef = useRef(false);
+  const navigatedFromHomeContentRef = useRef(false);
+  const homeNavTimerRef = useRef(null);
 
-  // Save Home scroll position when leaving and smoothly animate back from top on return
+  const markHomeContentNavigation = () => {
+    navigatedFromHomeContentRef.current = true;
+    if (homeNavTimerRef.current) {
+      window.clearTimeout(homeNavTimerRef.current);
+    }
+    homeNavTimerRef.current = window.setTimeout(() => {
+      navigatedFromHomeContentRef.current = false;
+    }, 300);
+  };
+
+  const handleHomeClickCapture = (e) => {
+    if (e.target.closest('a[href], button')) {
+      markHomeContentNavigation();
+    }
+  };
+
+  // Restore Home scroll position with smooth animation only when returning from a Home-content navigation
   useEffect(() => {
     const savedRaw = sessionStorage.getItem(HOME_SCROLL_STORAGE_KEY);
     const savedY = savedRaw ? parseInt(savedRaw, 10) : 0;
@@ -76,7 +94,8 @@ export default function CitizenHome() {
       window.removeEventListener('scroll', handleScroll);
       if (restoreTimerId) window.clearTimeout(restoreTimerId);
       if (settleTimerId) window.clearTimeout(settleTimerId);
-      if (lastScrollYRef.current > 0) {
+      if (homeNavTimerRef.current) window.clearTimeout(homeNavTimerRef.current);
+      if (navigatedFromHomeContentRef.current && lastScrollYRef.current > 0) {
         sessionStorage.setItem(HOME_SCROLL_STORAGE_KEY, String(lastScrollYRef.current));
       } else {
         sessionStorage.removeItem(HOME_SCROLL_STORAGE_KEY);
@@ -92,6 +111,7 @@ export default function CitizenHome() {
       return;
     }
     setTrackError('');
+    markHomeContentNavigation();
     navigate(`/complaint/${cleanId}`);
   };
 
@@ -187,7 +207,10 @@ export default function CitizenHome() {
   ];
 
   return (
-    <div className="space-y-6 sm:space-y-8 pb-16 max-w-full overflow-hidden">
+    <div
+      onClickCapture={handleHomeClickCapture}
+      className="space-y-6 sm:space-y-8 pb-16 max-w-full overflow-hidden"
+    >
 
       {/* Top Banner & Main Portal Box Container with Tight Spacing */}
       <div className="space-y-3 max-w-full overflow-hidden">
