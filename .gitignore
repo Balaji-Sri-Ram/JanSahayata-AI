@@ -52,3 +52,8 @@ Datasets/
 # Local agent tooling
 .agents/
 
+# Local-only files (excluded from GitHub)
+PAPERS/
+scratch/
+SECURITY_PROGRESS.md
+

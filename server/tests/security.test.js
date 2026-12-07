@@ -163,15 +163,14 @@ describe('JanSahayata Security Test Suite', () => {
     expect(listRes.status).toBe(200);
     expect(listRes.body.data).toHaveLength(0);
 
-    // Public track route returns only non-PII fields and strips PII from progress messages
+    // Public track route returns complaint details without citizen PII and strips PII from progress messages
     const trackRes = await request(app).get(`/api/complaints/track/${complaintB.complaintId}`);
     expect(trackRes.status).toBe(200);
     expect(trackRes.body.data.complaintId).toBe(complaintB.complaintId);
     expect(trackRes.body.data.status).toBe('Resolved');
     expect(trackRes.body.data.department?.id).toBe('electricity');
     expect(trackRes.body.data.citizenDetails).toBeUndefined();
-    expect(trackRes.body.data.location).toBeUndefined();
-    expect(trackRes.body.data.attachments).toBeUndefined();
+    expect(trackRes.body.data.description).toBeDefined();
     const publicMsg = trackRes.body.data.progressUpdates[0].message;
     expect(publicMsg).not.toContain('user@example.com');
     expect(publicMsg).not.toContain('98765');

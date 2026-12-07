@@ -37,7 +37,9 @@ export const trackComplaintPublic = async (req, res) => {
     }
 
     const complaint = await Complaint.findOne(query)
-      .select('complaintId status department progressUpdates location.address createdAt updatedAt')
+      .select(
+        'complaintId status department category subCategory urgency description generatedProblemStatement aiGeneratedDescription location attachments resolution proofVerification slaDueAt slaDeadline verification citizenFeedback progressUpdates createdAt updatedAt'
+      )
       .lean();
 
     if (!complaint) {
@@ -63,10 +65,23 @@ export const trackComplaintPublic = async (req, res) => {
         complaintId: complaint.complaintId,
         status: complaint.status,
         department: complaint.department,
+        category: complaint.category,
+        subCategory: complaint.subCategory,
+        urgency: complaint.urgency,
+        description: complaint.description,
+        generatedProblemStatement: complaint.generatedProblemStatement,
+        aiGeneratedDescription: complaint.aiGeneratedDescription,
+        location: complaint.location,
+        attachments: complaint.attachments,
+        resolution: complaint.resolution,
+        proofVerification: complaint.proofVerification,
+        slaDueAt: complaint.slaDueAt,
+        slaDeadline: complaint.slaDeadline,
+        verification: complaint.verification,
+        citizenFeedback: complaint.citizenFeedback,
         progressUpdates: timeline,
         createdAt: complaint.createdAt,
-        updatedAt: complaint.updatedAt,
-        isPublicTrackView: true
+        updatedAt: complaint.updatedAt
       }
     });
   } catch (error) {
