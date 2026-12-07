@@ -38,24 +38,23 @@ export default function CitizenHome() {
   const { t, currentLang } = useLanguage();
   const [trackIdInput, setTrackIdInput] = useState('');
   const [trackError, setTrackError] = useState('');
-  const lastScrollYRef = useRef(0);
-  const isAnimatingReturnRef = useRef(false);
-  const navigatedFromHomeContentRef = useRef(false);
+  const pendingNavScrollRef = useRef(null);
   const homeNavTimerRef = useRef(null);
 
-  const markHomeContentNavigation = () => {
-    navigatedFromHomeContentRef.current = true;
+  const captureHomeScrollForNavigation = () => {
+    const currentY = Math.round(window.scrollY || document.documentElement.scrollTop || 0);
+    pendingNavScrollRef.current = currentY;
     if (homeNavTimerRef.current) {
       window.clearTimeout(homeNavTimerRef.current);
     }
     homeNavTimerRef.current = window.setTimeout(() => {
-      navigatedFromHomeContentRef.current = false;
+      pendingNavScrollRef.current = null;
     }, 300);
   };
 
   const handleHomeClickCapture = (e) => {
     if (e.target.closest('a[href], button')) {
-      markHomeContentNavigation();
+      captureHomeScrollForNavigation();
     }
   };
 
@@ -64,41 +63,24 @@ export default function CitizenHome() {
     const savedRaw = sessionStorage.getItem(HOME_SCROLL_STORAGE_KEY);
     const savedY = savedRaw ? parseInt(savedRaw, 10) : 0;
     let restoreTimerId = null;
-    let settleTimerId = null;
 
     if (savedY > 0) {
-      sessionStorage.removeItem(HOME_SCROLL_STORAGE_KEY);
-      isAnimatingReturnRef.current = true;
-      lastScrollYRef.current = savedY;
-
       window.scrollTo(0, 0);
       restoreTimerId = window.setTimeout(() => {
+        sessionStorage.removeItem(HOME_SCROLL_STORAGE_KEY);
         window.scrollTo({ top: savedY, behavior: 'smooth' });
-        settleTimerId = window.setTimeout(() => {
-          isAnimatingReturnRef.current = false;
-        }, 800);
       }, 80);
-    } else {
-      lastScrollYRef.current = window.scrollY || 0;
     }
 
-    const handleScroll = () => {
-      if (!isAnimatingReturnRef.current) {
-        lastScrollYRef.current = window.scrollY || document.documentElement.scrollTop || 0;
-      }
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-
     return () => {
-      window.removeEventListener('scroll', handleScroll);
       if (restoreTimerId) window.clearTimeout(restoreTimerId);
-      if (settleTimerId) window.clearTimeout(settleTimerId);
       if (homeNavTimerRef.current) window.clearTimeout(homeNavTimerRef.current);
-      if (navigatedFromHomeContentRef.current && lastScrollYRef.current > 0) {
-        sessionStorage.setItem(HOME_SCROLL_STORAGE_KEY, String(lastScrollYRef.current));
-      } else {
-        sessionStorage.removeItem(HOME_SCROLL_STORAGE_KEY);
+      if (pendingNavScrollRef.current !== null) {
+        if (pendingNavScrollRef.current > 0) {
+          sessionStorage.setItem(HOME_SCROLL_STORAGE_KEY, String(pendingNavScrollRef.current));
+        } else {
+          sessionStorage.removeItem(HOME_SCROLL_STORAGE_KEY);
+        }
       }
     };
   }, []);
@@ -111,7 +93,7 @@ export default function CitizenHome() {
       return;
     }
     setTrackError('');
-    markHomeContentNavigation();
+    captureHomeScrollForNavigation();
     navigate(`/complaint/${cleanId}`);
   };
 
