@@ -59,6 +59,7 @@ export default function Header() {
   const [showEmailChangeModal, setShowEmailChangeModal] = useState(false);
   const [showCitizenEmailModal, setShowCitizenEmailModal] = useState(false);
   const isLandingPage = location.pathname === '/';
+  const isStaffRoute = location.pathname.startsWith('/staff');
   const [fontSize, setFontSize] = useState('normal'); // 'small' | 'normal' | 'large'
   const [scrollProgress, setScrollProgress] = useState(0);
   const [isScrolled, setIsScrolled] = useState(false);
@@ -208,8 +209,8 @@ export default function Header() {
 
   return (
     <header 
-      className="sticky top-0 z-50 bg-[#0b2545] shadow-md border-b border-slate-300 m-0 p-0 w-full"
-      style={{ position: 'sticky', top: 0, zIndex: 50 }}
+      className={`${isStaffRoute ? 'relative z-40' : 'sticky top-0 z-50'} bg-[#0b2545] shadow-md border-b border-slate-300 m-0 p-0 w-full`}
+      style={isStaffRoute ? undefined : { position: 'sticky', top: 0, zIndex: 50 }}
     >
       
       {/* 1. Smooth Overlay Tricolor Scroll Animation (Does not increase header height or create a new line) */}

@@ -1,3 +1,5 @@
+import { getUrgencyStyle } from '../hotspotClustering';
+
 export const MAX_CLUSTER_ZOOM = 17;
 export const PIXEL_CLUSTER_THRESHOLD = 45;
 

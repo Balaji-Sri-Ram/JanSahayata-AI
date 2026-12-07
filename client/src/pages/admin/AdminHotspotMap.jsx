@@ -78,7 +78,13 @@ import {
 } from "./components/hotspotPopupBuilders";
 import SearchableSelect from "./components/SearchableMapDropdown";
 
-export default function AdminHotspotMap({ mode = 'admin', departmentName = '' }) {
+export default function AdminHotspotMap({
+  mode = 'admin',
+  departmentName = '',
+  focusLat = null,
+  focusLng = null,
+  focusComplaintId = ''
+}) {
   const isStaffMode = mode === 'staff';
   // ── State Management (Real Database Complaints Only) ──
   const [liveGrievances, setLiveGrievances] = useState([]);
@@ -1678,6 +1684,52 @@ export default function AdminHotspotMap({ mode = 'admin', departmentName = '' })
       }, 280);
     }
   }, [mapProvider]);
+
+  const initialFocusAppliedRef = useRef(false);
+
+  useEffect(() => {
+    initialFocusAppliedRef.current = false;
+  }, [focusLat, focusLng, focusComplaintId]);
+
+  useEffect(() => {
+    if (loadingLive || initialFocusAppliedRef.current) return;
+    const hasCoords = isValidCoordinate(focusLat, focusLng);
+    if (!hasCoords && !focusComplaintId) return;
+
+    const matched = focusComplaintId
+      ? liveGrievances.find(
+          (g) => g.grievance_id === focusComplaintId || g.complaintId === focusComplaintId
+        )
+      : null;
+
+    const targetLat = matched?.latitude ?? focusLat;
+    const targetLng = matched?.longitude ?? focusLng;
+    if (!isValidCoordinate(targetLat, targetLng)) return;
+
+    initialFocusAppliedRef.current = true;
+    const territory = detectComplaintTerritory({
+      latitude: targetLat,
+      longitude: targetLng,
+      address: matched?.address || ''
+    });
+
+    if (territory?.stateId && (adminLevel !== 'state' || selectedState !== territory.stateId)) {
+      adminLevelRef.current = 'state';
+      setAdminLevel('state');
+      setSelectedState(territory.stateId);
+      setSelectedDistrict('all');
+    }
+
+    const timer = setTimeout(() => {
+      panToComplaint({
+        grievance_id: matched?.grievance_id || focusComplaintId || 'target',
+        latitude: targetLat,
+        longitude: targetLng
+      });
+    }, 550);
+
+    return () => clearTimeout(timer);
+  }, [loadingLive, focusLat, focusLng, focusComplaintId, liveGrievances, adminLevel, selectedState, panToComplaint]);
 
   // ── Quick CSV Export for Zone Complaints ──
   const exportZoneComplaints = (zone) => {

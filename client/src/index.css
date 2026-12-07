@@ -305,6 +305,158 @@ span.skiptranslate {
   background-color: #64748b;
 }
 
+/* Case Journey & Workbench Animations (transform & opacity only) */
+@keyframes cj-node-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cj-doc-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cj-scan-sweep {
+  0%, 100% {
+    transform: translateX(-2px);
+  }
+  50% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes cj-gear-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cj-pulse-gentle {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes cj-ring-expand {
+  0% {
+    opacity: 0.8;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes cj-seal-settle {
+  0% {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes case-slide-next {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes case-slide-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes case-flash {
+  0% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.cj-node-enter {
+  animation: cj-node-enter 280ms ease-out both;
+}
+.cj-doc-drop {
+  animation: cj-doc-drop 350ms ease-out both;
+}
+.cj-scan-sweep {
+  animation: cj-scan-sweep 2.2s ease-in-out infinite;
+}
+.cj-gear-spin {
+  animation: cj-gear-spin 7s linear infinite;
+}
+.cj-pulse-gentle {
+  animation: cj-pulse-gentle 2s ease-in-out infinite;
+}
+.cj-ring-expand {
+  animation: cj-ring-expand 1.8s ease-out infinite;
+}
+.cj-seal-settle {
+  animation: cj-seal-settle 360ms ease-out both;
+}
+.case-slide-next {
+  animation: case-slide-next 220ms ease-out both;
+}
+.case-slide-prev {
+  animation: case-slide-prev 220ms ease-out both;
+}
+.case-flash {
+  animation: case-flash 700ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cj-node-enter,
+  .cj-doc-drop,
+  .cj-scan-sweep,
+  .cj-gear-spin,
+  .cj-pulse-gentle,
+  .cj-ring-expand,
+  .cj-seal-settle,
+  .case-slide-next,
+  .case-slide-prev,
+  .case-flash {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 
 
 

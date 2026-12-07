@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Building2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -7,7 +7,14 @@ const AdminHotspotMap = lazy(() => import('../admin/AdminHotspotMap'));
 
 export default function StaffHotspotMap() {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
   const departmentName = user?.department?.name || 'Department';
+
+  const rawLat = parseFloat(searchParams.get('lat'));
+  const rawLng = parseFloat(searchParams.get('lng'));
+  const focusLat = Number.isFinite(rawLat) ? rawLat : null;
+  const focusLng = Number.isFinite(rawLng) ? rawLng : null;
+  const focusComplaintId = searchParams.get('complaintId') || '';
 
   return (
     <div className="space-y-3 pb-16">
@@ -36,7 +43,13 @@ export default function StaffHotspotMap() {
           </div>
         }
       >
-        <AdminHotspotMap mode="staff" departmentName={departmentName} />
+        <AdminHotspotMap
+          mode="staff"
+          departmentName={departmentName}
+          focusLat={focusLat}
+          focusLng={focusLng}
+          focusComplaintId={focusComplaintId}
+        />
       </Suspense>
     </div>
   );

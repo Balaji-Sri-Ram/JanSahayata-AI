@@ -80,3 +80,14 @@ export const findEditableComplaintForCitizen = async (id, user) => {
 
   return { complaint };
 };
+
+// Strip internal staff-only notes and investigation fields from citizen/public responses
+export const sanitizeComplaintForCitizen = (complaintDoc) => {
+  if (!complaintDoc) return complaintDoc;
+  const obj = typeof complaintDoc.toObject === 'function' ? complaintDoc.toObject() : { ...complaintDoc };
+  if (Array.isArray(obj.progressUpdates)) {
+    obj.progressUpdates = obj.progressUpdates.filter((u) => u?.visibility !== 'internal');
+  }
+  delete obj.investigationNotes;
+  return obj;
+};

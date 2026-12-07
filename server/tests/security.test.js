@@ -18,6 +18,8 @@ process.env.GMAIL_APP_PASSWORD = '';
 
 const { default: app } = await import('../app.js');
 const { User } = await import('../models/User.js');
+const { AuditLog } = await import('../models/AuditLog.js');
+const { generateToken } = await import('../services/authService.js');
 const { Complaint } = await import('../models/Complaint.js');
 const { Counter } = await import('../models/Counter.js');
 
@@ -435,5 +437,302 @@ describe('JanSahayata Security Test Suite', () => {
         fs.unlinkSync(testFilePath);
       }
     }
+  });
+
+  it('9. Internal notes are never returned to citizens or public track, and write an audit log', async () => {
+    const createWithToken = async ({ name, email, role = 'CITIZEN', department }) => {
+      const passwordHash = await User.hashPassword('Password123!');
+      const user = await User.create({
+        name,
+        email,
+        phone: '+91 98765 43210',
+        passwordHash,
+        role,
+        department: department || { id: '', code: '', name: '' },
+        status: 'Active'
+      });
+      return { user, token: generateToken(user) };
+    };
+
+    const { user: citizen, token: citizenToken } = await createWithToken({
+      name: 'Citizen Internal Test',
+      email: 'citizen-internal@example.com'
+    });
+    const { token: officerToken } = await createWithToken({
+      name: 'Water Officer',
+      email: 'water-internal@example.com',
+      role: 'EMPLOYEE',
+      department: { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' }
+    });
+
+    const complaint = await Complaint.create({
+      complaintId: 'JNS-2026-880001',
+      citizenId: citizen._id.toString(),
+      citizenDetails: { name: citizen.name, email: citizen.email, phone: citizen.phone },
+      description: 'Main valve leaking near block B',
+      category: 'Water Leakage',
+      department: { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' },
+      status: 'In Progress',
+      progressUpdates: [
+        { status: 'Submitted', message: 'Public submission note', visibility: 'public' }
+      ]
+    });
+
+    const internalRes = await request(app)
+      .post(`/api/staff/complaints/${complaint.complaintId}/progress`)
+      .set('Authorization', `Bearer ${officerToken}`)
+      .send({ message: 'SECRET INTERNAL SUPERVISOR REMARK', visibility: 'internal' });
+
+    expect(internalRes.status).toBe(200);
+    expect(internalRes.body.data.status).toBe('In Progress');
+
+    const audit = await AuditLog.findOne({
+      action: 'INTERNAL_NOTE_ADDED',
+      targetId: complaint.complaintId
+    });
+    expect(audit).toBeTruthy();
+
+    const staffGet = await request(app)
+      .get(`/api/staff/complaints/${complaint.complaintId}`)
+      .set('Authorization', `Bearer ${officerToken}`);
+    expect(staffGet.status).toBe(200);
+    expect(staffGet.body.data.progressUpdates.some((u) => u.message.includes('SECRET INTERNAL'))).toBe(true);
+
+    const citizenGet = await request(app)
+      .get(`/api/complaints/${complaint.complaintId}`)
+      .set('Authorization', `Bearer ${citizenToken}`);
+    expect(citizenGet.status).toBe(200);
+    expect(citizenGet.body.data.progressUpdates.some((u) => u.message.includes('SECRET INTERNAL'))).toBe(false);
+
+    const citizenList = await request(app)
+      .get(`/api/complaints/citizen/${citizen._id}`)
+      .set('Authorization', `Bearer ${citizenToken}`);
+    expect(citizenList.status).toBe(200);
+    expect(citizenList.body.data[0].progressUpdates.some((u) => u.message.includes('SECRET INTERNAL'))).toBe(false);
+
+    const publicTrack = await request(app).get(`/api/complaints/track/${complaint.complaintId}`);
+    expect(publicTrack.status).toBe(200);
+    expect(publicTrack.body.data.progressUpdates.some((u) => u.message.includes('SECRET INTERNAL'))).toBe(false);
+  });
+
+  it('10. Related complaints enforces department isolation and returns nearby same-category cases', async () => {
+    const createWithToken = async ({ name, email, role = 'EMPLOYEE', department }) => {
+      const passwordHash = await User.hashPassword('Password123!');
+      const user = await User.create({
+        name,
+        email,
+        phone: '+91 98765 43210',
+        passwordHash,
+        role,
+        department,
+        status: 'Active'
+      });
+      return { user, token: generateToken(user) };
+    };
+
+    const { token: waterOfficerToken } = await createWithToken({
+      name: 'Water Officer',
+      email: 'water-rel@example.com',
+      department: { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' }
+    });
+    const { token: elecOfficerToken } = await createWithToken({
+      name: 'Elec Officer',
+      email: 'elec-rel@example.com',
+      department: { id: 'electricity', code: 'ELC', name: 'Electricity Board' }
+    });
+
+    const base = await Complaint.create({
+      complaintId: 'JNS-2026-880010',
+      description: 'Pipe burst near gate 1',
+      category: 'Water Leakage',
+      department: { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' },
+      location: { address: 'Gate 1', latitude: 28.6139, longitude: 77.2090 }
+    });
+
+    await Complaint.create({
+      complaintId: 'JNS-2026-880011',
+      description: 'Another pipe leak 100m away',
+      category: 'Water Leakage',
+      department: { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' },
+      location: { address: 'Gate 2', latitude: 28.6145, longitude: 77.2095 }
+    });
+
+    await Complaint.create({
+      complaintId: 'JNS-2026-880012',
+      description: 'Far away pipe leak (>500m)',
+      category: 'Water Leakage',
+      department: { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' },
+      location: { address: 'Far Sector', latitude: 28.6500, longitude: 77.2500 }
+    });
+
+    const forbiddenRes = await request(app)
+      .get(`/api/staff/complaints/${base.complaintId}/related`)
+      .set('Authorization', `Bearer ${elecOfficerToken}`);
+    expect([403, 404]).toContain(forbiddenRes.status);
+
+    const okRes = await request(app)
+      .get(`/api/staff/complaints/${base.complaintId}/related`)
+      .set('Authorization', `Bearer ${waterOfficerToken}`);
+    expect(okRes.status).toBe(200);
+    expect(okRes.body.data).toHaveLength(1);
+    expect(okRes.body.data[0].complaintId).toBe('JNS-2026-880011');
+    expect(typeof okRes.body.data[0].distanceMeters).toBe('number');
+  });
+
+  it('11. Translate endpoint caches translated text and enforces department isolation', async () => {
+    const createWithToken = async ({ name, email, role = 'EMPLOYEE', department }) => {
+      const passwordHash = await User.hashPassword('Password123!');
+      const user = await User.create({
+        name,
+        email,
+        phone: '+91 98765 43210',
+        passwordHash,
+        role,
+        department,
+        status: 'Active'
+      });
+      return { user, token: generateToken(user) };
+    };
+
+    const { token: waterOfficerToken } = await createWithToken({
+      name: 'Water Officer',
+      email: 'water-tr@example.com',
+      department: { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' }
+    });
+    const { token: elecOfficerToken } = await createWithToken({
+      name: 'Elec Officer',
+      email: 'elec-tr@example.com',
+      department: { id: 'electricity', code: 'ELC', name: 'Electricity Board' }
+    });
+
+    const c = await Complaint.create({
+      complaintId: 'JNS-2026-880020',
+      description: 'पानी की पाइप लाइन टूट गई है',
+      category: 'Water Leakage',
+      department: { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' }
+    });
+
+    const forbidden = await request(app)
+      .post(`/api/staff/complaints/${c.complaintId}/translate`)
+      .set('Authorization', `Bearer ${elecOfficerToken}`);
+    expect(forbidden.status).toBe(403);
+
+    const first = await request(app)
+      .post(`/api/staff/complaints/${c.complaintId}/translate`)
+      .set('Authorization', `Bearer ${waterOfficerToken}`);
+    expect(first.status).toBe(200);
+    expect(first.body.data.translatedText).toBeTruthy();
+
+    const second = await request(app)
+      .post(`/api/staff/complaints/${c.complaintId}/translate`)
+      .set('Authorization', `Bearer ${waterOfficerToken}`);
+    expect(second.status).toBe(200);
+    expect(second.body.data.cached).toBe(true);
+  });
+
+  it('12. Version endpoint returns metadata and enforces department isolation', async () => {
+    const createWithToken = async ({ name, email, department }) => {
+      const passwordHash = await User.hashPassword('Password123!');
+      const user = await User.create({
+        name,
+        email,
+        phone: '+91 98765 43210',
+        passwordHash,
+        role: 'EMPLOYEE',
+        department,
+        status: 'Active'
+      });
+      return { user, token: generateToken(user) };
+    };
+
+    const { token: waterOfficerToken } = await createWithToken({
+      name: 'Water Officer',
+      email: 'water-ver@example.com',
+      department: { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' }
+    });
+    const { token: elecOfficerToken } = await createWithToken({
+      name: 'Elec Officer',
+      email: 'elec-ver@example.com',
+      department: { id: 'electricity', code: 'ELC', name: 'Electricity Board' }
+    });
+
+    const c = await Complaint.create({
+      complaintId: 'JNS-2026-880030',
+      description: 'Water pressure low in sector 5',
+      category: 'Water Leakage',
+      department: { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' },
+      status: 'Accepted'
+    });
+
+    const forbidden = await request(app)
+      .get(`/api/staff/complaints/${c.complaintId}/version`)
+      .set('Authorization', `Bearer ${elecOfficerToken}`);
+    expect(forbidden.status).toBe(403);
+
+    const ok = await request(app)
+      .get(`/api/staff/complaints/${c.complaintId}/version`)
+      .set('Authorization', `Bearer ${waterOfficerToken}`);
+    expect(ok.status).toBe(200);
+    expect(ok.body.data.complaintId).toBe('JNS-2026-880030');
+    expect(ok.body.data.status).toBe('Accepted');
+    expect(ok.body.data.updatedAt).toBeTruthy();
+    expect(typeof ok.body.data.updateCount).toBe('number');
+  });
+
+  it('13. Stale expectedUpdatedAt returns 409 Conflict with current complaint', async () => {
+    const createWithToken = async ({ name, email, department }) => {
+      const passwordHash = await User.hashPassword('Password123!');
+      const user = await User.create({
+        name,
+        email,
+        phone: '+91 98765 43210',
+        passwordHash,
+        role: 'EMPLOYEE',
+        department,
+        status: 'Active'
+      });
+      return { user, token: generateToken(user) };
+    };
+
+    const { token: officerToken } = await createWithToken({
+      name: 'Water Officer',
+      email: 'water-409@example.com',
+      department: { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' }
+    });
+
+    const c = await Complaint.create({
+      complaintId: 'JNS-2026-880040',
+      description: 'Valve broken near park',
+      category: 'Water Leakage',
+      department: { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' },
+      status: 'Submitted'
+    });
+
+    const staleTime = new Date(Date.now() - 60000).toISOString();
+
+    const status409 = await request(app)
+      .patch(`/api/staff/complaints/${c.complaintId}/status`)
+      .set('Authorization', `Bearer ${officerToken}`)
+      .send({ status: 'Accepted', expectedUpdatedAt: staleTime });
+    expect(status409.status).toBe(409);
+    expect(status409.body.data.complaintId).toBe('JNS-2026-880040');
+
+    const progress409 = await request(app)
+      .post(`/api/staff/complaints/${c.complaintId}/progress`)
+      .set('Authorization', `Bearer ${officerToken}`)
+      .send({ message: 'Should reject stale update', expectedUpdatedAt: staleTime });
+    expect(progress409.status).toBe(409);
+
+    const resolve409 = await request(app)
+      .post(`/api/staff/complaints/${c.complaintId}/resolve`)
+      .set('Authorization', `Bearer ${officerToken}`)
+      .send({ resolutionDescription: 'Fixed', expectedUpdatedAt: staleTime });
+    expect(resolve409.status).toBe(409);
+
+    const escalate409 = await request(app)
+      .post(`/api/staff/complaints/${c.complaintId}/escalate`)
+      .set('Authorization', `Bearer ${officerToken}`)
+      .send({ escalationReason: 'Urgent', expectedUpdatedAt: staleTime });
+    expect(escalate409.status).toBe(409);
   });
 });

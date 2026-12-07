@@ -4,6 +4,37 @@ import { User } from '../models/User.js';
 import { EmailChangeRequest } from '../models/EmailChangeRequest.js';
 import { getDepartmentById } from '../config/departments.js';
 import { sendInfoRequestEmail } from '../services/emailService.js';
+import { aiService } from '../services/ai/aiService.js';
+
+const haversineMeters = (lat1, lng1, lat2, lng2) => {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+
+const isStaleVersion = (complaint, expectedUpdatedAt) => {
+  if (!expectedUpdatedAt) return false;
+  const expectedMs = new Date(expectedUpdatedAt).getTime();
+  const actualMs = new Date(complaint.updatedAt).getTime();
+  if (!Number.isFinite(expectedMs) || !Number.isFinite(actualMs)) return false;
+  return Math.abs(actualMs - expectedMs) > 10;
+};
+
+const sendConflictResponse = (res, complaint) => {
+  const latestUpdate = complaint.progressUpdates?.[complaint.progressUpdates.length - 1];
+  const actor = latestUpdate?.officer?.name || 'another user';
+  return res.status(409).json({
+    success: false,
+    code: 'STALE_COMPLAINT',
+    message: `Status changed to ${complaint.status} by ${actor}. Review before submitting.`,
+    data: complaint
+  });
+};
 
 const getFileUrl = (req, file) => {
   if (!file) return null;
@@ -325,6 +356,10 @@ export const updateStaffStatus = async (req, res) => {
       });
     }
 
+    if (isStaleVersion(complaint, req.body?.expectedUpdatedAt)) {
+      return sendConflictResponse(res, complaint);
+    }
+
     const prevStatus = complaint.status;
     const allowedNext = ALLOWED_STAFF_TRANSITIONS[prevStatus] || [];
     if (!allowedNext.includes(status)) {
@@ -381,7 +416,8 @@ export const updateStaffStatus = async (req, res) => {
 export const addStaffProgressUpdate = async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, message, notes } = req.body;
+    const { status, message, notes, visibility: rawVisibility } = req.body;
+    const visibility = rawVisibility === 'internal' ? 'internal' : 'public';
 
     const textContent = message || notes;
     if (!textContent || !textContent.trim()) {
@@ -403,7 +439,11 @@ export const addStaffProgressUpdate = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Forbidden: Department mismatch.' });
     }
 
-    const targetStatus = status || complaint.status;
+    if (isStaleVersion(complaint, req.body?.expectedUpdatedAt)) {
+      return sendConflictResponse(res, complaint);
+    }
+
+    const targetStatus = visibility === 'internal' ? complaint.status : (status || complaint.status);
     complaint.status = targetStatus;
 
     if (notes) {
@@ -419,6 +459,7 @@ export const addStaffProgressUpdate = async (req, res) => {
     complaint.progressUpdates.push({
       status: targetStatus,
       message: textContent.trim(),
+      visibility,
       officer: {
         name: officerName,
         department: officerDept,
@@ -431,17 +472,19 @@ export const addStaffProgressUpdate = async (req, res) => {
     await complaint.save();
 
     await AuditLog.logAction({
-      action: 'PROGRESS_UPDATE_ADDED',
+      action: visibility === 'internal' ? 'INTERNAL_NOTE_ADDED' : 'PROGRESS_UPDATE_ADDED',
       performedBy: req.user,
       targetType: 'Complaint',
       targetId: complaint.complaintId,
-      details: `Officer logged progress on ${complaint.complaintId}: ${textContent.trim().substring(0, 80)}`,
+      details: visibility === 'internal'
+        ? `Officer added internal note on ${complaint.complaintId}: ${textContent.trim().substring(0, 80)}`
+        : `Officer logged progress on ${complaint.complaintId}: ${textContent.trim().substring(0, 80)}`,
       ipAddress: req.ip
     });
 
     return res.status(200).json({
       success: true,
-      message: 'Progress update logged successfully.',
+      message: visibility === 'internal' ? 'Internal note saved.' : 'Progress update logged successfully.',
       data: complaint
     });
   } catch (error) {
@@ -570,6 +613,10 @@ export const resolveStaffComplaint = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Forbidden: Department mismatch.' });
     }
 
+    if (isStaleVersion(complaint, req.body?.expectedUpdatedAt)) {
+      return sendConflictResponse(res, complaint);
+    }
+
     const officerName = req.user?.name || 'Department Officer';
     const officerDept = req.user?.department?.name || complaint.department?.name || 'Department';
     const officerRole = req.user?.designation || 'Grievance Officer';
@@ -652,7 +699,8 @@ export const escalateStaffComplaint = async (req, res) => {
     const { id } = req.params;
     const {
       escalationReason = 'Requires senior engineering or administrative intervention',
-      escalatedTo = 'Divisional Grievance Cell / Directorate'
+      escalatedTo = 'Divisional Grievance Cell / Directorate',
+      expectedUpdatedAt
     } = req.body;
 
     const query = id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-')
@@ -666,6 +714,10 @@ export const escalateStaffComplaint = async (req, res) => {
 
     if (req.user.role === 'EMPLOYEE' && complaint.department?.id !== req.user.department?.id) {
       return res.status(403).json({ success: false, message: 'Forbidden: Department mismatch.' });
+    }
+
+    if (isStaleVersion(complaint, expectedUpdatedAt)) {
+      return sendConflictResponse(res, complaint);
     }
 
     const previousStatus = complaint.status;
@@ -933,6 +985,174 @@ export const getEmailChangeRequestStatus = async (req, res) => {
       success: false,
       message: 'Failed to retrieve email request status.'
     });
+  }
+};
+
+/**
+ * GET /api/staff/complaints/:id/version
+ * Lightweight version check for real-time polling.
+ */
+export const getStaffComplaintVersion = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const query = id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-')
+      ? { complaintId: id }
+      : { _id: id };
+
+    const complaint = await Complaint.findOne(query)
+      .select('complaintId status updatedAt department.id progressUpdates')
+      .lean();
+
+    if (!complaint) {
+      return res.status(404).json({ success: false, message: 'Complaint not found.' });
+    }
+
+    if (req.user.role === 'EMPLOYEE' && complaint.department?.id !== req.user.department?.id) {
+      return res.status(403).json({ success: false, message: 'Forbidden: Department mismatch.' });
+    }
+
+    const updates = complaint.progressUpdates || [];
+    const lastUpdate = updates[updates.length - 1];
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        complaintId: complaint.complaintId,
+        status: complaint.status,
+        updatedAt: complaint.updatedAt,
+        updateCount: updates.length,
+        lastActorName: lastUpdate?.officer?.name || ''
+      }
+    });
+  } catch (error) {
+    console.error('[getStaffComplaintVersion Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to check complaint version.' });
+  }
+};
+
+/**
+ * GET /api/staff/complaints/:id/related
+ * Returns up to 5 complaints from the same department & category within ~500m in the last 90 days.
+ */
+export const getRelatedComplaints = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const query = id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-')
+      ? { complaintId: id }
+      : { _id: id };
+
+    const complaint = await Complaint.findOne(query).lean();
+    if (!complaint) {
+      return res.status(404).json({ success: false, message: 'Complaint not found.' });
+    }
+
+    if (req.user.role === 'EMPLOYEE' && complaint.department?.id !== req.user.department?.id) {
+      return res.status(403).json({ success: false, message: 'Forbidden: Department mismatch.' });
+    }
+
+    const lat = Number(complaint.location?.latitude);
+    const lng = Number(complaint.location?.longitude);
+    if (
+      complaint.location?.latitude == null ||
+      complaint.location?.longitude == null ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng)
+    ) {
+      return res.status(200).json({ success: true, data: [] });
+    }
+
+    const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const latDelta = 0.0046; // ~510m
+    const lngDelta = 0.0065; // ~500m+ across India latitudes
+
+    const candidates = await Complaint.find({
+      _id: { $ne: complaint._id },
+      'department.id': complaint.department?.id,
+      category: complaint.category,
+      createdAt: { $gte: cutoff },
+      'location.latitude': { $gte: lat - latDelta, $lte: lat + latDelta },
+      'location.longitude': { $gte: lng - lngDelta, $lte: lng + lngDelta }
+    })
+      .select('complaintId status createdAt location.latitude location.longitude')
+      .sort({ createdAt: -1 })
+      .limit(25)
+      .lean();
+
+    const related = candidates
+      .map((item) => {
+        const dist = haversineMeters(
+          lat,
+          lng,
+          Number(item.location?.latitude),
+          Number(item.location?.longitude)
+        );
+        return {
+          complaintId: item.complaintId,
+          status: item.status,
+          createdAt: item.createdAt,
+          distanceMeters: Math.round(dist)
+        };
+      })
+      .filter((item) => Number.isFinite(item.distanceMeters) && item.distanceMeters <= 500)
+      .sort((a, b) => a.distanceMeters - b.distanceMeters)
+      .slice(0, 5);
+
+    return res.status(200).json({ success: true, data: related });
+  } catch (error) {
+    console.error('[getRelatedComplaints Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to retrieve related complaints.' });
+  }
+};
+
+/**
+ * POST /api/staff/complaints/:id/translate
+ * Translates original citizen description to English and caches it on the complaint.
+ */
+export const translateComplaintText = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const query = id.startsWith('JNS-') || id.startsWith('RLY-') || id.includes('-')
+      ? { complaintId: id }
+      : { _id: id };
+
+    const complaint = await Complaint.findOne(query);
+    if (!complaint) {
+      return res.status(404).json({ success: false, message: 'Complaint not found.' });
+    }
+
+    if (req.user.role === 'EMPLOYEE' && complaint.department?.id !== req.user.department?.id) {
+      return res.status(403).json({ success: false, message: 'Forbidden: Department mismatch.' });
+    }
+
+    if (complaint.translatedText) {
+      return res.status(200).json({
+        success: true,
+        data: {
+          translatedText: complaint.translatedText,
+          translatedAt: complaint.translatedAt,
+          cached: true
+        }
+      });
+    }
+
+    const result = await aiService.translateToEnglish(complaint.description);
+    const now = new Date();
+    complaint.translatedText = result.translatedText || complaint.description;
+    complaint.translatedAt = now;
+    await complaint.save();
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        translatedText: complaint.translatedText,
+        translatedAt: complaint.translatedAt,
+        cached: false,
+        fallback: Boolean(result.fallback)
+      }
+    });
+  } catch (error) {
+    console.error('[translateComplaintText Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to translate complaint text.' });
   }
 };
 

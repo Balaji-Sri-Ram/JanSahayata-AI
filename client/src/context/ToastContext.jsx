@@ -116,7 +116,6 @@ function ToastItem({ toast, onRemove }) {
         setProgress((prev) => {
           if (prev <= step) {
             clearInterval(timer);
-            onRemove();
             return 0;
           }
           return prev - step;
@@ -125,7 +124,13 @@ function ToastItem({ toast, onRemove }) {
     }, intervalTime);
 
     return () => clearInterval(timer);
-  }, [toast.duration, isPaused, onRemove]);
+  }, [toast.duration, isPaused]);
+
+  useEffect(() => {
+    if (progress <= 0) {
+      onRemove();
+    }
+  }, [progress, onRemove]);
 
   const configs = {
     warning: {

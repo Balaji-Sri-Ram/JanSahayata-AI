@@ -9,10 +9,14 @@ import {
   escalateStaffComplaint,
   requestMoreInfo,
   submitEmailChangeRequest,
-  getEmailChangeRequestStatus
+  getEmailChangeRequestStatus,
+  getStaffComplaintVersion,
+  getRelatedComplaints,
+  translateComplaintText
 } from '../controllers/staffController.js';
 import { authenticateUser, requireRole } from '../middleware/auth.js';
 import { complaintUpload, validateUploadedFiles } from '../middleware/upload.js';
+import { aiUserLimiter } from '../middleware/rateLimiters.js';
 
 const router = express.Router();
 
@@ -22,6 +26,9 @@ router.use(authenticateUser, requireRole('EMPLOYEE', 'SUPER_ADMIN'));
 router.get('/dashboard/stats', getStaffDashboardStats);
 router.get('/complaints', getStaffComplaints);
 router.get('/complaints/:id', getStaffComplaintById);
+router.get('/complaints/:id/version', getStaffComplaintVersion);
+router.get('/complaints/:id/related', getRelatedComplaints);
+router.post('/complaints/:id/translate', aiUserLimiter, translateComplaintText);
 router.patch('/complaints/:id/status', updateStaffStatus);
 router.post('/complaints/:id/progress', complaintUpload, validateUploadedFiles, addStaffProgressUpdate);
 router.post('/complaints/:id/resolve', complaintUpload, validateUploadedFiles, resolveStaffComplaint);
