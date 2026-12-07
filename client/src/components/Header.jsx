@@ -333,7 +333,15 @@ export default function Header() {
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
           
           {/* Official Three-Lion State Emblem of India + Department Brand */}
-          <Link to={homeLink} className="flex items-center gap-2 sm:gap-3 group min-w-0 flex-1 overflow-hidden">
+          <Link
+            to={homeLink}
+            onClick={() => {
+              if (location.pathname === homeLink) {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            }}
+            className="flex items-center gap-2 sm:gap-3 group min-w-0 flex-1 overflow-hidden"
+          >
             
             {/* Authentic Lion Capital of Ashoka Emblem (Image provided by user) */}
             <div className="group-hover:scale-105 transition-transform shrink-0">
