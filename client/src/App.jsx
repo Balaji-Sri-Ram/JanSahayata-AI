@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
@@ -58,8 +58,17 @@ function NotFound() {
 
 export default function App() {
   const { user, loading, isSuperAdmin, isEmployee, isCitizen } = useAuth();
-  const { currentLang } = useLanguage();
+  const { currentLang, reapplyTranslation } = useLanguage();
   const location = useLocation();
+
+  // Re-apply active language translation to newly mounted route views
+  useEffect(() => {
+    if (!currentLang || currentLang === 'en') return undefined;
+    const timerId = window.setTimeout(() => {
+      reapplyTranslation();
+    }, 180);
+    return () => window.clearTimeout(timerId);
+  }, [location.pathname, location.search, currentLang, reapplyTranslation]);
   const authenticatedDashboardPath = isSuperAdmin
     ? '/admin/dashboard'
     : isEmployee

@@ -138,7 +138,7 @@ function restoreOriginalEnglish() {
 /**
  * Apply dynamic in-page Google Translate to cover all 22+ languages seamlessly
  */
-function syncGoogleTranslateEngine(langCode) {
+function syncGoogleTranslateEngine(langCode, force = false) {
   if (typeof window === 'undefined') return;
 
   if (langCode === 'en') {
@@ -148,11 +148,12 @@ function syncGoogleTranslateEngine(langCode) {
 
   const targetCode = GOOGLE_LANG_CODE_MAP[langCode] || langCode;
 
-  // 1. Update googtrans cookies (for both current host and parent domain)
+  // 1. Update googtrans cookies (skip invalid .localhost domain)
   const cookieVal = `/en/${targetCode}`;
   document.cookie = `googtrans=${cookieVal}; path=/;`;
-  const hostParts = window.location.hostname.split('.');
-  if (hostParts.length > 1) {
+  const host = window.location.hostname;
+  const hostParts = host.split('.');
+  if (hostParts.length > 1 && !host.endsWith('localhost')) {
     document.cookie = `googtrans=${cookieVal}; path=/; domain=.${hostParts.slice(-2).join('.')};`;
   }
 
@@ -160,7 +161,14 @@ function syncGoogleTranslateEngine(langCode) {
   const attemptTrigger = () => {
     const select = document.querySelector('.goog-te-combo');
     if (select) {
-      if (select.value !== targetCode) {
+      if (force && select.value === targetCode) {
+        select.value = '';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        window.requestAnimationFrame(() => {
+          select.value = targetCode;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+      } else if (select.value !== targetCode || force) {
         select.value = targetCode;
         select.dispatchEvent(new Event('change', { bubbles: true }));
       }
@@ -178,7 +186,7 @@ function syncGoogleTranslateEngine(langCode) {
     let retries = 0;
     const interval = setInterval(() => {
       retries++;
-      if (attemptTrigger() || retries > 12) {
+      if (attemptTrigger() || retries > 20) {
         clearInterval(interval);
       }
     }, 250);
@@ -204,15 +212,24 @@ export function LanguageProvider({ children }) {
     }
   }, []);
 
-  // Synchronize Google Translate & lazy-load initial locale on mount
+  // Synchronize Google Translate & lazy-load locale whenever currentLang changes
   useEffect(() => {
     if (currentLang && currentLang !== 'en') {
       loadLocale(currentLang);
-      syncGoogleTranslateEngine(currentLang);
+      const timerId = window.setTimeout(() => {
+        syncGoogleTranslateEngine(currentLang, true);
+      }, 150);
+      return () => window.clearTimeout(timerId);
     } else {
       clearGoogleTranslateCookies();
     }
-  }, []);
+  }, [currentLang, loadLocale]);
+
+  const reapplyTranslation = useCallback(() => {
+    if (currentLang && currentLang !== 'en') {
+      syncGoogleTranslateEngine(currentLang, true);
+    }
+  }, [currentLang]);
 
   const setLanguage = useCallback((langCode) => {
     const prevLang = currentLang;
@@ -225,7 +242,7 @@ export function LanguageProvider({ children }) {
       }
     } else {
       loadLocale(langCode);
-      syncGoogleTranslateEngine(langCode);
+      syncGoogleTranslateEngine(langCode, true);
     }
   }, [currentLang, loadLocale]);
 
@@ -238,7 +255,7 @@ export function LanguageProvider({ children }) {
   }, [currentLang, loadedLocales]);
 
   return (
-    <LanguageContext.Provider value={{ currentLang, setLanguage, t, languages: SUPPORTED_LANGUAGES }}>
+    <LanguageContext.Provider value={{ currentLang, setLanguage, reapplyTranslation, t, languages: SUPPORTED_LANGUAGES }}>
       {children}
     </LanguageContext.Provider>
   );
