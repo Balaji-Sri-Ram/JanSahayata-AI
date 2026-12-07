@@ -135,10 +135,10 @@ function buildRuleBasedFallback(description = '', category = 'Other', location =
     detectedCategory = lower.includes('toilet') || lower.includes('washroom')
       ? 'Coach Cleanliness & Bio-Toilet'
       : lower.includes('clean') || lower.includes('garbage')
-      ? 'Station Cleanliness'
-      : lower.includes('track')
-      ? 'Track / Railway Area Issue'
-      : 'Passenger Facility Problem';
+        ? 'Station Cleanliness'
+        : lower.includes('track')
+          ? 'Track / Railway Area Issue'
+          : 'Passenger Facility Problem';
   } else if (lower.includes('toilet') || lower.includes('washroom') || lower.includes('restroom') || lower.includes('sanitation') && lower.includes('public')) {
     dept = getDepartmentById('municipality');
     detectedCategory = 'Public Toilet Cleanliness';
@@ -590,7 +590,7 @@ Return STRICTLY a JSON object with this exact schema:
    */
   async detectObjects(imageFilenames = [], category = 'Other') {
     const template = CATEGORY_OBJECT_MAP[category] || CATEGORY_OBJECT_MAP['Other'];
-    
+
     // If images are provided, simulate detected bounding boxes
     if (imageFilenames && imageFilenames.length > 0) {
       return {
