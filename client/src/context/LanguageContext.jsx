@@ -252,27 +252,33 @@ export function LanguageProvider({ children }) {
     missingList.forEach((s) => inFlightKeysRef.current.add(`${langCode}::${s}`));
 
     try {
-      for (let i = 0; i < missingList.length; i += 80) {
-        if (currentLangRef.current !== langCode) break;
-        const batch = missingList.slice(i, i + 80);
-        const res = await citizenApi.translateBatch({
-          targetLang: langCode,
-          targetLangName: langObj?.label || langCode,
-          texts: batch
-        });
-        const returned = res.data?.translations || {};
-        if (Object.keys(returned).length > 0 && currentLangRef.current === langCode) {
-          const updatedCache = { ...readLangCache(langCode), ...returned };
-          writeLangCache(langCode, updatedCache);
-
-          const latestTargets = collectTranslatableTargets(document.getElementById('root'));
-          isApplyingDomRef.current = true;
-          applyTranslationMapToTargets(latestTargets.textTargets, latestTargets.placeholderTargets, updatedCache);
-          window.setTimeout(() => {
-            isApplyingDomRef.current = false;
-          }, 30);
-        }
+      const batches = [];
+      for (let i = 0; i < missingList.length; i += 25) {
+        batches.push(missingList.slice(i, i + 25));
       }
+
+      await Promise.all(
+        batches.map(async (batch) => {
+          if (currentLangRef.current !== langCode) return;
+          const res = await citizenApi.translateBatch({
+            targetLang: langCode,
+            targetLangName: langObj?.label || langCode,
+            texts: batch
+          });
+          const returned = res.data?.translations || {};
+          if (Object.keys(returned).length > 0 && currentLangRef.current === langCode) {
+            const updatedCache = { ...readLangCache(langCode), ...returned };
+            writeLangCache(langCode, updatedCache);
+
+            const latestTargets = collectTranslatableTargets(document.getElementById('root'));
+            isApplyingDomRef.current = true;
+            applyTranslationMapToTargets(latestTargets.textTargets, latestTargets.placeholderTargets, updatedCache);
+            window.setTimeout(() => {
+              isApplyingDomRef.current = false;
+            }, 16);
+          }
+        })
+      );
     } catch (err) {
       console.warn('[LanguageContext] Batch UI translation fallback:', err.message);
     } finally {
@@ -291,10 +297,10 @@ export function LanguageProvider({ children }) {
   useEffect(() => {
     if (currentLang && currentLang !== 'en') {
       loadLocale(currentLang);
-      const timerId = window.setTimeout(() => {
+      const rafId = window.requestAnimationFrame(() => {
         translateDomForLanguage(currentLang);
-      }, 100);
-      return () => window.clearTimeout(timerId);
+      });
+      return () => window.cancelAnimationFrame(rafId);
     } else {
       translateDomForLanguage('en');
     }
@@ -315,7 +321,7 @@ export function LanguageProvider({ children }) {
         if (currentLangRef.current === currentLang) {
           translateDomForLanguage(currentLang);
         }
-      }, 140);
+      }, 35);
     });
 
     observer.observe(rootEl, { childList: true, subtree: true });
@@ -334,9 +340,9 @@ export function LanguageProvider({ children }) {
       translateDomForLanguage('en');
     } else {
       loadLocale(langCode);
-      window.setTimeout(() => {
+      window.requestAnimationFrame(() => {
         translateDomForLanguage(langCode);
-      }, 80);
+      });
     }
   }, [loadLocale, translateDomForLanguage]);
 

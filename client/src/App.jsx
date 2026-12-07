@@ -61,13 +61,13 @@ export default function App() {
   const { currentLang, reapplyTranslation } = useLanguage();
   const location = useLocation();
 
-  // Re-apply active language translation to newly mounted route views
+  // Re-apply active language translation to newly mounted route views immediately
   useEffect(() => {
     if (!currentLang || currentLang === 'en') return undefined;
-    const timerId = window.setTimeout(() => {
+    const rafId = window.requestAnimationFrame(() => {
       reapplyTranslation();
-    }, 180);
-    return () => window.clearTimeout(timerId);
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, [location.pathname, location.search, currentLang, reapplyTranslation]);
   const authenticatedDashboardPath = isSuperAdmin
     ? '/admin/dashboard'

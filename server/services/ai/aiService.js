@@ -771,7 +771,8 @@ Return STRICTLY a JSON object with this exact schema:
   },
 
   /**
-   * Batch translate UI strings accurately into any target Indian language with in-memory caching.
+   * Batch translate UI strings accurately into any target Indian language with in-memory caching
+   * and parallel chunking + sticky fastest-model selection.
    */
   async translateUiTexts({ texts = [], targetLang = 'hi', targetLangName = 'Hindi' }) {
     const cleanLang = String(targetLang || '').trim().toLowerCase();
@@ -785,6 +786,7 @@ Return STRICTLY a JSON object with this exact schema:
 
     const resultMap = {};
     const missingTexts = [];
+    const seenMissing = new Set();
 
     for (const raw of texts) {
       if (typeof raw !== 'string') continue;
@@ -793,7 +795,8 @@ Return STRICTLY a JSON object with this exact schema:
       const cacheKey = `${cleanLang}::${text}`;
       if (this._uiTranslationCache.has(cacheKey)) {
         resultMap[raw] = this._uiTranslationCache.get(cacheKey);
-      } else if (!missingTexts.includes(text)) {
+      } else if (!seenMissing.has(text)) {
+        seenMissing.add(text);
         missingTexts.push(text);
       }
     }
@@ -806,93 +809,134 @@ Return STRICTLY a JSON object with this exact schema:
     const openRouterKey = process.env.OPENROUTER_API_KEY;
     const langDisplay = String(targetLangName || cleanLang).trim();
 
-    const chunkSize = 50;
-    for (let i = 0; i < missingTexts.length; i += chunkSize) {
-      const chunk = missingTexts.slice(i, i + chunkSize);
-      const prompt = `Translate each English UI text item in the JSON array into natural, accurate ${langDisplay} (language code: "${cleanLang}") for an Indian Government Public Grievance Portal (JanSahayata / CPGRAMS).
+    const translateChunkWithProvider = async (chunk) => {
+      const prompt = `Translate each English UI text item in the JSON array into natural, accurate ${langDisplay} (code: "${cleanLang}") for an Indian Government Public Grievance Portal (JanSahayata / CPGRAMS).
 Rules:
-1. Keep brand names ("JanSahayata", "CPGRAMS"), tracking IDs ("JNS-..."), numbers, email addresses, URLs, and short acronyms ("AI", "OTP", "GPS", "SMS") intact or naturally integrated.
-2. Return ONLY a JSON object with a single key "translations" containing an array of strings with the EXACT SAME LENGTH (${chunk.length}) and in the EXACT SAME ORDER as the input array.
-Input JSON array:
-${JSON.stringify(chunk)}`;
+1. Keep brand names ("JanSahayata", "CPGRAMS"), tracking IDs ("JNS-..."), numbers, emails, URLs, and short acronyms ("AI", "OTP", "GPS", "SMS") intact.
+2. Return ONLY valid JSON: {"translations": [...]} with exact length ${chunk.length} in the same order.
+Input: ${JSON.stringify(chunk)}`;
 
-      let translatedArray = null;
-
-      // 1. Try Gemini API
-      if (geminiKey && geminiKey !== 'your_gemini_api_key_here') {
-        const models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
-        for (const model of models) {
-          try {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
-            const response = await fetch(url, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{ parts: [{ text: prompt }] }],
-                generationConfig: {
-                  temperature: 0.1,
-                  responseMimeType: 'application/json'
-                }
-              })
-            });
-            if (!response.ok) continue;
-            const data = await response.json();
-            const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (content) {
-              const parsed = JSON.parse(content);
-              if (Array.isArray(parsed.translations) && parsed.translations.length === chunk.length) {
-                translatedArray = parsed.translations;
-                break;
-              }
-            }
-          } catch {
-            // Try next model
-          }
+      const parseTranslationsJson = (rawText) => {
+        if (!rawText || typeof rawText !== 'string') return null;
+        const cleaned = rawText
+          .trim()
+          .replace(/^```(?:json)?\s*/i, '')
+          .replace(/\s*```$/i, '')
+          .trim();
+        const parsed = JSON.parse(cleaned);
+        if (Array.isArray(parsed.translations) && parsed.translations.length === chunk.length) {
+          return parsed.translations;
         }
-      }
+        return null;
+      };
 
-      // 2. Fallback to OpenRouter API
-      if (!translatedArray && openRouterKey && openRouterKey !== 'your_openrouter_api_key_here') {
-        const models = ['google/gemini-2.0-flash-001', 'meta-llama/llama-3.3-70b-instruct', 'openai/gpt-4o-mini'];
-        for (const model of models) {
-          try {
-            const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${openRouterKey}`,
-                'HTTP-Referer': 'https://github.com/phaniswar23/JenSeva-AI',
-                'X-Title': 'JanSahayata AI Grievance Platform'
+      const callGemini = async (model) => {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.1,
+              responseMimeType: 'application/json'
+            }
+          })
+        });
+        if (!response.ok) return null;
+        const data = await response.json();
+        const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        return parseTranslationsJson(content);
+      };
+
+      const callOpenRouter = async (model) => {
+        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${openRouterKey}`,
+            'HTTP-Referer': 'https://github.com/phaniswar23/JenSeva-AI',
+            'X-Title': 'JanSahayata AI Grievance Platform'
+          },
+          body: JSON.stringify({
+            model,
+            temperature: 0.1,
+            reasoning: { effort: 'none', exclude: true },
+            response_format: { type: 'json_object' },
+            messages: [
+              {
+                role: 'system',
+                content: 'Return ONLY valid JSON: {"translations": [...]}. No explanation.'
               },
-              body: JSON.stringify({
-                model,
-                temperature: 0.1,
-                response_format: { type: 'json_object' },
-                messages: [
-                  {
-                    role: 'system',
-                    content: 'You are an expert translator for Indian government portals. Return only valid JSON: {"translations": [...]}.'
-                  },
-                  { role: 'user', content: prompt }
-                ]
-              })
-            });
-            if (!response.ok) continue;
-            const data = await response.json();
-            const content = data.choices?.[0]?.message?.content;
-            if (content) {
-              const parsed = JSON.parse(content);
-              if (Array.isArray(parsed.translations) && parsed.translations.length === chunk.length) {
-                translatedArray = parsed.translations;
-                break;
-              }
+              { role: 'user', content: prompt }
+            ]
+          })
+        });
+        if (!response.ok) return null;
+        const data = await response.json();
+        const content = data.choices?.[0]?.message?.content;
+        return parseTranslationsJson(content);
+      };
+
+      // Try remembered fastest working provider/model first (0 wasted fallback retries)
+      if (this._fastTranslateProvider) {
+        try {
+          const { type, model } = this._fastTranslateProvider;
+          const fastResult = type === 'gemini' ? await callGemini(model) : await callOpenRouter(model);
+          if (fastResult) return fastResult;
+        } catch {
+          this._fastTranslateProvider = null;
+        }
+      }
+
+      if (geminiKey && geminiKey !== 'your_gemini_api_key_here') {
+        for (const model of ['gemini-flash-latest']) {
+          try {
+            const res = await callGemini(model);
+            if (res) {
+              this._fastTranslateProvider = { type: 'gemini', model };
+              return res;
             }
           } catch {
-            // Try next model
+            // Try next
           }
         }
       }
 
+      if (openRouterKey && openRouterKey !== 'your_openrouter_api_key_here') {
+        const orModels = [
+          'nvidia/nemotron-3.5-super-vl:free',
+          'google/gemma-4-26b-a4b-it:free',
+          'recursive/flint-v1.1:free',
+          'liquid/lfm-3-1.7b:free',
+          'openrouter/free'
+        ];
+        for (const model of orModels) {
+          try {
+            const res = await callOpenRouter(model);
+            if (res) {
+              this._fastTranslateProvider = { type: 'openrouter', model };
+              return res;
+            }
+          } catch {
+            // Try next
+          }
+        }
+      }
+
+      return null;
+    };
+
+    // Split into small 25-item chunks and translate all chunks in parallel
+    const chunks = [];
+    for (let i = 0; i < missingTexts.length; i += 25) {
+      chunks.push(missingTexts.slice(i, i + 25));
+    }
+
+    const chunkResults = await Promise.all(chunks.map((chunk) => translateChunkWithProvider(chunk)));
+
+    chunks.forEach((chunk, chunkIdx) => {
+      const translatedArray = chunkResults[chunkIdx];
       if (Array.isArray(translatedArray)) {
         chunk.forEach((srcText, idx) => {
           const translated = typeof translatedArray[idx] === 'string' && translatedArray[idx].trim()
@@ -901,7 +945,7 @@ ${JSON.stringify(chunk)}`;
           this._uiTranslationCache.set(`${cleanLang}::${srcText}`, translated);
         });
       }
-    }
+    });
 
     for (const raw of texts) {
       if (typeof raw !== 'string') continue;
