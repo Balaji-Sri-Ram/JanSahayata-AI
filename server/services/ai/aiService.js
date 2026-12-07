@@ -768,6 +768,154 @@ Return STRICTLY a JSON object with this exact schema:
       suggestedDepartment: finalDepartment,
       suggestedCategory: finalCategory
     };
+  },
+
+  /**
+   * Batch translate UI strings accurately into any target Indian language with in-memory caching.
+   */
+  async translateUiTexts({ texts = [], targetLang = 'hi', targetLangName = 'Hindi' }) {
+    const cleanLang = String(targetLang || '').trim().toLowerCase();
+    if (!cleanLang || cleanLang === 'en' || !Array.isArray(texts) || texts.length === 0) {
+      return {};
+    }
+
+    if (!this._uiTranslationCache) {
+      this._uiTranslationCache = new Map();
+    }
+
+    const resultMap = {};
+    const missingTexts = [];
+
+    for (const raw of texts) {
+      if (typeof raw !== 'string') continue;
+      const text = raw.trim();
+      if (!text || text.length > 600) continue;
+      const cacheKey = `${cleanLang}::${text}`;
+      if (this._uiTranslationCache.has(cacheKey)) {
+        resultMap[raw] = this._uiTranslationCache.get(cacheKey);
+      } else if (!missingTexts.includes(text)) {
+        missingTexts.push(text);
+      }
+    }
+
+    if (missingTexts.length === 0) {
+      return resultMap;
+    }
+
+    const geminiKey = process.env.GEMINI_API_KEY;
+    const openRouterKey = process.env.OPENROUTER_API_KEY;
+    const langDisplay = String(targetLangName || cleanLang).trim();
+
+    const chunkSize = 50;
+    for (let i = 0; i < missingTexts.length; i += chunkSize) {
+      const chunk = missingTexts.slice(i, i + chunkSize);
+      const prompt = `Translate each English UI text item in the JSON array into natural, accurate ${langDisplay} (language code: "${cleanLang}") for an Indian Government Public Grievance Portal (JanSahayata / CPGRAMS).
+Rules:
+1. Keep brand names ("JanSahayata", "CPGRAMS"), tracking IDs ("JNS-..."), numbers, email addresses, URLs, and short acronyms ("AI", "OTP", "GPS", "SMS") intact or naturally integrated.
+2. Return ONLY a JSON object with a single key "translations" containing an array of strings with the EXACT SAME LENGTH (${chunk.length}) and in the EXACT SAME ORDER as the input array.
+Input JSON array:
+${JSON.stringify(chunk)}`;
+
+      let translatedArray = null;
+
+      // 1. Try Gemini API
+      if (geminiKey && geminiKey !== 'your_gemini_api_key_here') {
+        const models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
+        for (const model of models) {
+          try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
+            const response = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                  temperature: 0.1,
+                  responseMimeType: 'application/json'
+                }
+              })
+            });
+            if (!response.ok) continue;
+            const data = await response.json();
+            const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (content) {
+              const parsed = JSON.parse(content);
+              if (Array.isArray(parsed.translations) && parsed.translations.length === chunk.length) {
+                translatedArray = parsed.translations;
+                break;
+              }
+            }
+          } catch {
+            // Try next model
+          }
+        }
+      }
+
+      // 2. Fallback to OpenRouter API
+      if (!translatedArray && openRouterKey && openRouterKey !== 'your_openrouter_api_key_here') {
+        const models = ['google/gemini-2.0-flash-001', 'meta-llama/llama-3.3-70b-instruct', 'openai/gpt-4o-mini'];
+        for (const model of models) {
+          try {
+            const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${openRouterKey}`,
+                'HTTP-Referer': 'https://github.com/phaniswar23/JenSeva-AI',
+                'X-Title': 'JanSahayata AI Grievance Platform'
+              },
+              body: JSON.stringify({
+                model,
+                temperature: 0.1,
+                response_format: { type: 'json_object' },
+                messages: [
+                  {
+                    role: 'system',
+                    content: 'You are an expert translator for Indian government portals. Return only valid JSON: {"translations": [...]}.'
+                  },
+                  { role: 'user', content: prompt }
+                ]
+              })
+            });
+            if (!response.ok) continue;
+            const data = await response.json();
+            const content = data.choices?.[0]?.message?.content;
+            if (content) {
+              const parsed = JSON.parse(content);
+              if (Array.isArray(parsed.translations) && parsed.translations.length === chunk.length) {
+                translatedArray = parsed.translations;
+                break;
+              }
+            }
+          } catch {
+            // Try next model
+          }
+        }
+      }
+
+      if (Array.isArray(translatedArray)) {
+        chunk.forEach((srcText, idx) => {
+          const translated = typeof translatedArray[idx] === 'string' && translatedArray[idx].trim()
+            ? translatedArray[idx].trim()
+            : srcText;
+          this._uiTranslationCache.set(`${cleanLang}::${srcText}`, translated);
+        });
+      }
+    }
+
+    for (const raw of texts) {
+      if (typeof raw !== 'string') continue;
+      const trimmed = raw.trim();
+      const cacheKey = `${cleanLang}::${trimmed}`;
+      if (this._uiTranslationCache.has(cacheKey)) {
+        const translated = this._uiTranslationCache.get(cacheKey);
+        const leading = raw.match(/^\s*/)?.[0] || '';
+        const trailing = raw.match(/\s*$/)?.[0] || '';
+        resultMap[raw] = `${leading}${translated}${trailing}`;
+      }
+    }
+
+    return resultMap;
   }
 };
 

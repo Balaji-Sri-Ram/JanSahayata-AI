@@ -165,7 +165,9 @@ export const citizenApi = {
         signal,
       }
     );
-  }
+  },
+  translateBatch: ({ targetLang, targetLangName, texts }) =>
+    api.post('/ai/translate', { targetLang, targetLangName, texts })
 };
 
 // ==========================================
