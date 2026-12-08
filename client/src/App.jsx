@@ -97,21 +97,33 @@ export default function App() {
     hideFooterRoutes.includes(location.pathname) ||
     location.pathname.startsWith('/complaint/');
 
+  const [hasPrebootOverlay] = useState(
+    () => typeof document !== 'undefined' && Boolean(document.getElementById('preboot-ashoka-loader'))
+  );
   const [minAnimationDone, setMinAnimationDone] = useState(false);
   const [loaderFadingOut, setLoaderFadingOut] = useState(false);
   const [showInitialLoader, setShowInitialLoader] = useState(true);
 
   useEffect(() => {
+    const bootStart = (typeof window !== 'undefined' && window.__ASHOKA_BOOT_START__) || Date.now();
+    const remaining = Math.max(0, 1600 - (Date.now() - bootStart));
     const timerId = window.setTimeout(() => {
       setMinAnimationDone(true);
-    }, 1550);
+    }, remaining);
     return () => window.clearTimeout(timerId);
   }, []);
 
   useEffect(() => {
     if (!loading && minAnimationDone && showInitialLoader) {
+      const prebootEl = document.getElementById('preboot-ashoka-loader');
+      if (prebootEl) {
+        prebootEl.classList.add('is-fading');
+      }
       setLoaderFadingOut(true);
       const hideTimer = window.setTimeout(() => {
+        if (prebootEl && prebootEl.parentNode) {
+          prebootEl.parentNode.removeChild(prebootEl);
+        }
         setShowInitialLoader(false);
       }, 300);
       return () => window.clearTimeout(hideTimer);
@@ -119,7 +131,7 @@ export default function App() {
     return undefined;
   }, [loading, minAnimationDone, showInitialLoader]);
 
-  if (showInitialLoader) {
+  if (showInitialLoader && !hasPrebootOverlay) {
     return <AshokaEmblemLoader fadingOut={loaderFadingOut} />;
   }
 

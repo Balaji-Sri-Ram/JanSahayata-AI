@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/jpeg" href="/emblem.jpg" />
     <link rel="apple-touch-icon" href="/emblem.jpg" />
+    <link rel="preload" as="image" href="/ashoka-emblem-ref.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
     <meta name="description" content="JanSahayata - Centralized Public Grievance Redress and Monitoring System (CPGRAMS), Government of India. Official single-window platform for lodging and monitoring public grievances." />
     <meta name="keywords" content="Government of India, Grievance Portal, CPGRAMS, JanSahayata, Public Services, Citizen Charter, Redressal" />
@@ -62,6 +63,120 @@
       span.skiptranslate {
         display: inline !important;
       }
+
+      /* Pre-React Instant Ashoka Boot Loader (starts at 0ms while JS bundle downloads) */
+      #preboot-ashoka-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background-color: #f1f5f9;
+        padding: 1rem;
+        transition: opacity 0.3s ease-out;
+      }
+      #preboot-ashoka-loader.is-fading {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #preboot-ashoka-loader .preboot-emblem-wrap {
+        width: 124px;
+        aspect-ratio: 220 / 266;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        user-select: none;
+      }
+      @media (min-width: 640px) {
+        #preboot-ashoka-loader .preboot-emblem-wrap {
+          width: 148px;
+        }
+      }
+      #preboot-ashoka-loader .preboot-wordmark {
+        margin-top: 1rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        user-select: none;
+      }
+      #preboot-ashoka-loader .preboot-letters {
+        display: flex;
+        align-items: center;
+        letter-spacing: 0.06em;
+        font-size: 1.5rem;
+        line-height: 2rem;
+        font-weight: 800;
+        color: #112059;
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      }
+      @media (min-width: 640px) {
+        #preboot-ashoka-loader .preboot-letters {
+          font-size: 1.875rem;
+          line-height: 2.25rem;
+        }
+      }
+      #preboot-ashoka-loader .preboot-rule {
+        margin-top: 0.5rem;
+        height: 2.5px;
+        width: 10rem;
+        border-radius: 9999px;
+        background-color: rgba(24, 43, 115, 0.85);
+      }
+      @media (min-width: 640px) {
+        #preboot-ashoka-loader .preboot-rule {
+          width: 12rem;
+        }
+      }
+      @keyframes prebootCylinderIn {
+        0% { opacity: 0; transform: translateY(12px) scaleX(0.35) scaleY(0.88); }
+        70% { opacity: 1; transform: translateY(-1px) scaleX(1.02) scaleY(1); }
+        100% { opacity: 1; transform: translateY(0) scaleX(1) scaleY(1); }
+      }
+      @keyframes prebootLionLeftIn {
+        0% { opacity: 0; transform: translate(-18px, -12px) rotate(-14deg) scale(0.84); }
+        75% { opacity: 1; transform: translate(1.5px, 1px) rotate(1.5deg) scale(1.01); }
+        100% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+      }
+      @keyframes prebootLionRightIn {
+        0% { opacity: 0; transform: translate(18px, -12px) rotate(14deg) scale(0.84); }
+        75% { opacity: 1; transform: translate(-1.5px, 1px) rotate(-1.5deg) scale(1.01); }
+        100% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+      }
+      @keyframes prebootLionFrontIn {
+        0% { opacity: 0; transform: translateY(-18px) scale(0.86); }
+        75% { opacity: 1; transform: translateY(1.5px) scale(1.02); }
+        100% { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      @keyframes prebootRegalPulse {
+        0%, 100% { transform: translateY(0) scale(1); filter: drop-shadow(0 6px 14px rgba(27, 47, 122, 0.14)); }
+        50% { transform: translateY(-2px) scale(1.015); filter: drop-shadow(0 10px 18px rgba(27, 47, 122, 0.22)); }
+      }
+      @keyframes prebootLetterRise {
+        0% { opacity: 0; transform: translateY(8px) scale(0.92); }
+        100% { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      @keyframes prebootRuleExpand {
+        0% { opacity: 0; transform: scaleX(0); }
+        100% { opacity: 1; transform: scaleX(1); }
+      }
+      #preboot-ashoka-loader .p-stage { transform-box: fill-box; transform-origin: center center; animation: prebootRegalPulse 2.8s ease-in-out 1.55s infinite; }
+      #preboot-ashoka-loader .p-cyl { transform-box: fill-box; transform-origin: center bottom; opacity: 0; animation: prebootCylinderIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.02s forwards; }
+      #preboot-ashoka-loader .p-left { transform-box: fill-box; transform-origin: right bottom; opacity: 0; animation: prebootLionLeftIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.56s forwards; }
+      #preboot-ashoka-loader .p-right { transform-box: fill-box; transform-origin: left bottom; opacity: 0; animation: prebootLionRightIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.82s forwards; }
+      #preboot-ashoka-loader .p-front { transform-box: fill-box; transform-origin: center bottom; opacity: 0; animation: prebootLionFrontIn 0.44s cubic-bezier(0.22, 1, 0.36, 1) 1.08s forwards; }
+      #preboot-ashoka-loader .p-ch { display: inline-block; opacity: 0; animation: prebootLetterRise 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+      #preboot-ashoka-loader .preboot-rule { transform-origin: center center; opacity: 0; transform: scaleX(0); animation: prebootRuleExpand 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.75s forwards; }
+      @media (prefers-reduced-motion: reduce) {
+        #preboot-ashoka-loader .p-stage,
+        #preboot-ashoka-loader .p-cyl,
+        #preboot-ashoka-loader .p-left,
+        #preboot-ashoka-loader .p-right,
+        #preboot-ashoka-loader .p-front,
+        #preboot-ashoka-loader .p-ch,
+        #preboot-ashoka-loader .preboot-rule { animation: none !important; opacity: 1 !important; transform: none !important; }
+      }
     </style>
     <script type="text/javascript">
       window.googleTranslateElementInit = function() {
@@ -115,6 +230,30 @@
   <body class="bg-slate-100 text-slate-900 antialiased font-sans min-h-screen">
     <!-- Hidden Google Translate Element Anchor (kept off-screen without display:none so combo initializes reliably) -->
     <div id="google_translate_element" aria-hidden="true" style="position:fixed; top:-9999px; left:-9999px; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none;"></div>
+    <!-- Pre-React Instant Ashoka Emblem Boot Loader (starts immediately while initial JS/data loads) -->
+    <div id="preboot-ashoka-loader" role="status" aria-live="polite" aria-label="Loading JanSahayata Portal">
+      <div class="preboot-emblem-wrap">
+        <svg viewBox="0 0 220 266" style="width:100%;height:100%;overflow:visible;" class="p-stage" aria-hidden="true">
+          <defs>
+            <clipPath id="preboot-clip-cyl"><rect x="0" y="193" width="220" height="73" /></clipPath>
+            <clipPath id="preboot-clip-left"><polygon points="0,0 77,0 76,55 75,95 74,135 76,170 76,194 0,194" /></clipPath>
+            <clipPath id="preboot-clip-right"><polygon points="143,0 220,0 220,194 144,194 144,170 145,135 145,95 144,55" /></clipPath>
+            <clipPath id="preboot-clip-front"><polygon points="75,0 145,0 144,55 145,95 145,135 144,170 144,194 76,194 76,170 74,135 75,95 76,55" /></clipPath>
+          </defs>
+          <g class="p-cyl" clip-path="url(#preboot-clip-cyl)"><image href="/ashoka-emblem-ref.png" x="0" y="0" width="220" height="266" preserveAspectRatio="xMidYMid meet" /></g>
+          <g class="p-left" clip-path="url(#preboot-clip-left)"><image href="/ashoka-emblem-ref.png" x="0" y="0" width="220" height="266" preserveAspectRatio="xMidYMid meet" /></g>
+          <g class="p-right" clip-path="url(#preboot-clip-right)"><image href="/ashoka-emblem-ref.png" x="0" y="0" width="220" height="266" preserveAspectRatio="xMidYMid meet" /></g>
+          <g class="p-front" clip-path="url(#preboot-clip-front)"><image href="/ashoka-emblem-ref.png" x="0" y="0" width="220" height="266" preserveAspectRatio="xMidYMid meet" /></g>
+        </svg>
+      </div>
+      <div class="preboot-wordmark">
+        <div class="preboot-letters" aria-hidden="true">
+          <span class="p-ch" style="animation-delay:0.02s">J</span><span class="p-ch" style="animation-delay:0.10s">a</span><span class="p-ch" style="animation-delay:0.18s">n</span><span class="p-ch" style="animation-delay:0.26s">S</span><span class="p-ch" style="animation-delay:0.34s">a</span><span class="p-ch" style="animation-delay:0.42s">h</span><span class="p-ch" style="animation-delay:0.50s">a</span><span class="p-ch" style="animation-delay:0.58s">y</span><span class="p-ch" style="animation-delay:0.66s">a</span><span class="p-ch" style="animation-delay:0.74s">t</span><span class="p-ch" style="animation-delay:0.82s">a</span>
+        </div>
+        <div class="preboot-rule"></div>
+      </div>
+    </div>
+    <script>window.__ASHOKA_BOOT_START__ = Date.now();</script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
