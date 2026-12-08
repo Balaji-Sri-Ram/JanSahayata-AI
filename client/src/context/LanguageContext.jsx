@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import enTranslations from '../locales/en.json';
 
 const LanguageContext = createContext(null);
@@ -36,87 +36,67 @@ const localeLoaders = import.meta.glob('../locales/*.json');
 const GOOGLE_LANG_CODE_MAP = {
   kok: 'gom',        // Goan Konkani in Google Translate is 'gom'
   mni: 'mni-Mtei',   // Manipuri (Meitei)
-  sat: 'sat',        // Santali
-  doi: 'doi',        // Dogri
-  brx: 'brx',        // Bodo
-  mai: 'mai',        // Maithili
-  sa: 'sa',          // Sanskrit
-  ur: 'ur',          // Urdu
-  or: 'or',          // Odia
 };
 
-/**
- * Clear all Google Translate cookies across root and domain variants
- */
 function clearGoogleTranslateCookies() {
   if (typeof window === 'undefined') return;
 
   const host = window.location.hostname;
   const domainParts = host.split('.');
-  const domains = ['', host, '.' + host];
-  if (domainParts.length > 1) {
-    domains.push('.' + domainParts.slice(-2).join('.'));
+  const domains = ['', host];
+  if (domainParts.length > 1 && !host.endsWith('localhost')) {
+    domains.push('.' + host, '.' + domainParts.slice(-2).join('.'));
   }
 
-  domains.forEach(d => {
+  domains.forEach((d) => {
     const domainStr = d ? `; domain=${d}` : '';
     document.cookie = `googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/${domainStr}`;
     document.cookie = `googtrans=/en/en; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/${domainStr}`;
-    document.cookie = `googtrans=/auto/en; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/${domainStr}`;
   });
 
   document.cookie = 'googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
   document.cookie = 'googtrans=/en/en; path=/;';
 }
 
-/**
- * Restores original English text cleanly when switching back from another language
- * without refreshing the page
- */
 function restoreOriginalEnglish() {
   if (typeof window === 'undefined') return;
 
-  // 1. Clear all translation cookies so browser knows English is active
   clearGoogleTranslateCookies();
 
-  // 2. Trigger Google Translate's built-in "restore" or "close" button in iframe if available
   try {
     const iframes = document.querySelectorAll(
       'iframe.goog-te-banner-frame, iframe.VIpgJd-ZVi9od-ORHb-Oxf5Fd, iframe[id*=":1.container"], iframe[id*=":2.container"]'
     );
-    iframes.forEach(iframe => {
+    iframes.forEach((iframe) => {
       try {
         const doc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document);
         if (doc) {
-          const btn = doc.getElementById(':1.restore') || 
-                      doc.getElementById(':1.close') || 
-                      doc.querySelector('button[id*="restore"], button[id*="close"], a[id*="close"], .goog-close-link');
-          if (btn) {
-            btn.click();
-          }
+          const btn =
+            doc.getElementById(':1.restore') ||
+            doc.getElementById(':1.close') ||
+            doc.querySelector('button[id*="restore"], button[id*="close"], a[id*="close"], .goog-close-link');
+          if (btn) btn.click();
         }
-      } catch (err) {
-        // Cross-origin restriction fallback
+      } catch {
+        // Cross-origin fallback
       }
     });
-  } catch (e) {
-    // Ignore error
+  } catch {
+    // Ignore
   }
 
-  // 3. Reset the Google Translate combo
   try {
     const select = document.querySelector('.goog-te-combo');
     if (select) {
       select.value = '';
       select.dispatchEvent(new Event('change', { bubbles: true }));
     }
-  } catch (e) {
-    // Ignore error
+  } catch {
+    // Ignore
   }
 
-  // 4. Clean up any remaining <font> wrapper tags inserted by Google Translate
   try {
-    document.querySelectorAll('font').forEach(font => {
+    document.querySelectorAll('font').forEach((font) => {
       const parent = font.parentNode;
       if (parent) {
         while (font.firstChild) {
@@ -125,61 +105,64 @@ function restoreOriginalEnglish() {
         parent.removeChild(font);
       }
     });
-  } catch (e) {
-    // Ignore error
+  } catch {
+    // Ignore
   }
 
-  // 5. Ensure body top remains locked at 0px
   if (document.body) {
     document.body.style.top = '0px';
   }
 }
 
-/**
- * Apply dynamic in-page Google Translate to cover all 22+ languages seamlessly
- */
-function syncGoogleTranslateEngine(langCode) {
+function syncGoogleTranslateEngine(langCode, forceReapply = false) {
   if (typeof window === 'undefined') return;
 
-  if (langCode === 'en') {
+  if (!langCode || langCode === 'en') {
     restoreOriginalEnglish();
     return;
   }
 
   const targetCode = GOOGLE_LANG_CODE_MAP[langCode] || langCode;
-
-  // 1. Update googtrans cookies (for both current host and parent domain)
   const cookieVal = `/en/${targetCode}`;
   document.cookie = `googtrans=${cookieVal}; path=/;`;
-  const hostParts = window.location.hostname.split('.');
-  if (hostParts.length > 1) {
+
+  const host = window.location.hostname;
+  const hostParts = host.split('.');
+  if (hostParts.length > 1 && !host.endsWith('localhost')) {
     document.cookie = `googtrans=${cookieVal}; path=/; domain=.${hostParts.slice(-2).join('.')};`;
   }
 
-  // 2. Trigger the Google Translate select dropdown if loaded
   const attemptTrigger = () => {
     const select = document.querySelector('.goog-te-combo');
-    if (select) {
-      if (select.value !== targetCode) {
+    if (!select) return false;
+
+    const hasOption = Array.from(select.options || []).some((opt) => opt.value === targetCode);
+    if (!hasOption && select.options.length === 0) return false;
+
+    if (forceReapply && select.value === targetCode) {
+      select.value = '';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      window.setTimeout(() => {
         select.value = targetCode;
         select.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-      // Ensure banner remains suppressed and body top is locked at 0px
-      if (document.body) {
-        document.body.style.top = '0px';
-      }
-      return true;
+      }, 50);
+    } else if (select.value !== targetCode) {
+      select.value = targetCode;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
     }
-    return false;
+
+    if (document.body) {
+      document.body.style.top = '0px';
+    }
+    return true;
   };
 
   if (!attemptTrigger()) {
-    // Retry periodically while script finishes loading
     let retries = 0;
-    const interval = setInterval(() => {
-      retries++;
-      if (attemptTrigger() || retries > 12) {
-        clearInterval(interval);
+    const interval = window.setInterval(() => {
+      retries += 1;
+      if (attemptTrigger() || retries > 24) {
+        window.clearInterval(interval);
       }
     }, 250);
   }
@@ -190,6 +173,8 @@ export function LanguageProvider({ children }) {
     return localStorage.getItem('jansahayata_lang') || 'en';
   });
   const [loadedLocales, setLoadedLocales] = useState(() => ({ en: enTranslations }));
+  const currentLangRef = useRef(currentLang);
+  currentLangRef.current = currentLang;
 
   const loadLocale = useCallback(async (langCode) => {
     if (!langCode || langCode === 'en') return;
@@ -204,41 +189,61 @@ export function LanguageProvider({ children }) {
     }
   }, []);
 
-  // Synchronize Google Translate & lazy-load initial locale on mount
+  // Synchronize Google Translate & lazy-load locale whenever language changes
   useEffect(() => {
     if (currentLang && currentLang !== 'en') {
       loadLocale(currentLang);
-      syncGoogleTranslateEngine(currentLang);
-    } else {
-      clearGoogleTranslateCookies();
+      const timerId = window.setTimeout(() => {
+        syncGoogleTranslateEngine(currentLang, true);
+      }, 100);
+      return () => window.clearTimeout(timerId);
+    }
+    clearGoogleTranslateCookies();
+    return undefined;
+  }, [currentLang, loadLocale]);
+
+  const reapplyTranslation = useCallback(() => {
+    const activeLang = currentLangRef.current;
+    if (activeLang && activeLang !== 'en') {
+      syncGoogleTranslateEngine(activeLang, true);
     }
   }, []);
 
-  const setLanguage = useCallback((langCode) => {
-    const prevLang = currentLang;
-    setCurrentLang(langCode);
-    localStorage.setItem('jansahayata_lang', langCode);
+  const setLanguage = useCallback(
+    (langCode) => {
+      const prevLang = currentLangRef.current;
+      setCurrentLang(langCode);
+      localStorage.setItem('jansahayata_lang', langCode);
 
-    if (langCode === 'en') {
-      if (prevLang && prevLang !== 'en') {
-        restoreOriginalEnglish();
+      if (langCode === 'en') {
+        if (prevLang && prevLang !== 'en') {
+          restoreOriginalEnglish();
+        }
+      } else {
+        loadLocale(langCode);
+        window.setTimeout(() => {
+          syncGoogleTranslateEngine(langCode, true);
+        }, 60);
       }
-    } else {
-      loadLocale(langCode);
-      syncGoogleTranslateEngine(langCode);
-    }
-  }, [currentLang, loadLocale]);
+    },
+    [loadLocale]
+  );
 
-  const t = useCallback((key, langOverride) => {
-    const targetLang = langOverride || currentLang;
-    const localized = loadedLocales[targetLang]?.[key];
-    if (localized) return localized;
+  const t = useCallback(
+    (key, langOverride) => {
+      const targetLang = langOverride || currentLang;
+      const localized = loadedLocales[targetLang]?.[key];
+      if (localized) return localized;
 
-    return loadedLocales.en?.[key] || key;
-  }, [currentLang, loadedLocales]);
+      return loadedLocales.en?.[key] || key;
+    },
+    [currentLang, loadedLocales]
+  );
 
   return (
-    <LanguageContext.Provider value={{ currentLang, setLanguage, t, languages: SUPPORTED_LANGUAGES }}>
+    <LanguageContext.Provider
+      value={{ currentLang, setLanguage, reapplyTranslation, t, languages: SUPPORTED_LANGUAGES }}
+    >
       {children}
     </LanguageContext.Provider>
   );

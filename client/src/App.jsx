@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
@@ -57,9 +57,25 @@ function NotFound() {
 }
 
 export default function App() {
-  const { user, loading, isSuperAdmin, isEmployee } = useAuth();
-  const { currentLang } = useLanguage();
+  const { user, loading, isSuperAdmin, isEmployee, isCitizen } = useAuth();
+  const { currentLang, reapplyTranslation } = useLanguage();
   const location = useLocation();
+
+  // Re-apply active language translation to newly mounted route views immediately
+  useEffect(() => {
+    if (!currentLang || currentLang === 'en') return undefined;
+    const rafId = window.requestAnimationFrame(() => {
+      reapplyTranslation();
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [location.pathname, location.search, currentLang, reapplyTranslation]);
+  const authenticatedDashboardPath = isSuperAdmin
+    ? '/admin/dashboard'
+    : isEmployee
+    ? '/staff/dashboard'
+    : isCitizen
+    ? '/citizen/dashboard'
+    : null;
 
   // Check if viewing a standalone policy document (terms, privacy, website-policies, etc.)
   const searchParams = new URLSearchParams(location.search);
@@ -104,13 +120,17 @@ export default function App() {
           <Route
             path="/"
             element={
-              isSuperAdmin ? (
-                <Navigate to="/admin/dashboard" replace />
-              ) : isEmployee ? (
-                <Navigate to="/staff/dashboard" replace />
+              authenticatedDashboardPath ? (
+                <Navigate to={authenticatedDashboardPath} replace />
               ) : (
                 <CitizenHome />
               )
+            }
+          />
+          <Route
+            path="/home"
+            element={
+              <Navigate to={authenticatedDashboardPath || '/'} replace />
             }
           />
           <Route path="/login" element={<CitizenLogin />} />
