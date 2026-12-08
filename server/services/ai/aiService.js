@@ -768,6 +768,82 @@ Return STRICTLY a JSON object with this exact schema:
       suggestedDepartment: finalDepartment,
       suggestedCategory: finalCategory
     };
+  },
+
+  /**
+   * Translate citizen grievance text to clear English using Gemini -> OpenRouter -> fallback.
+   */
+  async translateToEnglish(text = '') {
+    const cleanText = String(text || '').trim();
+    if (!cleanText) {
+      return { translatedText: '', provider: 'fallback', fallback: true };
+    }
+
+    const prompt = `Translate the following Indian civic grievance text accurately into clear, concise English. Preserve all proper nouns, places, dates, and numbers. Return ONLY the English translation with no commentary or quotes.\n\nText:\n${cleanText}`;
+
+    const geminiKey = process.env.GEMINI_API_KEY?.trim();
+    if (geminiKey) {
+      const models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
+      for (const model of models) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(10000),
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.1 }
+            })
+          });
+          if (!response.ok) throw new Error(`Gemini HTTP ${response.status}`);
+          const data = await response.json();
+          const out = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+          if (out) {
+            return { translatedText: out, provider: `Google Gemini (${model})`, fallback: false };
+          }
+        } catch (err) {
+          console.warn(`[aiService.translateToEnglish] Gemini (${model}) failed:`, err.message);
+        }
+      }
+    }
+
+    const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
+    if (openRouterKey) {
+      const models = ['google/gemini-2.0-flash-001', 'openai/gpt-4o-mini'];
+      for (const model of models) {
+        try {
+          const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${openRouterKey}`,
+              'HTTP-Referer': 'https://github.com/phaniswar23/JanSahayata-AI',
+              'X-Title': 'JanSahayata AI Grievance Platform'
+            },
+            signal: AbortSignal.timeout(10000),
+            body: JSON.stringify({
+              model,
+              temperature: 0.1,
+              messages: [
+                { role: 'system', content: 'Translate the provided text into clear English. Return only the translation.' },
+                { role: 'user', content: cleanText }
+              ]
+            })
+          });
+          if (!response.ok) throw new Error(`OpenRouter HTTP ${response.status}`);
+          const data = await response.json();
+          const out = data.choices?.[0]?.message?.content?.trim();
+          if (out) {
+            return { translatedText: out, provider: `OpenRouter (${model})`, fallback: false };
+          }
+        } catch (err) {
+          console.warn(`[aiService.translateToEnglish] OpenRouter (${model}) failed:`, err.message);
+        }
+      }
+    }
+
+    return { translatedText: cleanText, provider: 'fallback', fallback: true };
   }
 };
 

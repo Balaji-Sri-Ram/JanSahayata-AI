@@ -175,6 +175,9 @@ export const staffApi = {
   getDashboardStats: () => api.get('/staff/dashboard/stats'),
   getComplaints: (params = {}) => api.get('/staff/complaints', { params }),
   getComplaintDetails: (id) => api.get(`/staff/complaints/${id}`),
+  getComplaintVersion: (id) => api.get(`/staff/complaints/${id}/version`),
+  getRelatedComplaints: (id) => api.get(`/staff/complaints/${id}/related`),
+  translateComplaint: (id) => api.post(`/staff/complaints/${id}/translate`),
   updateStatus: (id, payload) => api.patch(`/staff/complaints/${id}/status`, payload),
   addProgressUpdate: (id, formData) => {
     return api.post(`/staff/complaints/${id}/progress`, formData, {

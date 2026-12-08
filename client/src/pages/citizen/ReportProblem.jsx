@@ -207,11 +207,52 @@ export default function ReportProblem() {
   const [trackingEmailSentMsg, setTrackingEmailSentMsg] = useState(null);
   const [trackingEmailError, setTrackingEmailError] = useState(null);
   const [draftRestored, setDraftRestored] = useState(false);
+  const skipNextAutoSaveRef = useRef(true);
 
-  // Restore saved grievance draft on mount
+  const accountScope = isAuthenticated && (user?._id || user?.id || user?.email)
+    ? String(user._id || user.id || user.email).toLowerCase()
+    : 'guest';
+  const draftKey = `jansahayata_report_draft_${accountScope}`;
+
+  const resetDraftFields = () => {
+    setDescription('');
+    setDepartmentId(searchParams.get('dept') || 'railway');
+    setCategory('Pothole / Road Damage');
+    setUrgency('Medium');
+    setAddress('');
+    setLandmark('');
+    setLatitude(null);
+    setLongitude(null);
+    setLocationSuccess(false);
+    setCitizenName(user?.name || '');
+    setCitizenPhone(user?.phone || '');
+    setCitizenEmail(user?.email || '');
+    setImages([]);
+    setVideo(null);
+    setAudioFile(null);
+    setAiAnalysis(null);
+    setAiGeneratedDescription('');
+    setAiPredictedUrgency(null);
+    setAiPredictedDepartmentId(null);
+    setAiPredictedCategory(null);
+    setUrgencyModifiedByUser(false);
+    setDepartmentModifiedByUser(Boolean(searchParams.get('dept')));
+    setCategoryModifiedByUser(false);
+    setIsEditingAiText(false);
+    setUserConfirmedReview(false);
+    lastAnalyzedDescRef.current = '';
+    setDraftRestored(false);
+    setCurrentStep(1);
+  };
+
+  // Restore saved grievance draft for the active account (or guest)
   useEffect(() => {
+    skipNextAutoSaveRef.current = true;
+    resetDraftFields();
     try {
-      const raw = localStorage.getItem('jansahayata_report_draft');
+      // Remove legacy shared draft key so it cannot leak across accounts
+      localStorage.removeItem('jansahayata_report_draft');
+      const raw = localStorage.getItem(draftKey);
       if (!raw) return;
       const draft = JSON.parse(raw);
       if (draft && (draft.description || draft.address || draft.landmark)) {
@@ -229,15 +270,25 @@ export default function ReportProblem() {
     } catch {
       // ignore invalid draft
     }
-  }, []);
+  }, [draftKey]);
 
-  // Auto-save grievance draft while editing steps 1-3
+  // Auto-save grievance draft per account while editing steps 1-3
   useEffect(() => {
+    if (skipNextAutoSaveRef.current) {
+      skipNextAutoSaveRef.current = false;
+      return;
+    }
     if (currentStep >= 4) return;
-    if (!description && !address && !landmark) return;
+    if (!description.trim() && !address.trim() && !landmark.trim()) {
+      try {
+        localStorage.removeItem(draftKey);
+      } catch {}
+      setDraftRestored(false);
+      return;
+    }
     try {
       localStorage.setItem(
-        'jansahayata_report_draft',
+        draftKey,
         JSON.stringify({
           description,
           departmentId,
@@ -254,15 +305,15 @@ export default function ReportProblem() {
     } catch {
       // ignore quota errors
     }
-  }, [currentStep, description, departmentId, category, urgency, address, landmark, citizenName, citizenPhone, citizenEmail]);
+  }, [draftKey, currentStep, description, departmentId, category, urgency, address, landmark, citizenName, citizenPhone, citizenEmail]);
 
   const handleClearDraft = () => {
-    localStorage.removeItem('jansahayata_report_draft');
-    setDescription('');
-    setAddress('');
-    setLandmark('');
-    setDraftRestored(false);
-    setCurrentStep(1);
+    skipNextAutoSaveRef.current = true;
+    try {
+      localStorage.removeItem(draftKey);
+      localStorage.removeItem('jansahayata_report_draft');
+    } catch {}
+    resetDraftFields();
     toast.info('Saved draft cleared.');
   };
 
@@ -739,7 +790,10 @@ export default function ReportProblem() {
       const response = await citizenApi.createComplaint(formData);
 
       if (response.data?.success) {
-        localStorage.removeItem('jansahayata_report_draft');
+        try {
+          localStorage.removeItem(draftKey);
+          localStorage.removeItem('jansahayata_report_draft');
+        } catch {}
         setDraftRestored(false);
         const newId = response.data.data?.complaintId;
         if (newId) {
@@ -828,7 +882,7 @@ export default function ReportProblem() {
               <label htmlFor="description" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
                 Detailed Problem Description <span className="text-red-500">*</span>
               </label>
-              {(draftRestored || description.trim().length > 0) && (
+              {(draftRestored || description.trim().length > 0 || address.trim().length > 0 || landmark.trim().length > 0) && (
                 <button
                   type="button"
                   onClick={handleClearDraft}

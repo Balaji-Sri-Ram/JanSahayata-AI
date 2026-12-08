@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Building2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -7,18 +7,36 @@ const AdminHotspotMap = lazy(() => import('../admin/AdminHotspotMap'));
 
 export default function StaffHotspotMap() {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
   const departmentName = user?.department?.name || 'Department';
+
+  const rawLat = parseFloat(searchParams.get('lat'));
+  const rawLng = parseFloat(searchParams.get('lng'));
+  const focusLat = Number.isFinite(rawLat) ? rawLat : null;
+  const focusLng = Number.isFinite(rawLng) ? rawLng : null;
+  const focusComplaintId = searchParams.get('complaintId') || '';
 
   return (
     <div className="space-y-3 pb-16">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link
-          to="/staff/dashboard"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0b2545] hover:text-blue-700 transition-colors"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to Officer Workspace</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          {focusComplaintId && (
+            <Link
+              to={`/staff/complaints/${encodeURIComponent(focusComplaintId)}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white border border-slate-200 shadow-xs text-xs font-bold text-[#0b2545] hover:bg-slate-50 hover:text-blue-700 transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to {focusComplaintId}</span>
+            </Link>
+          )}
+          <Link
+            to="/staff/dashboard"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0b2545] hover:text-blue-700 transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Officer Workspace</span>
+          </Link>
+        </div>
 
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-bold">
           <Building2 className="w-3.5 h-3.5" />
@@ -36,7 +54,13 @@ export default function StaffHotspotMap() {
           </div>
         }
       >
-        <AdminHotspotMap mode="staff" departmentName={departmentName} />
+        <AdminHotspotMap
+          mode="staff"
+          departmentName={departmentName}
+          focusLat={focusLat}
+          focusLng={focusLng}
+          focusComplaintId={focusComplaintId}
+        />
       </Suspense>
     </div>
   );

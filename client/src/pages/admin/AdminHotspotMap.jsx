@@ -78,7 +78,13 @@ import {
 } from "./components/hotspotPopupBuilders";
 import SearchableSelect from "./components/SearchableMapDropdown";
 
-export default function AdminHotspotMap({ mode = 'admin', departmentName = '' }) {
+export default function AdminHotspotMap({
+  mode = 'admin',
+  departmentName = '',
+  focusLat = null,
+  focusLng = null,
+  focusComplaintId = ''
+}) {
   const isStaffMode = mode === 'staff';
   // ── State Management (Real Database Complaints Only) ──
   const [liveGrievances, setLiveGrievances] = useState([]);
@@ -1658,6 +1664,7 @@ export default function AdminHotspotMap({ mode = 'admin', departmentName = '' })
         setTimeout(openTargetPopup, 180);
       });
     } else if (mapProvider === 'google' && googleMapRef.current) {
+      clearGoogleAnimTimers();
       const map = googleMapRef.current;
       if (activeGoogleInfoWindowRef.current) {
         activeGoogleInfoWindowRef.current.close();
@@ -1668,7 +1675,7 @@ export default function AdminHotspotMap({ mode = 'admin', departmentName = '' })
 
       // Smoothly pan first, then step zoom so Google Maps animates instead of snapping
       map.panTo({ lat: complaint.latitude, lng: complaint.longitude });
-      const targetZoom = Math.max(map.getZoom() || 8, 16);
+      const targetZoom = Math.max(map.getZoom() || 8, 17);
       setTimeout(() => {
         if (!googleMapRef.current) return;
         if ((googleMapRef.current.getZoom() || 8) < targetZoom) {
@@ -1677,7 +1684,78 @@ export default function AdminHotspotMap({ mode = 'admin', departmentName = '' })
         setTimeout(openTargetPopup, 260);
       }, 280);
     }
-  }, [mapProvider]);
+  }, [mapProvider, clearGoogleAnimTimers]);
+
+  const initialFocusAppliedRef = useRef(false);
+
+  useEffect(() => {
+    initialFocusAppliedRef.current = false;
+  }, [focusLat, focusLng, focusComplaintId]);
+
+  useEffect(() => {
+    if (loadingLive || initialFocusAppliedRef.current) return;
+    const hasCoords = isValidCoordinate(focusLat, focusLng);
+    if (!hasCoords && !focusComplaintId) return;
+
+    const matched = focusComplaintId
+      ? liveGrievances.find(
+          (g) => g.grievance_id === focusComplaintId || g.complaintId === focusComplaintId
+        )
+      : null;
+
+    const targetLat = matched?.latitude ?? focusLat;
+    const targetLng = matched?.longitude ?? focusLng;
+    if (!isValidCoordinate(targetLat, targetLng)) return;
+
+    const territory = detectComplaintTerritory({
+      latitude: targetLat,
+      longitude: targetLng,
+      address: matched?.address || ''
+    });
+
+    if (territory?.stateId && (adminLevel !== 'state' || selectedState !== territory.stateId)) {
+      adminLevelRef.current = 'state';
+      setAdminLevel('state');
+      setSelectedState(territory.stateId);
+      setSelectedDistrict('all');
+      return;
+    }
+
+    let cancelled = false;
+    let timer = null;
+    let pollAttempts = 0;
+
+    const tryFocus = () => {
+      if (cancelled || initialFocusAppliedRef.current) return;
+      const mapReady =
+        mapProvider === 'leaflet' ? Boolean(leafletMapRef.current) : Boolean(googleMapRef.current);
+
+      if (!mapReady) {
+        pollAttempts += 1;
+        if (pollAttempts < 25) {
+          timer = setTimeout(tryFocus, 200);
+        }
+        return;
+      }
+
+      timer = setTimeout(() => {
+        if (cancelled) return;
+        initialFocusAppliedRef.current = true;
+        panToComplaint({
+          grievance_id: matched?.grievance_id || focusComplaintId || 'target',
+          latitude: targetLat,
+          longitude: targetLng
+        });
+      }, 850);
+    };
+
+    tryFocus();
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [loadingLive, focusLat, focusLng, focusComplaintId, liveGrievances, adminLevel, selectedState, mapProvider, panToComplaint]);
 
   // ── Quick CSV Export for Zone Complaints ──
   const exportZoneComplaints = (zone) => {

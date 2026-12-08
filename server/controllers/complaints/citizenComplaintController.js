@@ -7,7 +7,8 @@ import {
   getFileUrl,
   buildComplaintQuery,
   canAccessComplaint,
-  findEditableComplaintForCitizen
+  findEditableComplaintForCitizen,
+  sanitizeComplaintForCitizen
 } from "./complaintHelpers.js";
 
 /**
@@ -260,7 +261,7 @@ export const getComplaintsByCitizen = async (req, res) => {
     return res.status(200).json({
       success: true,
       count: complaints.length,
-      data: complaints
+      data: complaints.map(sanitizeComplaintForCitizen)
     });
   } catch (error) {
     console.error('[getComplaintsByCitizen Error]', error);
@@ -342,7 +343,7 @@ export const updateComplaintByCitizen = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: 'Complaint updated successfully',
-      data: saved
+      data: sanitizeComplaintForCitizen(saved)
     });
   } catch (error) {
     console.error('[updateComplaintByCitizen Error]', error);
@@ -409,7 +410,7 @@ export const getComplaintById = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      data: complaint
+      data: sanitizeComplaintForCitizen(complaint)
     });
   } catch (error) {
     console.error('[getComplaintById Error]', error);
@@ -477,7 +478,7 @@ export const verifyResolution = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: 'Resolution confirmed and complaint marked as Closed.',
-      data: complaint
+      data: sanitizeComplaintForCitizen(complaint)
     });
   } catch (error) {
     console.error('[verifyResolution Error]', error);
@@ -548,7 +549,7 @@ export const disputeResolution = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: 'Dispute registered. Department has been notified for re-inspection.',
-      data: complaint
+      data: sanitizeComplaintForCitizen(complaint)
     });
   } catch (error) {
     console.error('[disputeResolution Error]', error);
@@ -737,7 +738,7 @@ export const respondToInfoRequest = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: 'Your response has been submitted and the department has been notified.',
-      data: complaint
+      data: sanitizeComplaintForCitizen(complaint)
     });
   } catch (error) {
     console.error('[respondToInfoRequest Error]', error);
@@ -825,7 +826,7 @@ export const escalateComplaintByCitizen = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: 'Complaint escalated to the Divisional Grievance Cell.',
-      data: complaint
+      data: sanitizeComplaintForCitizen(complaint)
     });
   } catch (error) {
     console.error('[escalateComplaintByCitizen Error]', error);

@@ -30,6 +30,11 @@ const ProgressUpdateSchema = new mongoose.Schema({
     type: Date,
     default: Date.now
   },
+  visibility: {
+    type: String,
+    enum: ['public', 'internal'],
+    default: 'public'
+  },
   media: [{
     type: String
   }]
@@ -73,6 +78,14 @@ const ComplaintSchema = new mongoose.Schema({
   aiGeneratedDescription: {
     type: String,
     default: ''
+  },
+  translatedText: {
+    type: String,
+    default: ''
+  },
+  translatedAt: {
+    type: Date,
+    default: null
   },
   category: {
     type: String,

@@ -70,6 +70,10 @@ An AI-assisted, multi-department Civic & Railway Grievance Redressal Platform bu
 - **Complaint Inspector**: Side-by-side view of citizen raw complaint vs. AI formalized statement, authenticated uploaded media, and simulated detection metadata.
 - **Action Execution**:
   - Enforced status state machine (`Submitted` → `Under Review` → `Accepted` → `In Progress` → `Resolved`).
+  - Public progress updates vs. **Internal Officer Notes** (`visibility: 'internal'`, stripped from all citizen-facing and public tracking responses).
+  - **Related Complaints (`GET /api/staff/complaints/:id/related`)**: Surfaces up to 5 nearby (~500m) same-department, same-category grievances from the last 90 days.
+  - **On-Demand Translation (`POST /api/staff/complaints/:id/translate`)**: Translates non-English citizen submissions to English via Gemini/OpenRouter and caches the result on the complaint.
+  - **Real-Time Sync & Concurrency (`GET /api/staff/complaints/:id/version`)**: Lightweight version polling for live officer updates and `expectedUpdatedAt` `409 Conflict` protection on status/progress/resolve/escalate mutations.
   - On-site resolution proof upload with Haversine geo-distance verification (`proofVerification`).
   - **Department Escalation**: Elevates critical safety and unresolved issues to higher oversight cells.
 
@@ -145,6 +149,7 @@ JanSahayata-AI/
 │   │   └── telangana_districts.json      # Moved out of src/ for bundle optimization
 │   ├── src/
 │   │   ├── components/
+│   │   │   ├── case/                     # Reusable officer case-management workbench components
 │   │   │   ├── helpline/                 # AI Voice Helpline keypad, transcript & orb
 │   │   │   ├── AuthenticatedMedia.jsx    # Blob-fetched authenticated /uploads media
 │   │   │   ├── Timeline.jsx              # Status progression timeline

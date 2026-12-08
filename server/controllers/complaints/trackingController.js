@@ -49,15 +49,17 @@ export const trackComplaintPublic = async (req, res) => {
       });
     }
 
-    const timeline = (complaint.progressUpdates || []).map((u) => ({
-      status: u.status,
-      message: sanitizePublicProgressMessage(u.message, complaint.location?.address),
-      timestamp: u.timestamp,
-      officer: {
-        department: u.officer?.department || complaint.department?.name || '',
-        role: u.officer?.role || ''
-      }
-    }));
+    const timeline = (complaint.progressUpdates || [])
+      .filter((u) => u?.visibility !== 'internal')
+      .map((u) => ({
+        status: u.status,
+        message: sanitizePublicProgressMessage(u.message, complaint.location?.address),
+        timestamp: u.timestamp,
+        officer: {
+          department: u.officer?.department || complaint.department?.name || '',
+          role: u.officer?.role || ''
+        }
+      }));
 
     return res.status(200).json({
       success: true,
