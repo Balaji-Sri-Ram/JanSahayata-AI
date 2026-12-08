@@ -147,7 +147,7 @@ export default function LocationCard({ location, complaintId, embedded = false }
       {hasCoords && (
         <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
           <a
-            href={`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`}
+            href={`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-gov-200 bg-gov-50/70 hover:bg-gov-100/80 font-semibold text-gov-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"

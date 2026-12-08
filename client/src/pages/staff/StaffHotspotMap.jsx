@@ -19,13 +19,24 @@ export default function StaffHotspotMap() {
   return (
     <div className="space-y-3 pb-16">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link
-          to="/staff/dashboard"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0b2545] hover:text-blue-700 transition-colors"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to Officer Workspace</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          {focusComplaintId && (
+            <Link
+              to={`/staff/complaints/${encodeURIComponent(focusComplaintId)}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white border border-slate-200 shadow-xs text-xs font-bold text-[#0b2545] hover:bg-slate-50 hover:text-blue-700 transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to {focusComplaintId}</span>
+            </Link>
+          )}
+          <Link
+            to="/staff/dashboard"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0b2545] hover:text-blue-700 transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Officer Workspace</span>
+          </Link>
+        </div>
 
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-bold">
           <Building2 className="w-3.5 h-3.5" />

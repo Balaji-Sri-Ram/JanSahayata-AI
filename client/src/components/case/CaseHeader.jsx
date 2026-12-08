@@ -10,7 +10,8 @@ import {
   MoreHorizontal,
   CheckCircle2,
   MessageSquarePlus,
-  Flame
+  Flame,
+  Printer
 } from 'lucide-react';
 import StatusBadge from '../StatusBadge';
 import UrgencyBadge from '../UrgencyBadge';
@@ -44,7 +45,8 @@ export default function CaseHeader({
   prevId = null,
   nextId = null,
   queuePositionText = '',
-  onNavigateComplaint
+  onNavigateComplaint,
+  onPrintDossier
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -190,6 +192,18 @@ export default function CaseHeader({
                 <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
               )}
             </button>
+
+            {onPrintDossier && (
+              <button
+                type="button"
+                onClick={onPrintDossier}
+                aria-label="Print or save Case Dossier as PDF"
+                title="Print / Save Case Dossier as PDF"
+                className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+              >
+                <Printer className="w-4 h-4" />
+              </button>
+            )}
 
             {canUnderReview && (
               <button

@@ -489,6 +489,35 @@ span.skiptranslate {
   isolation: isolate;
 }
 
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm 11mm;
+  }
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  html,
+  body,
+  #root,
+  #root > div {
+    background: #ffffff !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+  #root > div > header,
+  #root > div > footer {
+    display: none !important;
+  }
+  #root > div > main {
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}
+
 
 
 

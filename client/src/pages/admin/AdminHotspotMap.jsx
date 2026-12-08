@@ -1675,7 +1675,7 @@ export default function AdminHotspotMap({
 
       // Smoothly pan first, then step zoom so Google Maps animates instead of snapping
       map.panTo({ lat: complaint.latitude, lng: complaint.longitude });
-      const targetZoom = Math.max(map.getZoom() || 8, 16);
+      const targetZoom = Math.max(map.getZoom() || 8, 17);
       setTimeout(() => {
         if (!googleMapRef.current) return;
         if ((googleMapRef.current.getZoom() || 8) < targetZoom) {
@@ -1738,9 +1738,9 @@ export default function AdminHotspotMap({
         return;
       }
 
-      initialFocusAppliedRef.current = true;
       timer = setTimeout(() => {
         if (cancelled) return;
+        initialFocusAppliedRef.current = true;
         panToComplaint({
           grievance_id: matched?.grievance_id || focusComplaintId || 'target',
           latitude: targetLat,

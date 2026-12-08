@@ -38,6 +38,7 @@ import ActionPanel from '../../components/case/ActionPanel';
 import ActivityLog from '../../components/case/ActivityLog';
 import LocationCard from '../../components/case/LocationCard';
 import ComplainantCard from '../../components/case/ComplainantCard';
+import CaseDossierPrint from '../../components/case/CaseDossierPrint';
 
 const QUEUE_STORAGE_KEY = 'jansahayata_staff_queue_ids';
 
@@ -802,10 +803,12 @@ export default function StaffComplaintDetail() {
   ];
 
   return (
-    <div
-      className="bg-slate-100 min-h-screen pb-24 lg:pb-10"
-      style={{ '--case-header-h': `${caseHeaderHeight}px` }}
-    >
+    <>
+      <CaseDossierPrint complaint={complaint} />
+      <div
+        className="bg-slate-100 min-h-screen pb-24 lg:pb-10 print:hidden"
+        style={{ '--case-header-h': `${caseHeaderHeight}px` }}
+      >
       {isTransitioning && (
         <div className="fixed top-0 inset-x-0 h-0.5 bg-gov-700 z-50 animate-pulse" aria-hidden="true" />
       )}
@@ -832,6 +835,7 @@ export default function StaffComplaintDetail() {
         nextId={nextId}
         queuePositionText={queuePositionText}
         onNavigateComplaint={handleNavigateComplaint}
+        onPrintDossier={() => window.print()}
         />
       </div>
 
@@ -1437,6 +1441,7 @@ export default function StaffComplaintDetail() {
           applyComplaintData(updated);
         }}
       />
-    </div>
+      </div>
+    </>
   );
 }
