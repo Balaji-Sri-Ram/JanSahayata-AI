@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
@@ -9,6 +9,7 @@ import ScrollToTop from './components/ScrollToTop';
 import ScrollRestoration from './components/ScrollRestoration';
 import ProtectedRoute from './components/ProtectedRoute';
 import FirstTimePasswordResetModal from './components/FirstTimePasswordResetModal';
+import AshokaEmblemLoader from './components/AshokaEmblemLoader';
 
 // Auth Pages
 import CitizenLogin from './pages/auth/CitizenLogin';
@@ -96,17 +97,30 @@ export default function App() {
     hideFooterRoutes.includes(location.pathname) ||
     location.pathname.startsWith('/complaint/');
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-100">
-        <div className="text-center space-y-3">
-          <div className="w-10 h-10 border-3 border-[#0b2545] border-t-amber-500 rounded-full animate-spin mx-auto" />
-          <p className="text-xs font-semibold text-[#0b2545] uppercase tracking-wider">
-            Loading JanSahayata (CPGRAMS) Portal...
-          </p>
-        </div>
-      </div>
-    );
+  const [minAnimationDone, setMinAnimationDone] = useState(false);
+  const [loaderFadingOut, setLoaderFadingOut] = useState(false);
+  const [showInitialLoader, setShowInitialLoader] = useState(true);
+
+  useEffect(() => {
+    const timerId = window.setTimeout(() => {
+      setMinAnimationDone(true);
+    }, 1550);
+    return () => window.clearTimeout(timerId);
+  }, []);
+
+  useEffect(() => {
+    if (!loading && minAnimationDone && showInitialLoader) {
+      setLoaderFadingOut(true);
+      const hideTimer = window.setTimeout(() => {
+        setShowInitialLoader(false);
+      }, 300);
+      return () => window.clearTimeout(hideTimer);
+    }
+    return undefined;
+  }, [loading, minAnimationDone, showInitialLoader]);
+
+  if (showInitialLoader) {
+    return <AshokaEmblemLoader fadingOut={loaderFadingOut} />;
   }
 
   return (
