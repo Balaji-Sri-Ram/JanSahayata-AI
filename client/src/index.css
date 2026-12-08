@@ -670,11 +670,48 @@ span.skiptranslate {
   .ashoka-lion-left,
   .ashoka-lion-right,
   .ashoka-lion-front,
-  .ashoka-chakra-spokes {
+  .ashoka-chakra-spokes,
+  .ashoka-brand-letter,
+  .ashoka-brand-rule {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
   }
+}
+
+@keyframes ashokaLetterRise {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ashokaRuleExpand {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+.ashoka-brand-letter {
+  display: inline-block;
+  opacity: 0;
+  animation: ashokaLetterRise 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ashoka-brand-rule {
+  transform-origin: center center;
+  opacity: 0;
+  transform: scaleX(0);
+  animation: ashokaRuleExpand 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.75s forwards;
 }
 
 
