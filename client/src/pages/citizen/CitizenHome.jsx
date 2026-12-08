@@ -38,48 +38,49 @@ export default function CitizenHome() {
   const { t, currentLang } = useLanguage();
   const [trackIdInput, setTrackIdInput] = useState('');
   const [trackError, setTrackError] = useState('');
-  const lastScrollYRef = useRef(0);
-  const isAnimatingReturnRef = useRef(false);
+  const pendingNavScrollRef = useRef(null);
+  const homeNavTimerRef = useRef(null);
 
-  // Save Home scroll position when leaving and smoothly animate back from top on return
+  const captureHomeScrollForNavigation = () => {
+    const currentY = Math.round(window.scrollY || document.documentElement.scrollTop || 0);
+    pendingNavScrollRef.current = currentY;
+    if (homeNavTimerRef.current) {
+      window.clearTimeout(homeNavTimerRef.current);
+    }
+    homeNavTimerRef.current = window.setTimeout(() => {
+      pendingNavScrollRef.current = null;
+    }, 300);
+  };
+
+  const handleHomeClickCapture = (e) => {
+    if (e.target.closest('a[href], button')) {
+      captureHomeScrollForNavigation();
+    }
+  };
+
+  // Restore Home scroll position with smooth animation only when returning from a Home-content navigation
   useEffect(() => {
     const savedRaw = sessionStorage.getItem(HOME_SCROLL_STORAGE_KEY);
     const savedY = savedRaw ? parseInt(savedRaw, 10) : 0;
     let restoreTimerId = null;
-    let settleTimerId = null;
 
     if (savedY > 0) {
-      sessionStorage.removeItem(HOME_SCROLL_STORAGE_KEY);
-      isAnimatingReturnRef.current = true;
-      lastScrollYRef.current = savedY;
-
       window.scrollTo(0, 0);
       restoreTimerId = window.setTimeout(() => {
+        sessionStorage.removeItem(HOME_SCROLL_STORAGE_KEY);
         window.scrollTo({ top: savedY, behavior: 'smooth' });
-        settleTimerId = window.setTimeout(() => {
-          isAnimatingReturnRef.current = false;
-        }, 800);
       }, 80);
-    } else {
-      lastScrollYRef.current = window.scrollY || 0;
     }
 
-    const handleScroll = () => {
-      if (!isAnimatingReturnRef.current) {
-        lastScrollYRef.current = window.scrollY || document.documentElement.scrollTop || 0;
-      }
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-
     return () => {
-      window.removeEventListener('scroll', handleScroll);
       if (restoreTimerId) window.clearTimeout(restoreTimerId);
-      if (settleTimerId) window.clearTimeout(settleTimerId);
-      if (lastScrollYRef.current > 0) {
-        sessionStorage.setItem(HOME_SCROLL_STORAGE_KEY, String(lastScrollYRef.current));
-      } else {
-        sessionStorage.removeItem(HOME_SCROLL_STORAGE_KEY);
+      if (homeNavTimerRef.current) window.clearTimeout(homeNavTimerRef.current);
+      if (pendingNavScrollRef.current !== null) {
+        if (pendingNavScrollRef.current > 0) {
+          sessionStorage.setItem(HOME_SCROLL_STORAGE_KEY, String(pendingNavScrollRef.current));
+        } else {
+          sessionStorage.removeItem(HOME_SCROLL_STORAGE_KEY);
+        }
       }
     };
   }, []);
@@ -92,6 +93,7 @@ export default function CitizenHome() {
       return;
     }
     setTrackError('');
+    captureHomeScrollForNavigation();
     navigate(`/complaint/${cleanId}`);
   };
 
@@ -187,7 +189,10 @@ export default function CitizenHome() {
   ];
 
   return (
-    <div className="space-y-6 sm:space-y-8 pb-16 max-w-full overflow-hidden">
+    <div
+      onClickCapture={handleHomeClickCapture}
+      className="space-y-6 sm:space-y-8 pb-16 max-w-full overflow-hidden"
+    >
 
       {/* Top Banner & Main Portal Box Container with Tight Spacing */}
       <div className="space-y-3 max-w-full overflow-hidden">

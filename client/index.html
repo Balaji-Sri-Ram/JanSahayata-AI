@@ -30,7 +30,6 @@
       .VIpgJd-y6EkJd,
       #goog-gt-tt,
       .goog-te-balloon-frame,
-      #google_translate_element,
       div[id*=":1.container"],
       div[id*=":2.container"],
       iframe[id*=":1.container"],
@@ -114,8 +113,8 @@
     <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit" async defer></script>
   </head>
   <body class="bg-slate-100 text-slate-900 antialiased font-sans min-h-screen">
-    <!-- Hidden Google Translate Element Anchor -->
-    <div id="google_translate_element" style="display:none; position:absolute; top:-9999px;"></div>
+    <!-- Hidden Google Translate Element Anchor (kept off-screen without display:none so combo initializes reliably) -->
+    <div id="google_translate_element" aria-hidden="true" style="position:fixed; top:-9999px; left:-9999px; width:1px; height:1px; overflow:hidden; opacity:0; pointer-events:none;"></div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
