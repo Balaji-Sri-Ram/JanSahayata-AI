@@ -26,6 +26,7 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
   const [step, setStep] = useState('REQUEST_OTP'); // 'REQUEST_OTP' | 'VERIFY_OTP' | 'SUCCESS'
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [otpShakeKey, setOtpShakeKey] = useState(0);
   
   const [maskedEmail, setMaskedEmail] = useState('');
   const [destinationLabel, setDestinationLabel] = useState('');
@@ -41,6 +42,7 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
     if (isOpen) {
       setStep('REQUEST_OTP');
       setError('');
+      setOtpShakeKey(0);
       setOtp('');
       setNewPassword('');
       setConfirmPassword('');
@@ -105,10 +107,10 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
 
   const handleChangePassword = async (e) => {
     e.preventDefault();
-    setError('');
 
     if (!otp || otp.trim().length !== 6) {
       setError('Please enter the complete 6-digit verification code.');
+      setOtpShakeKey((k) => k + 1);
       return;
     }
 
@@ -135,6 +137,7 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
       });
 
       if (res.data?.success) {
+        setError('');
         setStep('SUCCESS');
         if (res.data.token && setAuthData) {
           setAuthData(res.data.token, null);
@@ -146,10 +149,18 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
           refreshUser();
         }
       } else {
-        setError(res.data?.message || 'Verification failed. Please check the OTP code.');
+        const msg = res.data?.message || 'Verification failed. Please check the OTP code.';
+        setError(msg);
+        if (msg.toLowerCase().includes('otp') || msg.toLowerCase().includes('code')) {
+          setOtpShakeKey((k) => k + 1);
+        }
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Password update failed. Code may have expired.');
+      const msg = err.response?.data?.message || 'Password update failed. Code may have expired.';
+      setError(msg);
+      if (msg.toLowerCase().includes('otp') || msg.toLowerCase().includes('code')) {
+        setOtpShakeKey((k) => k + 1);
+      }
     } finally {
       setLoading(false);
     }
@@ -277,7 +288,8 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
                   onChange={setOtp}
                   length={6}
                   autoFocus
-                  isError={Boolean(error && error.toLowerCase().includes('otp'))}
+                  isError={Boolean(error && (error.toLowerCase().includes('otp') || error.toLowerCase().includes('code')))}
+                  shakeKey={otpShakeKey}
                   className="my-1"
                 />
               </div>

@@ -99,6 +99,9 @@ export const citizenApi = {
   getMyComplaints: (citizenId = 'current') => {
     return api.get(`/complaints/citizen/${citizenId}`);
   },
+  getNotifications: () => {
+    return api.get('/complaints/notifications');
+  },
   getComplaintDetails: (id) => {
     return api.get(`/complaints/${id}`);
   },
@@ -178,6 +181,8 @@ export const staffApi = {
   getComplaintVersion: (id) => api.get(`/staff/complaints/${id}/version`),
   getRelatedComplaints: (id) => api.get(`/staff/complaints/${id}/related`),
   translateComplaint: (id) => api.post(`/staff/complaints/${id}/translate`),
+  generateAiDraft: (id, draftType = 'reply') => api.post(`/staff/complaints/${id}/ai-draft`, { draftType }),
+  transferComplaint: (id, payload) => api.post(`/staff/complaints/${id}/transfer`, payload),
   updateStatus: (id, payload) => api.patch(`/staff/complaints/${id}/status`, payload),
   addProgressUpdate: (id, formData) => {
     return api.post(`/staff/complaints/${id}/progress`, formData, {

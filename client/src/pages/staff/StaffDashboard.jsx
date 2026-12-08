@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { 
   Building2, 
@@ -14,7 +14,8 @@ import {
   AlertCircle,
   FileCheck,
   Mail,
-  MapPin
+  MapPin,
+  Calendar
 } from 'lucide-react';
 import { staffApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -27,6 +28,7 @@ import OfficerEmailChangeModal from '../../components/OfficerEmailChangeModal';
 export default function StaffDashboard() {
   const { user } = useAuth();
   const [statsData, setStatsData] = useState(null);
+  const [queueComplaints, setQueueComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshCountdown, setRefreshCountdown] = useState(0);
@@ -42,6 +44,9 @@ export default function StaffDashboard() {
     const timer = setInterval(() => {
       staffApi.getDashboardStats().then(res => {
         if (res.data?.success) setStatsData(res.data.data);
+      }).catch(() => {});
+      staffApi.getComplaints({ limit: 100 }).then(res => {
+        if (res.data?.success) setQueueComplaints(res.data.data || []);
       }).catch(() => {});
     }, 8000);
 
@@ -61,12 +66,16 @@ export default function StaffDashboard() {
         setLoading(true);
       }
       setError(null);
-      const [res] = await Promise.all([
+      const [res, queueRes] = await Promise.all([
         staffApi.getDashboardStats(),
+        staffApi.getComplaints({ limit: 100 }),
         isManual ? new Promise(r => setTimeout(r, 3000)) : Promise.resolve()
       ]);
       if (res.data?.success) {
         setStatsData(res.data.data);
+      }
+      if (queueRes.data?.success) {
+        setQueueComplaints(queueRes.data.data || []);
       }
     } catch (err) {
       console.error('Error loading staff stats:', err);
@@ -93,6 +102,38 @@ export default function StaffDashboard() {
   };
 
   const department = statsData?.department || user?.department || { name: 'Department' };
+
+  const slaSchedule = useMemo(() => {
+    const now = new Date();
+    const endOfToday = new Date(now);
+    endOfToday.setHours(23, 59, 59, 999);
+    const endOfWeek = new Date(endOfToday);
+    endOfWeek.setDate(endOfWeek.getDate() + 7);
+
+    const overdue = [];
+    const dueToday = [];
+    const dueThisWeek = [];
+
+    for (const c of queueComplaints) {
+      if (['Resolved', 'Closed'].includes(c.status) || !c.slaDueAt) continue;
+      const due = new Date(c.slaDueAt);
+      if (Number.isNaN(due.getTime())) continue;
+      if (due < now) {
+        overdue.push(c);
+      } else if (due <= endOfToday) {
+        dueToday.push(c);
+      } else if (due <= endOfWeek) {
+        dueThisWeek.push(c);
+      }
+    }
+
+    const byDueAsc = (a, b) => new Date(a.slaDueAt) - new Date(b.slaDueAt);
+    overdue.sort(byDueAsc);
+    dueToday.sort(byDueAsc);
+    dueThisWeek.sort(byDueAsc);
+
+    return { overdue, dueToday, dueThisWeek };
+  }, [queueComplaints]);
 
   return (
     <div className="space-y-6 pb-16">
@@ -203,6 +244,102 @@ export default function StaffDashboard() {
         error={error}
         onRetry={() => fetchStats(true)}
       />
+
+      {/* Officer SLA Deadline Calendar / Due-Today Schedule */}
+      <div className="gov-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-blue-700" />
+            <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+              SLA Deadline Schedule
+            </h2>
+          </div>
+          <span className="text-[11px] text-slate-500">
+            Active grievances grouped by statutory SLA due window
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {[
+            {
+              key: 'overdue',
+              title: 'Overdue (Breached)',
+              items: slaSchedule.overdue,
+              border: 'border-red-200 bg-red-50/40',
+              badge: 'bg-red-100 text-red-800',
+              emptyText: 'No SLA breaches in queue'
+            },
+            {
+              key: 'dueToday',
+              title: 'Due Today',
+              items: slaSchedule.dueToday,
+              border: 'border-amber-200 bg-amber-50/40',
+              badge: 'bg-amber-100 text-amber-800',
+              emptyText: 'No cases due before midnight'
+            },
+            {
+              key: 'dueThisWeek',
+              title: 'Due This Week',
+              items: slaSchedule.dueThisWeek,
+              border: 'border-blue-200 bg-blue-50/40',
+              badge: 'bg-blue-100 text-blue-800',
+              emptyText: 'No upcoming deadlines in next 7 days'
+            }
+          ].map((col) => (
+            <div key={col.key} className={`rounded-xl border p-3.5 space-y-2.5 ${col.border}`}>
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-900">{col.title}</span>
+                <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold font-mono ${col.badge}`}>
+                  {col.items.length}
+                </span>
+              </div>
+
+              {col.items.length > 0 ? (
+                <div className="space-y-2">
+                  {col.items.slice(0, 5).map((item) => (
+                    <Link
+                      key={item._id || item.complaintId}
+                      to={`/staff/complaints/${item.complaintId}`}
+                      className="block bg-white rounded-lg border border-slate-200 hover:border-blue-400 p-2.5 transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-bold text-blue-900">
+                          {item.complaintId}
+                        </span>
+                        <UrgencyBadge urgency={item.urgency} size="sm" />
+                      </div>
+                      <p className="text-xs font-medium text-slate-800 truncate mt-1">
+                        {item.category}
+                      </p>
+                      <div className="flex items-center justify-between gap-2 mt-1 text-[10px] text-slate-500">
+                        <span>{item.status}</span>
+                        <span className="font-mono">
+                          Due {new Date(item.slaDueAt).toLocaleString([], {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit'
+                          })}
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                  {col.items.length > 5 && (
+                    <Link
+                      to="/staff/complaints"
+                      className="block text-center text-[11px] font-semibold text-blue-700 hover:underline pt-1"
+                    >
+                      +{col.items.length - 5} more in queue →
+                    </Link>
+                  )}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500 py-4 text-center">{col.emptyText}</p>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
 
       {/* Status Breakdown Bar */}
       <div className="gov-card p-5 space-y-4">

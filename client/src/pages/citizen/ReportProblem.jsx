@@ -33,6 +33,7 @@ import {
 import { citizenApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import GrievanceQrPass from '../../components/GrievanceQrPass';
 import AudioRecorder from '../../components/AudioRecorder';
 import ImageUploadPreview from '../../components/ImageUploadPreview';
 import UrgencyBadge from '../../components/UrgencyBadge';
@@ -171,6 +172,7 @@ export default function ReportProblem() {
   // Input Element References for Automatic Error Focus & Scroll
   const descriptionRef = useRef(null);
   const addressRef = useRef(null);
+  const citizenNameRef = useRef(null);
   const citizenEmailRef = useRef(null);
   const citizenPhoneRef = useRef(null);
   const confirmReviewRef = useRef(null);
@@ -371,7 +373,7 @@ export default function ReportProblem() {
     const hasCoords = Boolean(latitude && longitude);
     const cleanAddr = address.trim();
     const statement = (aiGeneratedDescription || description || '').trim();
-    if ((!hasCoords && cleanAddr.length < 4) || !category || !departmentId || statement.length < 8) {
+    if ((!hasCoords && cleanAddr.length < 4) || !category || !departmentId) {
       setNearbyIssues([]);
       setOwnDuplicate(null);
       return;
@@ -385,7 +387,7 @@ export default function ReportProblem() {
           ...(cleanAddr ? { address: cleanAddr } : {}),
           category,
           departmentId,
-          problemStatement: statement
+          ...(statement.length >= 8 ? { problemStatement: statement } : {})
         })
         .then((res) => {
           if (!active) return;
@@ -711,6 +713,25 @@ export default function ReportProblem() {
       addressRef.current?.focus();
       addressRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
+    }
+
+    if (!isAuthenticated) {
+      if (!citizenName || !citizenName.trim()) {
+        toast.warning('Please enter your full name to submit a complaint.', {
+          title: 'Full Name Required'
+        });
+        citizenNameRef.current?.focus();
+        citizenNameRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      if (!citizenEmail || !citizenEmail.trim()) {
+        toast.warning('Please enter your email address for tracking and updates.', {
+          title: 'Email Required'
+        });
+        citizenEmailRef.current?.focus();
+        citizenEmailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
     }
 
     if (citizenEmail && citizenEmail.trim()) {
@@ -1198,8 +1219,8 @@ export default function ReportProblem() {
                       key={item.complaintId}
                       className="bg-white rounded-lg border border-amber-200 p-2.5 flex flex-wrap items-center justify-between gap-2"
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <Link
                             to={`/complaint/${item.complaintId}`}
                             className="font-mono text-xs font-bold text-blue-900 hover:underline"
@@ -1213,6 +1234,12 @@ export default function ReportProblem() {
                           )}
                           <span className="text-[10px] text-slate-500">{item.status}</span>
                         </div>
+                        {item.title && (
+                          <p className="text-xs text-slate-700 mt-0.5 line-clamp-1">{item.title}</p>
+                        )}
+                        {item.address && (
+                          <p className="text-[10px] text-slate-500 line-clamp-1">{item.address}</p>
+                        )}
                       </div>
                       <button
                         type="button"
@@ -1236,36 +1263,55 @@ export default function ReportProblem() {
             )}
           </div>
 
-          {/* Citizen Contact Details (if not authenticated) */}
+          {/* Citizen Contact Details (only shown when not logged in) */}
           {!isAuthenticated && (
             <div className="pt-2 border-t border-slate-100">
               <p className="text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-                Citizen Contact Information (Optional for Email Tracking & Updates)
+                Citizen Contact Information <span className="text-red-600">*</span>{' '}
+                <span className="normal-case font-normal text-slate-500">(Name &amp; Email required for tracking &amp; updates)</span>
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <input
-                  type="text"
-                  value={citizenName}
-                  onChange={(e) => setCitizenName(e.target.value)}
-                  placeholder="Your Full Name"
-                  className="gov-input text-xs"
-                />
-                <input
-                  type="tel"
-                  ref={citizenPhoneRef}
-                  value={citizenPhone}
-                  onChange={(e) => setCitizenPhone(e.target.value)}
-                  placeholder="Phone Number (+91...)"
-                  className="gov-input text-xs"
-                />
-                <input
-                  type="email"
-                  ref={citizenEmailRef}
-                  value={citizenEmail}
-                  onChange={(e) => setCitizenEmail(e.target.value)}
-                  placeholder="Email Address"
-                  className="gov-input text-xs"
-                />
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Full Name <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    ref={citizenNameRef}
+                    required
+                    value={citizenName}
+                    onChange={(e) => setCitizenName(e.target.value)}
+                    placeholder="Your Full Name"
+                    className="gov-input text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Email Address <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    type="email"
+                    ref={citizenEmailRef}
+                    required
+                    value={citizenEmail}
+                    onChange={(e) => setCitizenEmail(e.target.value)}
+                    placeholder="Email Address"
+                    className="gov-input text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    Phone Number (Optional)
+                  </label>
+                  <input
+                    type="tel"
+                    ref={citizenPhoneRef}
+                    value={citizenPhone}
+                    onChange={(e) => setCitizenPhone(e.target.value)}
+                    placeholder="Phone Number (+91...)"
+                    className="gov-input text-xs"
+                  />
+                </div>
               </div>
             </div>
           )}
@@ -1521,6 +1567,10 @@ export default function ReportProblem() {
               <div className="text-[11px] text-slate-500 mt-2">
                 Keep this ID safe. You can track basic status anytime on /track, or sign in to view full details.
               </div>
+            </div>
+
+            <div className="mb-6 text-left">
+              <GrievanceQrPass complaintId={submittedComplaint.complaintId} />
             </div>
 
             {/* Extra Field: Send Tracking ID & Tracker Link to Email */}

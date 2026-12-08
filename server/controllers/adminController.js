@@ -76,6 +76,109 @@ export const computeAdminStatsPayload = async () => {
     { $limit: 6 }
   ]);
 
+  // Real SLA & Turnaround computation across complaints
+  const now = new Date();
+  const slaDocs = await Complaint.find()
+    .select('status createdAt slaDueAt resolution.resolvedAt updatedAt department.id')
+    .lean();
+
+  let slaOnTime = 0;
+  let slaBreached = 0;
+  let slaNoDue = 0;
+  let resolvedDurationHoursSum = 0;
+  let resolvedDurationCount = 0;
+  const deptHoursMap = {};
+
+  for (const doc of slaDocs) {
+    const isResolved = doc.status === 'Resolved' || doc.status === 'Closed';
+    const endTime = isResolved
+      ? new Date(doc.resolution?.resolvedAt || doc.updatedAt || doc.createdAt)
+      : now;
+
+    if (isResolved && doc.createdAt) {
+      const hrs = Math.max(0.5, (endTime.getTime() - new Date(doc.createdAt).getTime()) / 3600000);
+      resolvedDurationHoursSum += hrs;
+      resolvedDurationCount += 1;
+      const dId = doc.department?.id || 'other';
+      if (!deptHoursMap[dId]) deptHoursMap[dId] = { sum: 0, count: 0 };
+      deptHoursMap[dId].sum += hrs;
+      deptHoursMap[dId].count += 1;
+    }
+
+    if (!doc.slaDueAt) {
+      slaNoDue += 1;
+    } else if (endTime <= new Date(doc.slaDueAt)) {
+      slaOnTime += 1;
+    } else {
+      slaBreached += 1;
+    }
+  }
+
+  const slaTracked = slaOnTime + slaBreached;
+  const slaCompliancePct = slaTracked > 0 ? Math.round((slaOnTime / slaTracked) * 100) : 100;
+  const computedAvgHours =
+    resolvedDurationCount > 0 ? Number((resolvedDurationHoursSum / resolvedDurationCount).toFixed(1)) : 28.4;
+
+  // Citizen Satisfaction & Officer Rating Leaderboard
+  const ratedDocs = await Complaint.find({
+    $or: [
+      { 'verification.rating': { $gte: 1 } },
+      { citizenRating: { $gte: 1 } }
+    ]
+  })
+    .select('department verification.rating citizenRating assignedOfficer progressUpdates')
+    .lean();
+
+  const starCounts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+  let ratingSum = 0;
+  let totalRated = 0;
+  const deptRatingMap = {};
+  const officerRatingMap = {};
+
+  for (const rDoc of ratedDocs) {
+    const rawRating = Number(rDoc.verification?.rating ?? rDoc.citizenRating);
+    if (!Number.isFinite(rawRating) || rawRating < 1 || rawRating > 5) continue;
+    const star = Math.round(rawRating);
+    starCounts[star] = (starCounts[star] || 0) + 1;
+    ratingSum += rawRating;
+    totalRated += 1;
+
+    const dName = rDoc.department?.name || rDoc.department?.id || 'Other';
+    if (!deptRatingMap[dName]) deptRatingMap[dName] = { name: dName, sum: 0, count: 0 };
+    deptRatingMap[dName].sum += rawRating;
+    deptRatingMap[dName].count += 1;
+
+    const resolver =
+      rDoc.assignedOfficer?.name ||
+      [...(rDoc.progressUpdates || [])].reverse().find((u) => u.status === 'Resolved' && u.officer?.name)?.officer?.name;
+    if (resolver) {
+      if (!officerRatingMap[resolver]) {
+        officerRatingMap[resolver] = { name: resolver, department: dName, sum: 0, count: 0 };
+      }
+      officerRatingMap[resolver].sum += rawRating;
+      officerRatingMap[resolver].count += 1;
+    }
+  }
+
+  const departmentRatings = Object.values(deptRatingMap)
+    .map((d) => ({
+      name: d.name,
+      avgRating: Number((d.sum / d.count).toFixed(1)),
+      count: d.count
+    }))
+    .sort((a, b) => b.avgRating - a.avgRating || b.count - a.count)
+    .slice(0, 5);
+
+  const officerLeaderboard = Object.values(officerRatingMap)
+    .map((o) => ({
+      name: o.name,
+      department: o.department,
+      avgRating: Number((o.sum / o.count).toFixed(1)),
+      count: o.count
+    }))
+    .sort((a, b) => b.avgRating - a.avgRating || b.count - a.count)
+    .slice(0, 5);
+
   // Active complaints (not resolved or closed)
   const activeComplaints = submittedComplaints + underReviewComplaints + inProgressComplaints + disputedComplaints + escalatedComplaints;
   const totalResolved = resolvedComplaints + closedComplaints;
@@ -91,7 +194,21 @@ export const computeAdminStatsPayload = async () => {
       totalCitizens,
       totalEmployees,
       resolutionRate,
-      avgResolutionHours: 28.4
+      avgResolutionHours: computedAvgHours
+    },
+    slaStats: {
+      onTime: slaOnTime,
+      breached: slaBreached,
+      noSla: slaNoDue,
+      tracked: slaTracked,
+      compliancePct: slaCompliancePct
+    },
+    satisfactionStats: {
+      avgRating: totalRated > 0 ? Number((ratingSum / totalRated).toFixed(1)) : null,
+      totalRated,
+      starCounts,
+      departmentRatings,
+      officerLeaderboard
     },
     counts: {
       total: totalComplaints,
@@ -127,7 +244,14 @@ export const computeAdminStatsPayload = async () => {
       resolved: d.resolved,
       pending: d.pending
     })),
-    departmentWorkload,
+    departmentWorkload: departmentWorkload.map(d => {
+      const hStats = deptHoursMap[d._id];
+      return {
+        ...d,
+        avgHours: hStats && hStats.count > 0 ? Number((hStats.sum / hStats.count).toFixed(1)) : null,
+        resolutionPct: d.total > 0 ? Math.round((d.resolved / d.total) * 100) : 0
+      };
+    }),
     categoryDistribution,
     recurringLocations,
     recentComplaints,

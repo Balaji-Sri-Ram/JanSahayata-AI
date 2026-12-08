@@ -12,7 +12,8 @@ import {
   respondToInfoRequest,
   escalateComplaintByCitizen,
   getNearbyComplaints,
-  supportComplaint
+  supportComplaint,
+  getNotifications
 } from '../controllers/complaintController.js';
 import { complaintUpload, validateUploadedFiles } from '../middleware/upload.js';
 import { authenticateUser, optionalAuth } from '../middleware/auth.js';
@@ -35,6 +36,7 @@ const router = express.Router();
 // Public tracking route (returns ONLY complaintId, status, department, and timeline)
 router.get('/track/:id', validateParams(complaintIdParamSchema), trackComplaintPublic);
 router.get('/nearby', optionalAuth, getNearbyComplaints);
+router.get('/notifications', authenticateUser, getNotifications);
 
 // Public emergency complaint filing (optionalAuth; ignores spoofed citizenId)
 router.post('/', optionalAuth, complaintCreateLimiter, complaintUpload, validateUploadedFiles, validateBody(createComplaintSchema), createComplaint);
@@ -46,7 +48,7 @@ router.post('/:id/verify-resolution', authenticateUser, validateParams(complaint
 router.post('/:id/dispute', authenticateUser, validateParams(complaintIdParamSchema), complaintUpload, validateUploadedFiles, validateBody(disputeResolutionSchema), disputeResolution);
 router.post('/:id/escalate', authenticateUser, validateParams(complaintIdParamSchema), validateBody(escalateByCitizenSchema), escalateComplaintByCitizen);
 router.post('/:id/support', authenticateUser, validateParams(complaintIdParamSchema), supportComplaint);
-router.post('/:id/send-tracking-email', authenticateUser, validateParams(complaintIdParamSchema), validateBody(trackingEmailSchema), sendComplaintTrackingEmail);
+router.post('/:id/send-tracking-email', optionalAuth, validateParams(complaintIdParamSchema), validateBody(trackingEmailSchema), sendComplaintTrackingEmail);
 router.post('/:id/respond-info', authenticateUser, validateParams(complaintIdParamSchema), complaintUpload, validateUploadedFiles, respondToInfoRequest);
 
 export default router;

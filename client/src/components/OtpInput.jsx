@@ -11,10 +11,27 @@ export default function OtpInput({
   autoFocus = false,
   disabled = false,
   isError = false,
+  shakeKey = 0,
   onComplete,
   className = ''
 }) {
   const inputRefs = useRef([]);
+  const containerRef = useRef(null);
+
+  // Trigger horizontal shake animation on the OTP boxes when an OTP error occurs
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    if (!isError) {
+      el.classList.remove('animate-otp-shake');
+      return;
+    }
+
+    el.classList.remove('animate-otp-shake');
+    void el.offsetWidth; // force reflow so repeated errors restart the shake cleanly
+    el.classList.add('animate-otp-shake');
+  }, [isError, shakeKey]);
 
   // Ensure refs array matches length
   useEffect(() => {
@@ -128,7 +145,11 @@ export default function OtpInput({
   };
 
   return (
-    <div className={`flex items-center justify-center gap-2 sm:gap-3 ${className}`}>
+    <div
+      ref={containerRef}
+      onAnimationEnd={() => containerRef.current?.classList.remove('animate-otp-shake')}
+      className={`flex items-center justify-center gap-2 sm:gap-3 ${className}`}
+    >
       {Array.from({ length }).map((_, index) => {
         const val = digits[index] || '';
         const isFilled = Boolean(val);
@@ -151,7 +172,7 @@ export default function OtpInput({
               disabled
                 ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
                 : isError
-                ? 'bg-rose-50/30 border-rose-500 text-rose-900 focus:border-rose-600 focus:ring-2 focus:ring-rose-200'
+                ? 'bg-rose-50/60 border-red-500 text-red-700 focus:border-red-600 focus:ring-2 focus:ring-red-200'
                 : isFilled
                 ? 'bg-white border-[#0b2545] text-[#0b2545] shadow-xs'
                 : 'bg-white border-slate-300 text-slate-900 hover:border-slate-400 focus:border-[#0b2545] focus:ring-2 focus:ring-[#0b2545]/20'

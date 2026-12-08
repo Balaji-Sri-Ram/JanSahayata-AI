@@ -273,9 +273,51 @@ span.skiptranslate {
 
   /* Keep authentic emblems, flag, and official stamps in full colour in PDF */
   .official-gazette-sheet img,
-  .official-gazette-sheet svg {
+  .official-gazette-sheet svg,
+  .citizen-receipt-sheet img,
+  .citizen-receipt-sheet svg {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+
+  /* Strictly 1-page print layout for citizen complaint receipt */
+  .citizen-receipt-sheet {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    visibility: visible !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 98vh !important;
+    min-height: 98vh !important;
+    max-height: 98vh !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    margin: 0 auto !important;
+    padding: 7mm 10mm !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .citizen-receipt-sheet * {
+    visibility: visible !important;
+  }
+
+  .citizen-receipt-sheet table,
+  .citizen-receipt-sheet p,
+  .citizen-receipt-sheet h1,
+  .citizen-receipt-sheet td,
+  .citizen-receipt-sheet th {
+    color: #000000 !important;
   }
 
   @page {
@@ -518,6 +560,25 @@ span.skiptranslate {
   }
 }
 
+
+@keyframes otp-shake {
+  0%, 100% { transform: translateX(0); }
+  15%, 45%, 75% { transform: translateX(-8px); }
+  30%, 60%, 90% { transform: translateX(8px); }
+}
+
+.animate-otp-shake {
+  will-change: transform;
+  animation: otp-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-otp-shake {
+    animation: none;
+  }
+}
+
+=======
 /* =========================================================
    Ashoka Lion Capital Sequential Assembly Loader Animations
    ========================================================= */

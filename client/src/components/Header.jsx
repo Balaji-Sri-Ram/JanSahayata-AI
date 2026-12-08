@@ -5,6 +5,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { citizenApi } from '../services/api';
 import EmblemLogo from './EmblemLogo';
 import LanguageDropdown from './LanguageDropdown';
+import NotificationBell from './NotificationBell';
 import ChangePasswordModal from './ChangePasswordModal';
 import OfficerEmailChangeModal from './OfficerEmailChangeModal';
 import CitizenEmailChangeModal from './CitizenEmailChangeModal';
@@ -400,7 +401,9 @@ export default function Header() {
 
             {/* Authenticated User Menu OR Citizen Login */}
             {isAuthenticated ? (
-              <div className="relative" ref={userDropdownRef}>
+              <div className="flex items-center gap-2">
+                <NotificationBell />
+                <div className="relative" ref={userDropdownRef}>
                 <button
                   type="button"
                   onClick={() => setUserDropdownOpen(prev => !prev)}
@@ -514,6 +517,7 @@ export default function Header() {
                     </button>
                   </div>
                 )}
+                </div>
               </div>
             ) : !['/login', '/register'].includes(location.pathname) && (
               <div className="hidden sm:flex items-center gap-2">

@@ -10,7 +10,8 @@ export {
   respondToInfoRequest,
   escalateComplaintByCitizen,
   getNearbyComplaints,
-  supportComplaint
+  supportComplaint,
+  getNotifications
 } from './complaints/citizenComplaintController.js';
 
 export {

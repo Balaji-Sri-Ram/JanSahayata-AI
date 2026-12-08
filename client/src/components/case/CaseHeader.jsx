@@ -11,7 +11,9 @@ import {
   CheckCircle2,
   MessageSquarePlus,
   Flame,
-  Printer
+  Printer,
+  Keyboard,
+  ArrowRightLeft
 } from 'lucide-react';
 import StatusBadge from '../StatusBadge';
 import UrgencyBadge from '../UrgencyBadge';
@@ -46,7 +48,9 @@ export default function CaseHeader({
   nextId = null,
   queuePositionText = '',
   onNavigateComplaint,
-  onPrintDossier
+  onPrintDossier,
+  onOpenShortcuts,
+  onOpenTransfer
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -108,12 +112,12 @@ export default function CaseHeader({
     <div
       className="sticky top-0 z-40 rounded-xl bg-white/95 backdrop-blur border border-slate-200 shadow-gov-card"
     >
-      <div className="px-3 sm:px-4 md:h-14 py-2 md:py-0 flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-3">
+      <div className="px-3.5 py-2.5 flex flex-wrap md:flex-nowrap items-center justify-between gap-2">
         {/* Row 1 / Left: Back to Queue, ID + Copy, Status, Urgency, SLA */}
-        <div className="flex items-center gap-2 min-w-0 flex-wrap md:flex-nowrap">
+        <div className="flex items-center gap-1.5 min-w-0 flex-wrap md:flex-nowrap">
           <Link
             to="/staff/complaints"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-navy-700 hover:text-navy-900 min-h-[44px] md:min-h-[36px] px-1.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-gov-600 shrink-0"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-navy-700 hover:text-navy-900 min-h-[36px] md:min-h-[32px] px-1 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-gov-600 shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Queue</span>
@@ -122,7 +126,7 @@ export default function CaseHeader({
           <span className="text-slate-300 hidden sm:inline" aria-hidden="true">|</span>
 
           <div className="inline-flex items-center gap-1 shrink-0">
-            <span className="text-sm font-mono font-bold text-navy-900">
+            <span className="text-xs sm:text-sm font-mono font-bold text-navy-900 whitespace-nowrap">
               {complaint.complaintId}
             </span>
             <button
@@ -130,32 +134,38 @@ export default function CaseHeader({
               onClick={onCopyId}
               aria-label="Copy complaint ID"
               title="Copy complaint ID"
-              className="inline-flex items-center justify-center w-9 h-9 md:w-8 md:h-8 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+              className="inline-flex items-center justify-center w-7 h-7 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
             >
               {copiedId ? <Check className="w-3.5 h-3.5 text-tiranga-green" /> : <Copy className="w-3.5 h-3.5" />}
             </button>
           </div>
 
-          <StatusBadge status={status} size="sm" />
-          <UrgencyBadge urgency={complaint.urgency} size="sm" />
-          <SlaClock slaDueAt={complaint.slaDueAt} status={status} />
+          <div className="shrink-0">
+            <StatusBadge status={status} size="sm" />
+          </div>
+          <div className="shrink-0">
+            <UrgencyBadge urgency={complaint.urgency} size="sm" />
+          </div>
+          <div className="shrink-0">
+            <SlaClock slaDueAt={complaint.slaDueAt} status={status} />
+          </div>
         </div>
 
         {/* Row 2 / Right: Prev/Next ("1 of 14"), Sync (with live dot), Primary Action, More */}
-        <div className="flex items-center justify-between md:justify-end gap-2 shrink-0">
-          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden h-9">
+        <div className="flex items-center justify-between md:justify-end gap-1.5 w-full md:w-auto shrink-0">
+          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden h-9 shrink-0">
             <button
               type="button"
               disabled={!prevId}
               onClick={() => prevId && onNavigateComplaint(prevId, 'prev')}
               aria-label="Previous complaint in queue"
-              title={prevId ? `Previous: ${prevId} (J)` : 'First complaint in queue'}
-              className="w-9 h-9 inline-flex items-center justify-center text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed border-r border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-inset focus:ring-gov-600"
+              title={prevId ? `Previous: ${prevId} (J or ←)` : 'First complaint in queue'}
+              className="w-8 h-9 inline-flex items-center justify-center text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed border-r border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-inset focus:ring-gov-600"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="w-3.5 h-3.5" />
             </button>
             {queuePositionText && (
-              <span className="px-2.5 text-xs font-mono text-slate-700 bg-slate-50 h-9 inline-flex items-center border-r border-slate-200 whitespace-nowrap">
+              <span className="px-2 text-[11px] font-mono text-slate-700 bg-slate-50 h-9 inline-flex items-center border-r border-slate-200 whitespace-nowrap">
                 {queuePositionText}
               </span>
             )}
@@ -164,14 +174,14 @@ export default function CaseHeader({
               disabled={!nextId}
               onClick={() => nextId && onNavigateComplaint(nextId, 'next')}
               aria-label="Next complaint in queue"
-              title={nextId ? `Next: ${nextId} (K)` : 'Last complaint in queue'}
-              className="w-9 h-9 inline-flex items-center justify-center text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-2 focus:ring-inset focus:ring-gov-600"
+              title={nextId ? `Next: ${nextId} (K or →)` : 'Last complaint in queue'}
+              className="w-8 h-9 inline-flex items-center justify-center text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-2 focus:ring-inset focus:ring-gov-600"
             >
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={onSync}
@@ -187,9 +197,9 @@ export default function CaseHeader({
                 />
               )}
               {syncStatus === 'synced' && !syncing ? (
-                <Check className="w-4 h-4 text-tiranga-green" />
+                <Check className="w-3.5 h-3.5 text-tiranga-green" />
               ) : (
-                <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
               )}
             </button>
 
@@ -198,10 +208,22 @@ export default function CaseHeader({
                 type="button"
                 onClick={onPrintDossier}
                 aria-label="Print or save Case Dossier as PDF"
-                title="Print / Save Case Dossier as PDF"
+                title="Print / Save Case Dossier as PDF (P)"
                 className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
               >
-                <Printer className="w-4 h-4" />
+                <Printer className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {onOpenShortcuts && (
+              <button
+                type="button"
+                onClick={onOpenShortcuts}
+                aria-label="Keyboard shortcuts"
+                title="Keyboard shortcuts (?)"
+                className="hidden lg:inline-flex w-9 h-9 items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+              >
+                <Keyboard className="w-3.5 h-3.5" />
               </button>
             )}
 
@@ -211,7 +233,7 @@ export default function CaseHeader({
                 disabled={updatingStatus}
                 onClick={() => onStatusChange('Under Review')}
                 title="Move grievance to Under Review"
-                className="h-9 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 disabled:opacity-40 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+                className="h-9 px-2 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 disabled:opacity-40 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
               >
                 <span>Under Review</span>
               </button>
@@ -222,10 +244,21 @@ export default function CaseHeader({
                 type="button"
                 onClick={onOpenRequestInfo}
                 title="Ask citizen for clarification (pauses SLA)"
-                className="h-9 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/70 hover:bg-amber-100/80 text-xs font-semibold text-amber-900 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+                className="h-9 px-2.5 inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50/70 hover:bg-amber-100/80 text-xs font-semibold text-amber-900 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
               >
                 <MessageSquarePlus className="w-3.5 h-3.5 text-amber-700" />
-                <span className="hidden sm:inline">Request Info</span>
+                <span className="hidden xl:inline">Request Info</span>
+              </button>
+            )}
+            {!['Resolved', 'Closed'].includes(status) && onOpenTransfer && (
+              <button
+                type="button"
+                onClick={onOpenTransfer}
+                title="Transfer complaint to another department"
+                className="h-9 px-2.5 inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/80 text-xs font-semibold text-indigo-900 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5 text-indigo-700" />
+                <span className="hidden xl:inline">Transfer</span>
               </button>
             )}
 
@@ -234,10 +267,10 @@ export default function CaseHeader({
                 type="button"
                 onClick={onOpenEscalate}
                 title="Escalate to senior directorate"
-                className="h-9 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50/70 hover:bg-purple-100/80 text-xs font-semibold text-purple-900 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+                className="h-9 px-2.5 inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50/70 hover:bg-purple-100/80 text-xs font-semibold text-purple-900 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
               >
                 <Flame className="w-3.5 h-3.5 text-purple-700" />
-                <span className="hidden sm:inline">Escalate</span>
+                <span className="hidden xl:inline">Escalate</span>
               </button>
             )}
 
