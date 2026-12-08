@@ -131,43 +131,49 @@
       }
       @keyframes prebootCylinderIn {
         0% { opacity: 0; transform: translateY(12px) scaleX(0.35) scaleY(0.88); }
-        70% { opacity: 1; transform: translateY(-1px) scaleX(1.02) scaleY(1); }
-        100% { opacity: 1; transform: translateY(0) scaleX(1) scaleY(1); }
+        16% { opacity: 1; transform: translateY(-1px) scaleX(1.02) scaleY(1); }
+        24%, 84% { opacity: 1; transform: translateY(0) scaleX(1) scaleY(1); }
+        96%, 100% { opacity: 0; transform: translateY(0) scaleX(1) scaleY(1); }
       }
       @keyframes prebootLionLeftIn {
-        0% { opacity: 0; transform: translate(-18px, -12px) rotate(-14deg) scale(0.84); }
-        75% { opacity: 1; transform: translate(1.5px, 1px) rotate(1.5deg) scale(1.01); }
-        100% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+        0%, 22% { opacity: 0; transform: translate(-18px, -12px) rotate(-14deg) scale(0.84); }
+        38% { opacity: 1; transform: translate(1.5px, 1px) rotate(1.5deg) scale(1.01); }
+        44%, 84% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+        96%, 100% { opacity: 0; transform: translate(0, 0) rotate(0deg) scale(1); }
       }
       @keyframes prebootLionRightIn {
-        0% { opacity: 0; transform: translate(18px, -12px) rotate(14deg) scale(0.84); }
-        75% { opacity: 1; transform: translate(-1.5px, 1px) rotate(-1.5deg) scale(1.01); }
-        100% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+        0%, 34% { opacity: 0; transform: translate(18px, -12px) rotate(14deg) scale(0.84); }
+        50% { opacity: 1; transform: translate(-1.5px, 1px) rotate(-1.5deg) scale(1.01); }
+        56%, 84% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+        96%, 100% { opacity: 0; transform: translate(0, 0) rotate(0deg) scale(1); }
       }
       @keyframes prebootLionFrontIn {
-        0% { opacity: 0; transform: translateY(-18px) scale(0.86); }
-        75% { opacity: 1; transform: translateY(1.5px) scale(1.02); }
-        100% { opacity: 1; transform: translateY(0) scale(1); }
+        0%, 46% { opacity: 0; transform: translateY(-18px) scale(0.86); }
+        62% { opacity: 1; transform: translateY(1.5px) scale(1.02); }
+        68%, 84% { opacity: 1; transform: translateY(0) scale(1); }
+        96%, 100% { opacity: 0; transform: translateY(0) scale(1); }
       }
       @keyframes prebootRegalPulse {
-        0%, 100% { transform: translateY(0) scale(1); filter: drop-shadow(0 6px 14px rgba(27, 47, 122, 0.14)); }
-        50% { transform: translateY(-2px) scale(1.015); filter: drop-shadow(0 10px 18px rgba(27, 47, 122, 0.22)); }
+        0%, 66%, 100% { transform: translateY(0) scale(1); filter: drop-shadow(0 6px 14px rgba(27, 47, 122, 0.14)); }
+        76% { transform: translateY(-2px) scale(1.015); filter: drop-shadow(0 10px 18px rgba(27, 47, 122, 0.22)); }
       }
       @keyframes prebootLetterRise {
         0% { opacity: 0; transform: translateY(8px) scale(0.92); }
-        100% { opacity: 1; transform: translateY(0) scale(1); }
+        28%, 84% { opacity: 1; transform: translateY(0) scale(1); }
+        96%, 100% { opacity: 0; transform: translateY(0) scale(1); }
       }
       @keyframes prebootRuleExpand {
-        0% { opacity: 0; transform: scaleX(0); }
-        100% { opacity: 1; transform: scaleX(1); }
+        0%, 30% { opacity: 0; transform: scaleX(0); }
+        62%, 84% { opacity: 1; transform: scaleX(1); }
+        96%, 100% { opacity: 0; transform: scaleX(1); }
       }
-      #preboot-ashoka-loader .p-stage { transform-box: fill-box; transform-origin: center center; animation: prebootRegalPulse 2.8s ease-in-out 1.55s infinite; }
-      #preboot-ashoka-loader .p-cyl { transform-box: fill-box; transform-origin: center bottom; opacity: 0; animation: prebootCylinderIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.02s forwards; }
-      #preboot-ashoka-loader .p-left { transform-box: fill-box; transform-origin: right bottom; opacity: 0; animation: prebootLionLeftIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.56s forwards; }
-      #preboot-ashoka-loader .p-right { transform-box: fill-box; transform-origin: left bottom; opacity: 0; animation: prebootLionRightIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.82s forwards; }
-      #preboot-ashoka-loader .p-front { transform-box: fill-box; transform-origin: center bottom; opacity: 0; animation: prebootLionFrontIn 0.44s cubic-bezier(0.22, 1, 0.36, 1) 1.08s forwards; }
-      #preboot-ashoka-loader .p-ch { display: inline-block; opacity: 0; animation: prebootLetterRise 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-      #preboot-ashoka-loader .preboot-rule { transform-origin: center center; opacity: 0; transform: scaleX(0); animation: prebootRuleExpand 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.75s forwards; }
+      #preboot-ashoka-loader .p-stage { transform-box: fill-box; transform-origin: center center; animation: prebootRegalPulse 2.3s ease-in-out infinite; }
+      #preboot-ashoka-loader .p-cyl { transform-box: fill-box; transform-origin: center bottom; opacity: 0; animation: prebootCylinderIn 2.3s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+      #preboot-ashoka-loader .p-left { transform-box: fill-box; transform-origin: right bottom; opacity: 0; animation: prebootLionLeftIn 2.3s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+      #preboot-ashoka-loader .p-right { transform-box: fill-box; transform-origin: left bottom; opacity: 0; animation: prebootLionRightIn 2.3s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+      #preboot-ashoka-loader .p-front { transform-box: fill-box; transform-origin: center bottom; opacity: 0; animation: prebootLionFrontIn 2.3s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+      #preboot-ashoka-loader .p-ch { display: inline-block; opacity: 0; animation: prebootLetterRise 2.3s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+      #preboot-ashoka-loader .preboot-rule { transform-origin: center center; opacity: 0; transform: scaleX(0); animation: prebootRuleExpand 2.3s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
       @media (prefers-reduced-motion: reduce) {
         #preboot-ashoka-loader .p-stage,
         #preboot-ashoka-loader .p-cyl,
@@ -248,7 +254,7 @@
       </div>
       <div class="preboot-wordmark">
         <div class="preboot-letters" aria-hidden="true">
-          <span class="p-ch" style="animation-delay:0.02s">J</span><span class="p-ch" style="animation-delay:0.10s">a</span><span class="p-ch" style="animation-delay:0.18s">n</span><span class="p-ch" style="animation-delay:0.26s">S</span><span class="p-ch" style="animation-delay:0.34s">a</span><span class="p-ch" style="animation-delay:0.42s">h</span><span class="p-ch" style="animation-delay:0.50s">a</span><span class="p-ch" style="animation-delay:0.58s">y</span><span class="p-ch" style="animation-delay:0.66s">a</span><span class="p-ch" style="animation-delay:0.74s">t</span><span class="p-ch" style="animation-delay:0.82s">a</span>
+          <span class="p-ch" style="animation-delay:0.00s">J</span><span class="p-ch" style="animation-delay:0.06s">a</span><span class="p-ch" style="animation-delay:0.12s">n</span><span class="p-ch" style="animation-delay:0.18s">S</span><span class="p-ch" style="animation-delay:0.24s">a</span><span class="p-ch" style="animation-delay:0.30s">h</span><span class="p-ch" style="animation-delay:0.36s">a</span><span class="p-ch" style="animation-delay:0.42s">y</span><span class="p-ch" style="animation-delay:0.48s">a</span><span class="p-ch" style="animation-delay:0.54s">t</span><span class="p-ch" style="animation-delay:0.60s">a</span>
         </div>
         <div class="preboot-rule"></div>
       </div>

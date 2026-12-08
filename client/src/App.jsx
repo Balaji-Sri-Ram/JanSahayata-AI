@@ -106,7 +106,7 @@ export default function App() {
 
   useEffect(() => {
     const bootStart = (typeof window !== 'undefined' && window.__ASHOKA_BOOT_START__) || Date.now();
-    const remaining = Math.max(0, 1600 - (Date.now() - bootStart));
+    const remaining = Math.max(0, 1650 - (Date.now() - bootStart));
     const timerId = window.setTimeout(() => {
       setMinAnimationDone(true);
     }, remaining);
