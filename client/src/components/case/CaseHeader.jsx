@@ -16,16 +16,16 @@ import StatusBadge from '../StatusBadge';
 import UrgencyBadge from '../UrgencyBadge';
 import SlaClock from './SlaClock';
 
-const TOP_BORDER_BY_STATUS = {
-  Submitted: 'border-t-amber-500',
-  'Under Review': 'border-t-blue-500',
-  Accepted: 'border-t-indigo-600',
-  'In Progress': 'border-t-sky-600',
-  'Awaiting Citizen': 'border-t-amber-600',
-  Escalated: 'border-t-purple-700',
-  Disputed: 'border-t-red-600',
-  Resolved: 'border-t-emerald-600',
-  Closed: 'border-t-slate-500',
+const LEFT_ACCENT_BY_STATUS = {
+  Submitted: 'border-l-amber-500',
+  'Under Review': 'border-l-gov-600',
+  Accepted: 'border-l-indigo-600',
+  'In Progress': 'border-l-sky-600',
+  'Awaiting Citizen': 'border-l-amber-600',
+  Escalated: 'border-l-purple-700',
+  Disputed: 'border-l-red-600',
+  Resolved: 'border-l-tiranga-green',
+  Closed: 'border-l-slate-500',
 };
 
 export default function CaseHeader({
@@ -44,9 +44,7 @@ export default function CaseHeader({
   prevId = null,
   nextId = null,
   queuePositionText = '',
-  onNavigateComplaint,
-  scrolledPastJourney = false,
-  stageDaysLabel = ''
+  onNavigateComplaint
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -68,28 +66,28 @@ export default function CaseHeader({
   }, [menuOpen]);
 
   const status = complaint.status;
-  const topBorderClass = TOP_BORDER_BY_STATUS[status] || 'border-t-blue-700';
+  const leftAccent = LEFT_ACCENT_BY_STATUS[status] || 'border-l-gov-700';
 
   let primaryAction = null;
   if (status === 'Submitted') {
     primaryAction = {
       label: 'Accept',
       onClick: () => onStatusChange('Accepted'),
-      className: 'gov-btn-primary text-xs px-3.5 min-h-[36px]',
+      className: 'gov-btn-primary text-xs px-3 h-9 rounded-lg',
       disabled: updatingStatus
     };
   } else if (['Under Review', 'Accepted', 'Escalated'].includes(status)) {
     primaryAction = {
       label: 'Start work',
       onClick: () => onStatusChange('In Progress'),
-      className: 'gov-btn-primary bg-sky-700 hover:bg-sky-800 text-xs px-3.5 min-h-[36px]',
+      className: 'gov-btn-primary bg-gov-700 hover:bg-gov-800 text-xs px-3 h-9 rounded-lg',
       disabled: updatingStatus
     };
   } else if (['In Progress', 'Awaiting Citizen', 'Disputed'].includes(status)) {
     primaryAction = {
       label: 'Mark Resolved',
       onClick: onOpenResolve,
-      className: 'gov-btn-success text-xs px-3.5 min-h-[36px]',
+      className: 'gov-btn-success text-xs px-3 h-9 rounded-lg',
       disabled: false
     };
   }
@@ -99,25 +97,30 @@ export default function CaseHeader({
   const canRequestInfo = !['Resolved', 'Closed', 'Awaiting Citizen'].includes(status);
   const canEscalate = !['Escalated', 'Closed'].includes(status);
 
+  const syncTooltip =
+    syncStatus === 'error'
+      ? 'Offline / Sync failed — click to retry'
+      : `Live · Synced ${lastSyncedSecondsAgo}s ago — click to sync`;
+
   return (
-    <header
-      className={`sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-t-2 ${topBorderClass} border-slate-200`}
+    <div
+      className="sticky top-0 z-40 rounded-xl bg-white/95 backdrop-blur border border-slate-200 shadow-gov-card"
     >
-      <div className="max-w-[1200px] mx-auto px-4 min-h-[64px] py-2 flex flex-wrap items-center justify-between gap-3">
-        {/* Left: Queue link, ID + Copy, Status, Urgency, SLA */}
-        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+      <div className="px-3 sm:px-4 md:h-14 py-2 md:py-0 flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-3">
+        {/* Row 1 / Left: Back to Queue, ID + Copy, Status, Urgency, SLA */}
+        <div className="flex items-center gap-2 min-w-0 flex-wrap md:flex-nowrap">
           <Link
             to="/staff/complaints"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900 min-h-[36px] px-1.5 rounded focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-navy-700 hover:text-navy-900 min-h-[44px] md:min-h-[36px] px-1.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-gov-600 shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Queue</span>
           </Link>
 
-          <span className="text-slate-300" aria-hidden="true">|</span>
+          <span className="text-slate-300 hidden sm:inline" aria-hidden="true">|</span>
 
-          <div className="inline-flex items-center gap-1.5">
-            <span className="text-sm sm:text-base font-mono font-bold text-slate-900">
+          <div className="inline-flex items-center gap-1 shrink-0">
+            <span className="text-sm font-mono font-bold text-navy-900">
               {complaint.complaintId}
             </span>
             <button
@@ -125,38 +128,32 @@ export default function CaseHeader({
               onClick={onCopyId}
               aria-label="Copy complaint ID"
               title="Copy complaint ID"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="inline-flex items-center justify-center w-9 h-9 md:w-8 md:h-8 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
             >
-              {copiedId ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedId ? <Check className="w-3.5 h-3.5 text-tiranga-green" /> : <Copy className="w-3.5 h-3.5" />}
             </button>
           </div>
 
-          <StatusBadge status={status} size="md" />
-          <UrgencyBadge urgency={complaint.urgency} />
+          <StatusBadge status={status} size="sm" />
+          <UrgencyBadge urgency={complaint.urgency} size="sm" />
           <SlaClock slaDueAt={complaint.slaDueAt} status={status} />
-
-          {scrolledPastJourney && stageDaysLabel && (
-            <span className="hidden xl:inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-medium">
-              {stageDaysLabel}
-            </span>
-          )}
         </div>
 
-        {/* Right: Queue position + Prev/Next, Live dot, Sync icon, Primary action, More */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden min-h-[36px]">
+        {/* Row 2 / Right: Prev/Next ("1 of 14"), Sync (with live dot), Primary Action, More */}
+        <div className="flex items-center justify-between md:justify-end gap-2 shrink-0">
+          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden h-9">
             <button
               type="button"
               disabled={!prevId}
               onClick={() => prevId && onNavigateComplaint(prevId, 'prev')}
               aria-label="Previous complaint in queue"
-              title={prevId ? `Previous: ${prevId} (Shortcut: J)` : 'First complaint in queue'}
-              className="w-9 h-9 inline-flex items-center justify-center text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed border-r border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-600"
+              title={prevId ? `Previous: ${prevId} (J)` : 'First complaint in queue'}
+              className="w-9 h-9 inline-flex items-center justify-center text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed border-r border-slate-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-inset focus:ring-gov-600"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             {queuePositionText && (
-              <span className="px-2.5 text-xs font-mono text-slate-600 bg-slate-50 h-9 inline-flex items-center border-r border-slate-200">
+              <span className="px-2.5 text-xs font-mono text-slate-700 bg-slate-50 h-9 inline-flex items-center border-r border-slate-200 whitespace-nowrap">
                 {queuePositionText}
               </span>
             )}
@@ -165,134 +162,84 @@ export default function CaseHeader({
               disabled={!nextId}
               onClick={() => nextId && onNavigateComplaint(nextId, 'next')}
               aria-label="Next complaint in queue"
-              title={nextId ? `Next: ${nextId} (Shortcut: K)` : 'Last complaint in queue'}
-              className="w-9 h-9 inline-flex items-center justify-center text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-600"
+              title={nextId ? `Next: ${nextId} (K)` : 'Last complaint in queue'}
+              className="w-9 h-9 inline-flex items-center justify-center text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-2 focus:ring-inset focus:ring-gov-600"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
 
-          <span
-            className="hidden sm:inline-flex items-center gap-1.5 px-2 text-xs text-slate-600 min-h-[36px]"
-            title={syncStatus === 'error' ? 'Connection issue — click Sync to retry' : `Synced ${lastSyncedSecondsAgo}s ago`}
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                syncStatus === 'error' ? 'bg-red-500' : 'bg-emerald-500 animate-pulse'
-              }`}
-            />
-            <span>{syncStatus === 'error' ? 'Offline' : 'Live'}</span>
-          </span>
-
-          <button
-            type="button"
-            onClick={onSync}
-            disabled={syncing}
-            aria-label={syncStatus === 'error' ? 'Retry sync' : 'Sync complaint'}
-            title={syncStatus === 'error' ? 'Retry sync' : `Synced ${lastSyncedSecondsAgo}s ago — click to sync`}
-            className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-600"
-          >
-            {syncStatus === 'synced' && !syncing ? (
-              <Check className="w-4 h-4 text-emerald-600" />
-            ) : (
-              <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
-            )}
-          </button>
-
-          {primaryAction && (
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
-              onClick={primaryAction.onClick}
-              disabled={primaryAction.disabled}
-              className={`${primaryAction.className} rounded-lg cursor-pointer`}
+              onClick={onSync}
+              disabled={syncing}
+              aria-label={syncTooltip}
+              title={syncTooltip}
+              className="relative w-9 h-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
             >
-              {primaryAction.label}
-            </button>
-          )}
-
-          <div className="relative" ref={menuRef}>
-            <button
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              aria-label="More case actions"
-              onClick={() => setMenuOpen((o) => !o)}
-              className="gov-btn-secondary text-xs px-2.5 min-h-[36px] rounded-lg cursor-pointer"
-            >
-              <MoreHorizontal className="w-4 h-4" />
-              <span className="hidden sm:inline">More</span>
+              {syncStatus === 'error' && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-red-600"
+                />
+              )}
+              {syncStatus === 'synced' && !syncing ? (
+                <Check className="w-4 h-4 text-tiranga-green" />
+              ) : (
+                <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+              )}
             </button>
 
-            {menuOpen && (
-              <div
-                role="menu"
-                className="absolute right-0 mt-1.5 w-52 bg-white rounded-lg border border-slate-200 shadow-lg py-1 z-50 text-xs"
+            {canUnderReview && (
+              <button
+                type="button"
+                disabled={updatingStatus}
+                onClick={() => onStatusChange('Under Review')}
+                title="Move grievance to Under Review"
+                className="h-9 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 disabled:opacity-40 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={!canUnderReview || updatingStatus}
-                  title={canUnderReview ? 'Move grievance to Under Review' : `Not available in ${status} status`}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onStatusChange('Under Review');
-                  }}
-                  className="w-full text-left px-3 py-2 min-h-[36px] hover:bg-slate-50 text-slate-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  Mark Under Review
-                </button>
+                <span>Under Review</span>
+              </button>
+            )}
 
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={!canResolve}
-                  title={canResolve ? 'Submit completion proof and mark Resolved' : `Already ${status}`}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenResolve();
-                  }}
-                  className="w-full text-left px-3 py-2 min-h-[36px] hover:bg-slate-50 text-emerald-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-2"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Mark Resolved</span>
-                </button>
+            {canRequestInfo && (
+              <button
+                type="button"
+                onClick={onOpenRequestInfo}
+                title="Ask citizen for clarification (pauses SLA)"
+                className="h-9 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/70 hover:bg-amber-100/80 text-xs font-semibold text-amber-900 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+              >
+                <MessageSquarePlus className="w-3.5 h-3.5 text-amber-700" />
+                <span className="hidden sm:inline">Request Info</span>
+              </button>
+            )}
 
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={!canRequestInfo}
-                  title={canRequestInfo ? 'Ask citizen for clarification (pauses SLA)' : `Not available in ${status} status`}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenRequestInfo();
-                  }}
-                  className="w-full text-left px-3 py-2 min-h-[36px] hover:bg-slate-50 text-amber-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-2"
-                >
-                  <MessageSquarePlus className="w-3.5 h-3.5" />
-                  <span>Request Info</span>
-                </button>
+            {canEscalate && (
+              <button
+                type="button"
+                onClick={onOpenEscalate}
+                title="Escalate to senior directorate"
+                className="h-9 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50/70 hover:bg-purple-100/80 text-xs font-semibold text-purple-900 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+              >
+                <Flame className="w-3.5 h-3.5 text-purple-700" />
+                <span className="hidden sm:inline">Escalate</span>
+              </button>
+            )}
 
-                <div className="my-1 border-t border-slate-100" />
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={!canEscalate}
-                  title={canEscalate ? 'Escalate to senior directorate' : `Cannot escalate in ${status} status`}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenEscalate();
-                  }}
-                  className="w-full text-left px-3 py-2 min-h-[36px] hover:bg-purple-50 text-purple-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-2"
-                >
-                  <Flame className="w-3.5 h-3.5" />
-                  <span>Escalate</span>
-                </button>
-              </div>
+            {primaryAction && (
+              <button
+                type="button"
+                onClick={primaryAction.onClick}
+                disabled={primaryAction.disabled}
+                className={`${primaryAction.className} hidden md:inline-flex items-center cursor-pointer whitespace-nowrap`}
+              >
+                {primaryAction.label}
+              </button>
             )}
           </div>
         </div>
       </div>
-    </header>
+    </div>
   );
 }

@@ -2,7 +2,14 @@ import React, { useState } from 'react';
 import { Phone, Mail, Copy, Check } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 
-export default function ComplainantCard({ citizenDetails }) {
+function getInitials(name = '') {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'CT';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+export default function ComplainantCard({ citizenDetails, embedded = false }) {
   const toast = useToast();
   const [copiedField, setCopiedField] = useState(null);
 
@@ -20,57 +27,103 @@ export default function ComplainantCard({ citizenDetails }) {
     } catch {}
   };
 
+  const wrapperClass = embedded
+    ? 'space-y-3.5'
+    : 'bg-white rounded-xl border border-slate-200 shadow-gov-card p-4 sm:p-5 space-y-3.5';
+
   return (
-    <div className="bg-white rounded-lg border border-slate-200 p-4 space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-slate-900">Complainant</h2>
-        <span className="text-sm font-medium text-slate-800 truncate">{name}</span>
+    <div className={wrapperClass}>
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="w-10 h-10 rounded-full bg-gov-100 text-gov-900 font-semibold text-sm inline-flex items-center justify-center shrink-0 border border-gov-200/70"
+        >
+          {getInitials(name)}
+        </span>
+        <div className="min-w-0">
+          <div className="text-[15px] font-semibold text-navy-900 truncate">{name}</div>
+          <span className="inline-flex items-center text-xs text-slate-500">
+            Complainant
+          </span>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-slate-100 text-xs">
-        {phone ? (
-          <div className="inline-flex items-center gap-1">
-            <a
-              href={`tel:${phone}`}
-              className="inline-flex items-center gap-1 font-mono text-blue-700 hover:underline min-h-[36px] focus:outline-none focus:ring-2 focus:ring-blue-600 rounded"
-            >
-              <Phone className="w-3.5 h-3.5 shrink-0" />
-              <span>{phone}</span>
-            </a>
-            <button
-              type="button"
-              onClick={() => handleCopy(phone, 'Phone')}
-              aria-label="Copy phone number"
-              className="w-8 h-8 inline-flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              {copiedField === 'Phone' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-            </button>
-          </div>
-        ) : (
-          <span className="text-slate-500">No phone</span>
-        )}
+      <div className="space-y-2">
+        <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2 flex items-center justify-between gap-2">
+          {phone ? (
+            <>
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">Phone</div>
+                <a
+                  href={`tel:${phone}`}
+                  className="font-mono text-sm font-medium text-navy-900 hover:text-gov-700 hover:underline truncate block"
+                >
+                  {phone}
+                </a>
+              </div>
+              <div className="inline-flex items-center gap-1.5 shrink-0">
+                <a
+                  href={`tel:${phone}`}
+                  aria-label="Call complainant"
+                  title="Call"
+                  className="h-8 px-2.5 inline-flex items-center gap-1 rounded-lg border border-gov-200 bg-white hover:bg-gov-50 text-xs font-semibold text-gov-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>Call</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => handleCopy(phone, 'Phone')}
+                  aria-label="Copy phone number"
+                  title="Copy phone"
+                  className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+                >
+                  {copiedField === 'Phone' ? <Check className="w-3.5 h-3.5 text-tiranga-green" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+            </>
+          ) : (
+            <span className="text-xs text-slate-500 py-1">No phone provided</span>
+          )}
+        </div>
 
-        {email ? (
-          <div className="inline-flex items-center gap-1 min-w-0">
-            <a
-              href={`mailto:${email}`}
-              className="inline-flex items-center gap-1 font-mono text-blue-700 hover:underline truncate max-w-[200px] min-h-[36px] focus:outline-none focus:ring-2 focus:ring-blue-600 rounded"
-            >
-              <Mail className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{email}</span>
-            </a>
-            <button
-              type="button"
-              onClick={() => handleCopy(email, 'Email')}
-              aria-label="Copy email address"
-              className="w-8 h-8 inline-flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-500 shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              {copiedField === 'Email' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-            </button>
-          </div>
-        ) : (
-          <span className="text-slate-500">No email</span>
-        )}
+        <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2 flex items-center justify-between gap-2">
+          {email ? (
+            <>
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">Email</div>
+                <a
+                  href={`mailto:${email}`}
+                  className="font-mono text-sm font-medium text-navy-900 hover:text-gov-700 hover:underline truncate block"
+                >
+                  {email}
+                </a>
+              </div>
+              <div className="inline-flex items-center gap-1.5 shrink-0">
+                <a
+                  href={`mailto:${email}`}
+                  aria-label="Email complainant"
+                  title="Email"
+                  className="h-8 px-2.5 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white hover:bg-gov-50 text-xs font-semibold text-navy-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+                >
+                  <Mail className="w-3.5 h-3.5 text-gov-700" />
+                  <span>Mail</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => handleCopy(email, 'Email')}
+                  aria-label="Copy email address"
+                  title="Copy email"
+                  className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+                >
+                  {copiedField === 'Email' ? <Check className="w-3.5 h-3.5 text-tiranga-green" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+            </>
+          ) : (
+            <span className="text-xs text-slate-500 py-1">No email provided</span>
+          )}
+        </div>
       </div>
     </div>
   );

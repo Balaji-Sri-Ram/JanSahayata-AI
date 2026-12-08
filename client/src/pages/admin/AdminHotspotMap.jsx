@@ -1664,6 +1664,7 @@ export default function AdminHotspotMap({
         setTimeout(openTargetPopup, 180);
       });
     } else if (mapProvider === 'google' && googleMapRef.current) {
+      clearGoogleAnimTimers();
       const map = googleMapRef.current;
       if (activeGoogleInfoWindowRef.current) {
         activeGoogleInfoWindowRef.current.close();
@@ -1683,7 +1684,7 @@ export default function AdminHotspotMap({
         setTimeout(openTargetPopup, 260);
       }, 280);
     }
-  }, [mapProvider]);
+  }, [mapProvider, clearGoogleAnimTimers]);
 
   const initialFocusAppliedRef = useRef(false);
 
@@ -1706,7 +1707,6 @@ export default function AdminHotspotMap({
     const targetLng = matched?.longitude ?? focusLng;
     if (!isValidCoordinate(targetLat, targetLng)) return;
 
-    initialFocusAppliedRef.current = true;
     const territory = detectComplaintTerritory({
       latitude: targetLat,
       longitude: targetLng,
@@ -1718,18 +1718,44 @@ export default function AdminHotspotMap({
       setAdminLevel('state');
       setSelectedState(territory.stateId);
       setSelectedDistrict('all');
+      return;
     }
 
-    const timer = setTimeout(() => {
-      panToComplaint({
-        grievance_id: matched?.grievance_id || focusComplaintId || 'target',
-        latitude: targetLat,
-        longitude: targetLng
-      });
-    }, 550);
+    let cancelled = false;
+    let timer = null;
+    let pollAttempts = 0;
 
-    return () => clearTimeout(timer);
-  }, [loadingLive, focusLat, focusLng, focusComplaintId, liveGrievances, adminLevel, selectedState, panToComplaint]);
+    const tryFocus = () => {
+      if (cancelled || initialFocusAppliedRef.current) return;
+      const mapReady =
+        mapProvider === 'leaflet' ? Boolean(leafletMapRef.current) : Boolean(googleMapRef.current);
+
+      if (!mapReady) {
+        pollAttempts += 1;
+        if (pollAttempts < 25) {
+          timer = setTimeout(tryFocus, 200);
+        }
+        return;
+      }
+
+      initialFocusAppliedRef.current = true;
+      timer = setTimeout(() => {
+        if (cancelled) return;
+        panToComplaint({
+          grievance_id: matched?.grievance_id || focusComplaintId || 'target',
+          latitude: targetLat,
+          longitude: targetLng
+        });
+      }, 850);
+    };
+
+    tryFocus();
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [loadingLive, focusLat, focusLng, focusComplaintId, liveGrievances, adminLevel, selectedState, mapProvider, panToComplaint]);
 
   // ── Quick CSV Export for Zone Complaints ──
   const exportZoneComplaints = (zone) => {

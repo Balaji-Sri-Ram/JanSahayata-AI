@@ -209,7 +209,7 @@ export default function Header() {
 
   return (
     <header 
-      className={`${isStaffRoute ? 'relative z-40' : 'sticky top-0 z-50'} bg-[#0b2545] shadow-md border-b border-slate-300 m-0 p-0 w-full`}
+      className={`${isStaffRoute ? 'relative z-50' : 'sticky top-0 z-50'} bg-[#0b2545] shadow-md border-b border-slate-300 m-0 p-0 w-full`}
       style={isStaffRoute ? undefined : { position: 'sticky', top: 0, zIndex: 50 }}
     >
       

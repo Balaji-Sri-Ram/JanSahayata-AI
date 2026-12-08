@@ -23,7 +23,7 @@ export default function SlaClock({ slaDueAt, status }) {
 
   if (status === 'Closed' || status === 'Resolved') {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold min-h-[32px]">
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold whitespace-nowrap">
         <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
         <span>{status === 'Closed' ? 'SLA Closed' : 'Resolved'}</span>
       </span>
@@ -32,7 +32,7 @@ export default function SlaClock({ slaDueAt, status }) {
 
   if (!slaDueAt) {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-100 text-slate-600 text-xs font-medium min-h-[32px]">
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-100 text-slate-600 text-xs font-medium whitespace-nowrap">
         <Clock className="w-3.5 h-3.5 shrink-0" />
         <span>No SLA set</span>
       </span>
@@ -42,7 +42,7 @@ export default function SlaClock({ slaDueAt, status }) {
   const dueMs = new Date(slaDueAt).getTime();
   if (!Number.isFinite(dueMs)) {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-100 text-slate-600 text-xs font-medium min-h-[32px]">
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-100 text-slate-600 text-xs font-medium whitespace-nowrap">
         <Clock className="w-3.5 h-3.5 shrink-0" />
         <span>No SLA set</span>
       </span>
@@ -64,11 +64,11 @@ export default function SlaClock({ slaDueAt, status }) {
     ? 'border-red-300 bg-red-600 text-white'
     : isUrgent
       ? 'border-amber-300 bg-amber-100 text-amber-950'
-      : 'border-blue-200 bg-blue-50 text-blue-900';
+      : 'border-gov-200 bg-gov-50 text-gov-900';
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold min-h-[32px] ${toneClass}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap ${toneClass}`}
       title={`SLA Target: ${dueLabel}`}
     >
       {isOverdue ? (
@@ -77,7 +77,7 @@ export default function SlaClock({ slaDueAt, status }) {
         <Clock className="w-3.5 h-3.5 shrink-0" />
       )}
       <span className="font-mono">
-        {isOverdue ? `Overdue ${formatDuration(diffMs)}` : `Due in ${formatDuration(diffMs)}`}
+        {isOverdue ? `Overdue ${formatDuration(diffMs)}` : `Due ${formatDuration(diffMs)}`}
       </span>
     </span>
   );

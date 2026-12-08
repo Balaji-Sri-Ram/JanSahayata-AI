@@ -6,14 +6,26 @@ import {
   Flame,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Languages,
   X,
-  ArrowRight
+  ArrowRight,
+  Tag,
+  Building2,
+  MapPin,
+  Calendar,
+  FileText,
+  Paperclip,
+  Sparkles,
+  Quote,
+  RotateCcw
 } from 'lucide-react';
 import { staffApi } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import useBodyScrollLock from '../../hooks/useBodyScrollLock';
 import StatusBadge from '../../components/StatusBadge';
+import UrgencyBadge from '../../components/UrgencyBadge';
 import {
   AuthenticatedImage,
   AuthenticatedAudio,
@@ -98,6 +110,10 @@ export default function StaffComplaintDetail() {
   const [progressNote, setProgressNote] = useState('');
   const [progressMediaFiles, setProgressMediaFiles] = useState([]);
   const [addingProgress, setAddingProgress] = useState(false);
+  const [draftSavedAt, setDraftSavedAt] = useState(null);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [caseHeaderHeight, setCaseHeaderHeight] = useState(56);
+  const caseHeaderWrapRef = useRef(null);
 
   // Resolve form state
   const [resolutionText, setResolutionText] = useState('');
@@ -115,7 +131,29 @@ export default function StaffComplaintDetail() {
   const [escalating, setEscalating] = useState(false);
   const [showRequestInfoModal, setShowRequestInfoModal] = useState(false);
 
-  useBodyScrollLock(showEscalateModal || showRequestInfoModal || Boolean(lightboxSrc));
+  useBodyScrollLock(showEscalateModal || showRequestInfoModal || Boolean(lightboxSrc) || mobileSheetOpen);
+
+  useEffect(() => {
+    const target = caseHeaderWrapRef.current?.firstElementChild;
+    if (!target || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver((entries) => {
+      const h = entries[0]?.target?.getBoundingClientRect?.().height;
+      if (h && Number.isFinite(h)) {
+        setCaseHeaderHeight(Math.ceil(h));
+      }
+    });
+    ro.observe(target);
+    return () => ro.disconnect();
+  }, [complaint?.complaintId]);
+
+  useEffect(() => {
+    if (!mobileSheetOpen) return undefined;
+    const onEsc = (e) => {
+      if (e.key === 'Escape') setMobileSheetOpen(false);
+    };
+    document.addEventListener('keydown', onEsc);
+    return () => document.removeEventListener('keydown', onEsc);
+  }, [mobileSheetOpen]);
 
   const draftStorageKey = complaint?.complaintId
     ? `jansahayata_staff_note_${complaint.complaintId}_${actionTab}`
@@ -438,12 +476,24 @@ export default function StaffComplaintDetail() {
 
   useEffect(() => {
     if (!lightboxSrc) return undefined;
+    const allImgs = [
+      ...(complaint?.attachments?.images || []),
+      ...(complaint?.dispute?.media || [])
+    ];
     const onKey = (e) => {
-      if (e.key === 'Escape') setLightboxSrc(null);
+      if (e.key === 'Escape') {
+        setLightboxSrc(null);
+      } else if (e.key === 'ArrowRight' && allImgs.length > 1) {
+        const idx = allImgs.indexOf(lightboxSrc);
+        if (idx !== -1) setLightboxSrc(allImgs[(idx + 1) % allImgs.length]);
+      } else if (e.key === 'ArrowLeft' && allImgs.length > 1) {
+        const idx = allImgs.indexOf(lightboxSrc);
+        if (idx !== -1) setLightboxSrc(allImgs[(idx - 1 + allImgs.length) % allImgs.length]);
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [lightboxSrc]);
+  }, [lightboxSrc, complaint]);
 
   const captureProofLocation = () => {
     if (!navigator?.geolocation) {
@@ -665,18 +715,22 @@ export default function StaffComplaintDetail() {
 
   if (initialLoading && !complaint) {
     return (
-      <div className="bg-slate-50 min-h-screen">
-        <div className="bg-white border-b border-slate-200 h-16 animate-pulse" />
-        <div className="max-w-[1200px] mx-auto px-4 py-6 space-y-6 animate-pulse" aria-label="Loading case workbench">
-          <div className="h-24 bg-slate-200/70 rounded-lg" />
+      <div className="bg-slate-100 min-h-screen">
+        <div className="bg-white border-b border-slate-200 h-14 animate-pulse" />
+        <div className="max-w-[1280px] mx-auto px-3 sm:px-4 py-4 space-y-4 animate-pulse" aria-label="Loading case workbench">
+          <div className="bg-white rounded-xl border border-slate-200 h-[76px]" />
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6">
-            <div className="bg-white rounded-lg border border-slate-200 p-4 space-y-4">
-              <div className="h-20 bg-slate-100 rounded" />
-              <div className="h-28 bg-slate-100 rounded" />
+            <div className="space-y-4">
+              <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+                <div className="h-6 w-3/4 bg-slate-100 rounded" />
+                <div className="h-20 bg-slate-100 rounded" />
+                <div className="h-16 bg-slate-100 rounded" />
+              </div>
+              <div className="bg-white rounded-xl border border-slate-200 p-5 h-48" />
             </div>
-            <div className="bg-white rounded-lg border border-slate-200 p-4 space-y-3">
-              <div className="h-10 bg-slate-100 rounded" />
-              <div className="h-28 bg-slate-100 rounded" />
+            <div className="space-y-4">
+              <div className="bg-white rounded-xl border border-slate-200 p-5 h-72" />
+              <div className="bg-white rounded-xl border border-slate-200 p-5 h-32" />
             </div>
           </div>
         </div>
@@ -707,15 +761,11 @@ export default function StaffComplaintDetail() {
     minute: '2-digit'
   });
 
-  const updates = complaint.progressUpdates || [];
-  const lastStageEntry = [...updates].reverse().find((u) => u.status === complaint.status) || updates[updates.length - 1];
-  const daysInStage = lastStageEntry?.timestamp
-    ? Math.max(1, Math.ceil((Date.now() - new Date(lastStageEntry.timestamp).getTime()) / 86400000))
-    : 1;
-  const stageDaysLabel = `${complaint.status} · day ${daysInStage}`;
-
   const rawStatement =
-    complaint.generatedProblemStatement || complaint.aiGeneratedDescription || complaint.description || '';
+    complaint.generatedProblemStatement || complaint.aiGeneratedDescription || '';
+  const hasAiStatement =
+    Boolean(rawStatement.trim()) &&
+    rawStatement.trim() !== String(complaint.description || '').trim();
   const needsTranslation = !isMostlyLatin(complaint.description);
   const sourceLabel = String(complaint.location?.address || '').toLowerCase().includes('voice')
     ? 'Voice helpline'
@@ -726,17 +776,43 @@ export default function StaffComplaintDetail() {
   const audios = complaint.attachments?.audio || [];
   const totalEvidence = images.length + videos.length + audios.length;
 
+  const allLightboxImages = [...images, ...(complaint.dispute?.media || [])];
+  const lightboxIdx = lightboxSrc ? allLightboxImages.indexOf(lightboxSrc) : -1;
+
+  const confidenceRaw = complaint.aiAnalysis?.confidence;
+  const hasConfidence = typeof confidenceRaw === 'number' && Number.isFinite(confidenceRaw);
+  const confidencePct = hasConfidence ? Math.round(confidenceRaw * 100) : null;
+
   const transitionAnimClass =
     navDirection === 'next' ? 'case-slide-next' : navDirection === 'prev' ? 'case-slide-prev' : '';
 
+  const deptDisplay = complaint.department?.name
+    ? complaint.department?.code
+      ? `${complaint.department.name} (${complaint.department.code})`
+      : complaint.department.name
+    : '—';
+
+  const keyFacts = [
+    { icon: Tag, label: 'Category', value: complaint.category || '—' },
+    { icon: Building2, label: 'Department', value: deptDisplay },
+    { icon: Calendar, label: 'Submitted', value: formattedDate, tabular: true },
+    { icon: MapPin, label: 'Location', value: complaint.location?.address || 'Not specified' },
+    { icon: FileText, label: 'Source', value: sourceLabel },
+    { icon: Paperclip, label: 'Evidence', value: totalEvidence === 0 ? 'None' : `${totalEvidence} file(s)` },
+  ];
+
   return (
-    <div className="bg-slate-50 min-h-screen pb-24 lg:pb-10">
+    <div
+      className="bg-slate-100 min-h-screen pb-24 lg:pb-10"
+      style={{ '--case-header-h': `${caseHeaderHeight}px` }}
+    >
       {isTransitioning && (
-        <div className="fixed top-0 inset-x-0 h-0.5 bg-blue-600 z-50 animate-pulse" aria-hidden="true" />
+        <div className="fixed top-0 inset-x-0 h-0.5 bg-gov-700 z-50 animate-pulse" aria-hidden="true" />
       )}
 
-      {/* Sticky Case Bar (~64px) */}
-      <CaseHeader
+      {/* Sticky 1-Row Case Header (measured via ResizeObserver) */}
+      <div ref={caseHeaderWrapRef} className="contents">
+        <CaseHeader
         complaint={complaint}
         onCopyId={handleCopyId}
         copiedId={copiedId}
@@ -756,13 +832,12 @@ export default function StaffComplaintDetail() {
         nextId={nextId}
         queuePositionText={queuePositionText}
         onNavigateComplaint={handleNavigateComplaint}
-        scrolledPastJourney={scrolledPastJourney}
-        stageDaysLabel={stageDaysLabel}
-      />
+        />
+      </div>
 
       <main
         key={complaint.complaintId}
-        className={`max-w-[1200px] mx-auto px-4 pt-4 space-y-4 transition-opacity duration-200 ${transitionAnimClass} ${
+        className={`pt-4 space-y-4 transition-opacity duration-150 ${transitionAnimClass} ${
           isTransitioning ? 'opacity-75' : 'opacity-100'
         } ${remoteFlash ? 'case-flash' : ''}`}
       >
@@ -770,7 +845,7 @@ export default function StaffComplaintDetail() {
         {staleConflictBanner && (
           <div
             role="alert"
-            className="bg-amber-50 border border-amber-300 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950"
+            className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950 shadow-gov-card"
           >
             <span className="font-semibold">{staleConflictBanner}</span>
             <button
@@ -788,8 +863,8 @@ export default function StaffComplaintDetail() {
 
         {/* Open Next Complaint Prompt */}
         {nextPromptReady && nextId && (
-          <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-2.5 flex items-center justify-between gap-3">
-            <span className="text-xs font-medium text-blue-950">
+          <div className="bg-gov-50 border border-gov-200 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 shadow-gov-card">
+            <span className="text-xs font-medium text-gov-950">
               Case updated. Ready to review the next complaint in queue?
             </span>
             <button
@@ -803,206 +878,207 @@ export default function StaffComplaintDetail() {
           </div>
         )}
 
-        {/* Journey (no boxes, ~96px) */}
-        <CaseJourney
-          complaint={complaint}
-          fastTransition={navDirection !== null}
-          onVisibilityChange={setScrolledPastJourney}
-        />
+        {/* Disputed State Banner */}
+        {(complaint.status === 'Disputed' || complaint.dispute?.isDisputed) && (
+          <div className="bg-red-50 rounded-xl border border-red-200 shadow-gov-card p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-red-900">
+                <AlertTriangle className="w-4 h-4 text-red-700 shrink-0" />
+                <h2 className="text-[15px] font-semibold">Citizen disputed resolution</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setActionTab('update');
+                  document.getElementById('action-panel-note')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-semibold cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reopen work</span>
+              </button>
+            </div>
+            {complaint.dispute?.reason && (
+              <p className="text-sm text-red-950 bg-white/80 p-3 rounded-lg border border-red-200">
+                "{complaint.dispute.reason}"
+              </p>
+            )}
+            {complaint.dispute?.media && complaint.dispute.media.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {complaint.dispute.media.map((src, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setLightboxSrc(src)}
+                    className="w-16 h-16 rounded-lg border border-red-200 overflow-hidden bg-white cursor-pointer"
+                  >
+                    <AuthenticatedImage src={src} alt="Dispute proof" className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
-        {/* Two-Column Workbench (Left flexible, Right 380px sticky) */}
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start">
-          {/* LEFT COLUMN (order-2 on mobile so ActionPanel comes first on mobile) */}
-          <div className="order-2 lg:order-1 space-y-4 min-w-0">
-            {/* Prominent Disputed Banner if Disputed */}
-            {(complaint.status === 'Disputed' || complaint.dispute?.isDisputed) && (
-              <div className="bg-red-50 rounded-lg border border-red-200 p-4 space-y-2">
-                <div className="flex items-center gap-2 text-red-900">
-                  <AlertTriangle className="w-4 h-4 text-red-700 shrink-0" />
-                  <h2 className="text-sm font-semibold">Citizen disputed resolution</h2>
-                </div>
-                {complaint.dispute?.reason && (
-                  <p className="text-sm text-red-950 max-w-prose">"{complaint.dispute.reason}"</p>
+        {/* Escalated State Banner */}
+        {(complaint.status === 'Escalated' || complaint.escalation?.isEscalated) && (
+          <div className="bg-purple-50 rounded-xl border border-purple-200 shadow-gov-card px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-purple-950">
+            <div className="flex items-start gap-2">
+              <Flame className="w-4 h-4 text-purple-700 shrink-0 mt-0.5" />
+              <div>
+                <span className="font-semibold">
+                  Escalated to {complaint.escalation?.escalatedTo || 'Senior Cell'}
+                </span>
+                {complaint.escalation?.escalationReason && (
+                  <span className="block text-sm text-purple-900 mt-0.5">
+                    {complaint.escalation.escalationReason}
+                  </span>
                 )}
-                {complaint.dispute?.media && complaint.dispute.media.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {complaint.dispute.media.map((src, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setLightboxSrc(src)}
-                        className="w-16 h-16 rounded-lg border border-red-200 overflow-hidden bg-white cursor-pointer"
+              </div>
+            </div>
+            {complaint.escalation?.escalatedAt && (
+              <span className="font-mono text-purple-800">
+                {new Date(complaint.escalation.escalatedAt).toLocaleString('en-IN', {
+                  day: 'numeric',
+                  month: 'short',
+                  hour: 'numeric',
+                  minute: '2-digit'
+                })}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Z-order: page content 0 < ActionPanel z-30 < CaseHeader z-40 < modals / bottom sheet / lightbox z-50 */}
+        {/* Two-Column Workbench (24px gap, 380px right column) */}
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start">
+          {/* LEFT COLUMN */}
+          <div className="order-2 lg:order-1 space-y-5 min-w-0">
+            {/* Compact Single-Line Journey (56px) */}
+            <CaseJourney complaint={complaint} fastTransition={navDirection !== null} />
+
+            {/* 1. Grievance Card */}
+            <section className="bg-white rounded-xl border border-slate-200 shadow-gov-card p-4 sm:p-5 space-y-4">
+              {/* Structured Metadata Grid ABOVE statement */}
+              <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-5 gap-y-3 pb-4 border-b border-slate-200">
+                {keyFacts.map((fact) => {
+                  const Icon = fact.icon;
+                  return (
+                    <div key={fact.label} className="min-w-0">
+                      <dt className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                        {Icon && <Icon className="w-3.5 h-3.5 text-gov-700 shrink-0" />}
+                        <span>{fact.label}</span>
+                      </dt>
+                      <dd
+                        className={`mt-0.5 text-xs font-semibold text-navy-900 truncate ${
+                          fact.tabular ? 'tabular-nums' : ''
+                        }`}
+                        title={String(fact.value)}
                       >
-                        <AuthenticatedImage src={src} alt="Dispute proof" className="w-full h-full object-cover" />
-                      </button>
-                    ))}
+                        {fact.value}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+
+              {/* Lead with Citizen's Own Words (16px quote) + Side-by-Side English Translation */}
+              <div
+                className={`grid gap-3.5 ${
+                  needsTranslation ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'
+                }`}
+              >
+                <div className="rounded-lg bg-slate-50/80 border border-slate-200/80 p-3.5 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                    <Quote className="w-3.5 h-3.5 text-gov-700" />
+                    <span>Citizen&apos;s words</span>
+                  </div>
+                  <blockquote className="text-[15px] text-navy-900 leading-relaxed">
+                    &ldquo;{complaint.description}&rdquo;
+                  </blockquote>
+                </div>
+
+                {needsTranslation && (
+                  <div className="rounded-lg bg-gov-50/40 border border-gov-100 p-3.5 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gov-800">
+                        <Languages className="w-3.5 h-3.5 text-gov-700" />
+                        <span>English translation</span>
+                      </span>
+                      {!complaint.translatedText && (
+                        <button
+                          type="button"
+                          onClick={handleTranslate}
+                          disabled={translating}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-gov-200 bg-white hover:bg-gov-50 text-xs font-semibold text-gov-800 cursor-pointer disabled:opacity-50"
+                        >
+                          <Languages className="w-3.5 h-3.5" />
+                          <span>{translating ? 'Translating...' : 'Translate'}</span>
+                        </button>
+                      )}
+                    </div>
+                    {translateError && <p className="text-xs text-red-700">{translateError}</p>}
+                    {complaint.translatedText ? (
+                      <p className="text-[15px] text-slate-800 leading-relaxed">
+                        {complaint.translatedText}
+                      </p>
+                    ) : (
+                      !translating &&
+                      !translateError && (
+                        <p className="text-sm text-slate-500">Click Translate to view in English.</p>
+                      )
+                    )}
                   </div>
                 )}
               </div>
-            )}
 
-            {/* 1. Grievance Card */}
-            <section className="bg-white rounded-lg border border-slate-200 p-4 space-y-4">
-              {/* AI Statement (clamped to 3 lines) */}
-              <div className="space-y-1.5">
-                <h2 className="text-sm font-semibold text-slate-900">Grievance statement</h2>
-                <p
-                  className={`text-sm text-slate-800 leading-relaxed max-w-[70ch] ${
-                    showFullStatement ? '' : 'line-clamp-3'
-                  }`}
-                >
-                  {rawStatement}
-                </p>
-                {rawStatement.length > 180 && (
+              {/* Secondary Collapsible AI-Formalised Statement (collapsed by default) */}
+              {hasAiStatement && (
+                <div className="pt-1 space-y-2">
                   <button
                     type="button"
                     onClick={() => setShowFullStatement((s) => !s)}
-                    className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
                   >
-                    {showFullStatement ? 'Show less' : 'Show full statement'}
+                    <span>AI-formalised statement</span>
+                    {showFullStatement ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                   </button>
-                )}
-              </div>
-
-              {/* Citizen's words & English translation (2 cols when non-English, else full width) */}
-              {complaint.description && (
-                <div
-                  className={`pt-3 border-t border-slate-200 grid gap-4 ${
-                    needsTranslation ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'
-                  }`}
-                >
-                  <div className="space-y-1">
-                    <span className="text-xs font-medium text-slate-600 block">Citizen&apos;s words</span>
-                    <p className="text-sm text-slate-800 leading-relaxed max-w-[70ch]">
-                      "{complaint.description}"
+                  {showFullStatement && (
+                    <p className="text-sm text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-200">
+                      {rawStatement}
                     </p>
-                  </div>
-
-                  {needsTranslation && (
-                    <div className="space-y-1.5 md:border-l md:border-slate-200 md:pl-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-slate-600">English translation</span>
-                        {!complaint.translatedText && (
-                          <button
-                            type="button"
-                            onClick={handleTranslate}
-                            disabled={translating}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline cursor-pointer disabled:opacity-50"
-                          >
-                            <Languages className="w-3.5 h-3.5" />
-                            <span>{translating ? 'Translating...' : 'Translate to English'}</span>
-                          </button>
-                        )}
-                      </div>
-                      {translateError && <p className="text-xs text-red-700">{translateError}</p>}
-                      {complaint.translatedText ? (
-                        <p className="text-sm text-slate-900 leading-relaxed max-w-[70ch]">
-                          {complaint.translatedText}
-                        </p>
-                      ) : (
-                        !translating &&
-                        !translateError && (
-                          <p className="text-xs text-slate-500">Click Translate to English to view.</p>
-                        )
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Compact 2x3 Facts Grid (no repeated dept/category) */}
-              <dl className="pt-3 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
-                <div>
-                  <dt className="text-xs text-slate-600">Submitted</dt>
-                  <dd className="font-mono text-slate-900 mt-0.5">{formattedDate}</dd>
-                </div>
-
-                <div>
-                  <dt className="text-xs text-slate-600">Source</dt>
-                  <dd className="text-slate-900 mt-0.5">{sourceLabel}</dd>
-                </div>
-
-                <div>
-                  <dt className="text-xs text-slate-600">Evidence</dt>
-                  <dd className="text-slate-900 mt-0.5">
-                    {totalEvidence === 0
-                      ? 'None'
-                      : `${images.length} photo, ${videos.length} video, ${audios.length} audio`}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-xs text-slate-600 flex items-center justify-between gap-2">
-                    <span>AI triage</span>
-                    <button
-                      type="button"
-                      onClick={() => setShowAiDetails((s) => !s)}
-                      className="text-xs font-semibold text-blue-700 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
-                    >
-                      <span>Details</span>
-                      {showAiDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                    </button>
-                  </dt>
-                  <dd className="text-slate-900 mt-0.5">
-                    {complaint.aiAnalysis?.predictedCategory || complaint.category} ·{' '}
-                    {complaint.aiAnalysis?.predictedUrgency || complaint.urgency} ·{' '}
-                    <span className="font-mono">
-                      {Math.round((complaint.aiAnalysis?.confidence || 0.92) * 100)}%
-                    </span>
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-xs text-slate-600">Location</dt>
-                  <dd className="text-slate-900 mt-0.5">{complaint.location?.address || 'Not specified'}</dd>
-                </div>
-
-                <div>
-                  <dt className="text-xs text-slate-600">Reference</dt>
-                  <dd className="font-mono text-slate-900 mt-0.5">
-                    {complaint.department?.code || '—'}
-                  </dd>
-                </div>
-              </dl>
-
-              {showAiDetails && (
-                <div className="pt-3 border-t border-slate-100 space-y-2 text-xs text-slate-700">
-                  {complaint.aiAnalysis?.detectedObjects?.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {complaint.aiAnalysis.detectedObjects.map((obj, oIdx) => (
-                        <span
-                          key={oIdx}
-                          className="px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-800 font-mono"
-                        >
-                          {obj.label} ({Math.round(obj.confidence * 100)}%)
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <span>No detected vision objects recorded.</span>
                   )}
                 </div>
               )}
             </section>
 
-            {/* 2. Evidence Gallery (only rendered when there is evidence) */}
+            {/* 2. Evidence: Only shown when citizen attached files (otherwise shown as "None" in Grievance metadata) */}
             {totalEvidence > 0 && (
-              <section className="bg-white rounded-lg border border-slate-200 p-4 space-y-3">
-                <h2 className="text-sm font-semibold text-slate-900">Citizen evidence</h2>
+              <section className="bg-white rounded-xl border border-slate-200 shadow-gov-card p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-[15px] font-semibold text-navy-900 inline-flex items-center gap-2">
+                    <Paperclip className="w-4 h-4 text-gov-700" />
+                    <span>Citizen Evidence</span>
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-full bg-gov-50 text-gov-800 text-xs font-mono font-semibold">
+                    {totalEvidence}
+                  </span>
+                </div>
+
                 {images.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5">
                     {images.map((img, idx) => (
                       <button
                         key={idx}
                         type="button"
                         onClick={() => setLightboxSrc(img)}
                         aria-label={`Open evidence photo ${idx + 1}`}
-                        className="w-20 h-20 rounded-lg border border-slate-200 overflow-hidden bg-slate-100 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        className="aspect-square rounded-lg border border-slate-200 overflow-hidden bg-slate-100 cursor-pointer focus:outline-none focus:ring-2 focus:ring-gov-600"
                       >
                         <AuthenticatedImage
                           src={img}
                           alt={`Citizen evidence ${idx + 1}`}
-                          className="w-full h-full object-cover hover:scale-105 transition-transform"
+                          className="w-full h-full object-cover hover:scale-105 transition-transform duration-150"
                         />
                       </button>
                     ))}
@@ -1012,117 +1088,205 @@ export default function StaffComplaintDetail() {
                   <AuthenticatedVideo key={idx} controls className="w-full max-h-56 rounded-lg border border-slate-200" src={vid} />
                 ))}
                 {audios.map((aud, idx) => (
-                  <AuthenticatedAudio key={idx} controls className="w-full h-9" src={aud} />
+                  <AuthenticatedAudio key={idx} controls className="w-full h-10" src={aud} />
                 ))}
               </section>
             )}
 
-            {/* 3. Activity */}
+            {/* 3. Who and where */}
+            <section
+              aria-label="Complainant and location"
+              className="bg-white rounded-xl border border-slate-200 shadow-gov-card p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-5 md:divide-x md:divide-slate-200"
+            >
+              <div className="min-w-0">
+                <ComplainantCard citizenDetails={complaint.citizenDetails} embedded />
+              </div>
+              <div className="min-w-0 md:pl-5">
+                <LocationCard location={complaint.location} complaintId={complaint.complaintId} embedded />
+              </div>
+            </section>
+
+            {/* 4. Repeat Issues: slim status row when empty; compact list when populated */}
+            {relatedComplaints.length === 0 ? (
+              <div className="rounded-xl border border-slate-200/80 bg-white/80 px-4 py-2.5 flex items-center gap-2 text-xs text-slate-600">
+                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span>No repeat complaints within 500 m · 90 days</span>
+              </div>
+            ) : (
+              <div className="px-1 space-y-1.5">
+                <h2 className="text-xs font-semibold text-slate-600">
+                  Repeat issues ({relatedComplaints.length})
+                </h2>
+                <div className="divide-y divide-slate-200/80 border-t border-b border-slate-200/80">
+                  {relatedComplaints.map((rel) => (
+                    <Link
+                      key={rel.complaintId}
+                      to={`/staff/complaints/${rel.complaintId}`}
+                      className="py-2 flex items-center justify-between gap-2 hover:bg-slate-100/70 rounded-lg px-1.5 -mx-1.5 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <span className="text-xs font-mono font-bold text-gov-700 block">
+                          {rel.complaintId}
+                        </span>
+                        <span className="text-xs text-slate-500 font-mono">
+                          {rel.distanceMeters}m • {new Date(rel.createdAt).toLocaleDateString('en-IN')}
+                        </span>
+                      </div>
+                      <StatusBadge status={rel.status} size="sm" />
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* 5. Activity Vertical Timeline */}
             <ActivityLog updates={complaint.progressUpdates} newEntryKeys={newEntryKeys} />
           </div>
 
-          {/* RIGHT COLUMN: Single sticky stack (order-1 on mobile for ActionPanel visibility) */}
-          <aside className="order-1 lg:order-2 space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-96px)] lg:overflow-y-auto">
+          {/* RIGHT COLUMN: Sticky ActionPanel only */}
+          <aside className="order-1 lg:order-2 lg:sticky lg:top-[calc(var(--case-header-h,56px)+16px)] lg:self-start">
             <ActionPanel
-              complaint={complaint}
-              activeTab={actionTab}
-              onTabChange={setActionTab}
-              progressNote={progressNote}
-              onProgressNoteChange={setProgressNote}
-              progressMediaFiles={progressMediaFiles}
-              onProgressMediaChange={setProgressMediaFiles}
-              onSubmitProgress={handleAddProgress}
-              addingProgress={addingProgress}
-              hasUnsavedDraft={Boolean(progressNote.trim())}
-              onClearDraft={() => {
-                setProgressNote('');
-                if (draftStorageKey) {
-                  try {
-                    localStorage.removeItem(draftStorageKey);
-                  } catch {}
-                }
-              }}
-              resolutionText={resolutionText}
-              onResolutionTextChange={setResolutionText}
-              resolutionFiles={resolutionFiles}
-              onResolutionFilesChange={setResolutionFiles}
-              onSubmitResolve={handleResolveComplaint}
-              resolving={resolving}
-              geoStatus={geoStatus}
-              geoMessage={geoMessage}
-              onRetryGeo={captureProofLocation}
-              proofLocation={proofLocation}
-            />
-
-            <ComplainantCard citizenDetails={complaint.citizenDetails} />
-
-            <LocationCard location={complaint.location} complaintId={complaint.complaintId} />
-
-            {/* Repeat Issues (one-line row when empty; expands when populated) */}
-            <div className="bg-white rounded-lg border border-slate-200 p-4">
-              {relatedComplaints.length === 0 ? (
-                <p className="text-xs text-slate-600">No repeat complaints nearby, 90 days</p>
-              ) : (
-                <div className="space-y-2">
-                  <h2 className="text-sm font-semibold text-slate-900">
-                    Repeat issues nearby ({relatedComplaints.length})
-                  </h2>
-                  <div className="divide-y divide-slate-100">
-                    {relatedComplaints.map((rel) => (
-                      <Link
-                        key={rel.complaintId}
-                        to={`/staff/complaints/${rel.complaintId}`}
-                        className="py-2 flex items-center justify-between gap-2 hover:bg-slate-50 rounded px-1 -mx-1"
-                      >
-                        <div className="min-w-0">
-                          <span className="text-xs font-mono font-bold text-blue-700 block">
-                            {rel.complaintId}
-                          </span>
-                          <span className="text-xs text-slate-500 font-mono">
-                            {rel.distanceMeters}m • {new Date(rel.createdAt).toLocaleDateString('en-IN')}
-                          </span>
-                        </div>
-                        <StatusBadge status={rel.status} size="sm" />
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+                complaint={complaint}
+                activeTab={actionTab}
+                onTabChange={setActionTab}
+                progressNote={progressNote}
+                onProgressNoteChange={(val) => {
+                  setProgressNote(val);
+                  setDraftSavedAt(val.trim() ? Date.now() : null);
+                }}
+                progressMediaFiles={progressMediaFiles}
+                onProgressMediaChange={setProgressMediaFiles}
+                onSubmitProgress={handleAddProgress}
+                addingProgress={addingProgress}
+                hasUnsavedDraft={Boolean(progressNote.trim())}
+                draftSavedAt={draftSavedAt}
+                onClearDraft={() => {
+                  setProgressNote('');
+                  setDraftSavedAt(null);
+                  if (draftStorageKey) {
+                    try {
+                      localStorage.removeItem(draftStorageKey);
+                    } catch {}
+                  }
+                }}
+                resolutionText={resolutionText}
+                onResolutionTextChange={setResolutionText}
+                resolutionFiles={resolutionFiles}
+                onResolutionFilesChange={setResolutionFiles}
+                onSubmitResolve={handleResolveComplaint}
+                resolving={resolving}
+                geoStatus={geoStatus}
+                geoMessage={geoMessage}
+                onRetryGeo={captureProofLocation}
+                proofLocation={proofLocation}
+                onReopenDisputed={() => setActionTab('update')}
+              />
           </aside>
         </div>
       </main>
 
       {/* Mobile Bottom Action Bar */}
       {!['Resolved', 'Closed'].includes(complaint.status) && (
-        <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 px-4 py-2 flex items-center gap-2 shadow-lg">
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 px-3 py-2 flex items-center gap-2 shadow-lg pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
             onClick={() => {
               setActionTab('update');
-              document.getElementById('action-panel-note')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              setMobileSheetOpen(true);
             }}
-            className="gov-btn-secondary text-xs min-h-[38px] flex-1 rounded-lg cursor-pointer"
+            className="gov-btn-secondary text-xs min-h-[44px] flex-1 rounded-lg cursor-pointer"
           >
-            Add note
+            Reply
           </button>
           <button
             type="button"
             onClick={() => {
               setActionTab('resolve');
-              document.getElementById('resolution-details')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              setMobileSheetOpen(true);
             }}
-            className="gov-btn-success text-xs min-h-[38px] flex-1 rounded-lg cursor-pointer"
+            className="gov-btn-success text-xs min-h-[44px] flex-1 rounded-lg cursor-pointer"
           >
-            Mark Resolved
+            Close the case
           </button>
         </div>
       )}
 
-      {/* Evidence Lightbox */}
+      {/* Mobile Bottom Sheet for ActionPanel (<lg) */}
+      {mobileSheetOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 bg-slate-950/50 flex items-end"
+          onClick={() => setMobileSheetOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Officer action sheet"
+        >
+          <div
+            className="w-full h-[90dvh] bg-white rounded-t-2xl flex flex-col overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="py-2 flex items-center justify-center relative border-b border-slate-100 shrink-0">
+              <span className="w-10 h-1 rounded-full bg-slate-300" aria-hidden="true" />
+              <button
+                type="button"
+                onClick={() => setMobileSheetOpen(false)}
+                aria-label="Close action panel"
+                className="absolute right-3 top-1.5 w-9 h-9 inline-flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0">
+              <ActionPanel
+                isSheet
+                complaint={complaint}
+                activeTab={actionTab}
+                onTabChange={setActionTab}
+                progressNote={progressNote}
+                onProgressNoteChange={(val) => {
+                  setProgressNote(val);
+                  setDraftSavedAt(val.trim() ? Date.now() : null);
+                }}
+                progressMediaFiles={progressMediaFiles}
+                onProgressMediaChange={setProgressMediaFiles}
+                onSubmitProgress={async (e, vis) => {
+                  await handleAddProgress(e, vis);
+                  setMobileSheetOpen(false);
+                }}
+                addingProgress={addingProgress}
+                hasUnsavedDraft={Boolean(progressNote.trim())}
+                draftSavedAt={draftSavedAt}
+                onClearDraft={() => {
+                  setProgressNote('');
+                  setDraftSavedAt(null);
+                  if (draftStorageKey) {
+                    try {
+                      localStorage.removeItem(draftStorageKey);
+                    } catch {}
+                  }
+                }}
+                resolutionText={resolutionText}
+                onResolutionTextChange={setResolutionText}
+                resolutionFiles={resolutionFiles}
+                onResolutionFilesChange={setResolutionFiles}
+                onSubmitResolve={async (e) => {
+                  await handleResolveComplaint(e);
+                  setMobileSheetOpen(false);
+                }}
+                resolving={resolving}
+                geoStatus={geoStatus}
+                geoMessage={geoMessage}
+                onRetryGeo={captureProofLocation}
+                proofLocation={proofLocation}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Evidence Lightbox with Keyboard Arrows & Esc */}
       {lightboxSrc && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-4"
           onClick={() => setLightboxSrc(null)}
           role="dialog"
           aria-modal="true"
@@ -1132,11 +1296,39 @@ export default function StaffComplaintDetail() {
             type="button"
             onClick={() => setLightboxSrc(null)}
             aria-label="Close preview"
-            className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white inline-flex items-center justify-center cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
-          <div className="max-w-4xl max-h-[85vh] overflow-hidden rounded-lg" onClick={(e) => e.stopPropagation()}>
+          {allLightboxImages.length > 1 && (
+            <>
+              <button
+                type="button"
+                aria-label="Previous image"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const prev = allLightboxImages[(lightboxIdx - 1 + allLightboxImages.length) % allLightboxImages.length];
+                  setLightboxSrc(prev);
+                }}
+                className="absolute left-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white inline-flex items-center justify-center cursor-pointer"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Next image"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const next = allLightboxImages[(lightboxIdx + 1) % allLightboxImages.length];
+                  setLightboxSrc(next);
+                }}
+                className="absolute right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white inline-flex items-center justify-center cursor-pointer"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            </>
+          )}
+          <div className="max-w-4xl max-h-[85vh] overflow-hidden rounded-xl" onClick={(e) => e.stopPropagation()}>
             <AuthenticatedImage
               src={lightboxSrc}
               alt="Full evidence preview"
