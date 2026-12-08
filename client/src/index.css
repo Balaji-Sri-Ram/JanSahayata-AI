@@ -560,6 +560,7 @@ span.skiptranslate {
   }
 }
 
+
 @keyframes otp-shake {
   0%, 100% { transform: translateX(0); }
   15%, 45%, 75% { transform: translateX(-8px); }
@@ -576,6 +577,204 @@ span.skiptranslate {
     animation: none;
   }
 }
+
+=======
+/* =========================================================
+   Ashoka Lion Capital Sequential Assembly Loader Animations
+   ========================================================= */
+@keyframes ashokaCylinderIn {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scaleX(0.35) scaleY(0.88);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-1px) scaleX(1.02) scaleY(1);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scaleX(1) scaleY(1);
+  }
+}
+
+@keyframes ashokaLionBackIn {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.84);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-1.5px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ashokaLionLeftIn {
+  0% {
+    opacity: 0;
+    transform: translate(-18px, -12px) rotate(-14deg) scale(0.84);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(1.5px, 1px) rotate(1.5deg) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes ashokaLionRightIn {
+  0% {
+    opacity: 0;
+    transform: translate(18px, -12px) rotate(14deg) scale(0.84);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-1.5px, 1px) rotate(-1.5deg) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes ashokaLionFrontIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.86);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(1.5px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ashokaRegalPulse {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+    filter: drop-shadow(0 6px 14px rgba(27, 47, 122, 0.14));
+  }
+  50% {
+    transform: translateY(-2px) scale(1.015);
+    filter: drop-shadow(0 10px 18px rgba(27, 47, 122, 0.22));
+  }
+}
+
+@keyframes ashokaChakraSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ashoka-emblem-stage {
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: ashokaRegalPulse 2.8s ease-in-out 1.55s infinite;
+}
+
+.ashoka-cylinder {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  opacity: 0;
+  animation: ashokaCylinderIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.02s forwards;
+}
+
+.ashoka-lion-back {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  opacity: 0;
+  animation: ashokaLionBackIn 0.40s cubic-bezier(0.22, 1, 0.36, 1) 0.30s forwards;
+}
+
+.ashoka-lion-left {
+  transform-box: fill-box;
+  transform-origin: right bottom;
+  opacity: 0;
+  animation: ashokaLionLeftIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.56s forwards;
+}
+
+.ashoka-lion-right {
+  transform-box: fill-box;
+  transform-origin: left bottom;
+  opacity: 0;
+  animation: ashokaLionRightIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.82s forwards;
+}
+
+.ashoka-lion-front {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  opacity: 0;
+  animation: ashokaLionFrontIn 0.44s cubic-bezier(0.22, 1, 0.36, 1) 1.08s forwards;
+}
+
+.ashoka-chakra-spokes {
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: ashokaChakraSpin 22s linear 1.5s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ashoka-emblem-stage,
+  .ashoka-cylinder,
+  .ashoka-lion-back,
+  .ashoka-lion-left,
+  .ashoka-lion-right,
+  .ashoka-lion-front,
+  .ashoka-chakra-spokes,
+  .ashoka-brand-letter,
+  .ashoka-brand-rule {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+@keyframes ashokaLetterRise {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ashokaRuleExpand {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+.ashoka-brand-letter {
+  display: inline-block;
+  opacity: 0;
+  animation: ashokaLetterRise 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ashoka-brand-rule {
+  transform-origin: center center;
+  opacity: 0;
+  transform: scaleX(0);
+  animation: ashokaRuleExpand 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.75s forwards;
+}
+
 
 
 

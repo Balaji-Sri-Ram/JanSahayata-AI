@@ -1375,12 +1375,6 @@ export default function ReportProblem() {
                       <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
                         Structured Problem Statement
                       </label>
-                      {aiAnalysis?.provider && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-[#0b2545] border border-blue-200 text-[10px] font-semibold">
-                          <Sparkles className="w-2.5 h-2.5" />
-                          <span>{aiAnalysis.provider}</span>
-                        </span>
-                      )}
                     </div>
                     <div className="flex items-center gap-3">
                       <button
