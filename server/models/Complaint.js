@@ -264,6 +264,26 @@ ComplaintSchema.statics.generateComplaintId = async function (deptCode = 'JNS') 
   const currentYear = new Date().getFullYear();
   const prefix = deptCode || 'JNS';
   const counterKey = `complaint:${prefix}:${currentYear}`;
+
+  const latest = await this.findOne({
+    complaintId: new RegExp(`^${prefix}-${currentYear}-\\d+$`)
+  })
+    .sort({ complaintId: -1 })
+    .select('complaintId')
+    .lean();
+
+  const maxExisting = latest?.complaintId
+    ? parseInt(latest.complaintId.split('-').pop(), 10) || 0
+    : 0;
+
+  if (maxExisting > 0) {
+    await Counter.findOneAndUpdate(
+      { _id: counterKey },
+      { $max: { seq: maxExisting } },
+      { upsert: true }
+    );
+  }
+
   const counter = await Counter.findOneAndUpdate(
     { _id: counterKey },
     { $inc: { seq: 1 } },

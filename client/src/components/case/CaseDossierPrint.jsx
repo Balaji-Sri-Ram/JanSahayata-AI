@@ -1,6 +1,7 @@
 import React from 'react';
 import EmblemLogo from '../EmblemLogo';
 import { useAuth } from '../../context/AuthContext';
+import { generateQrMatrix } from '../../utils/qrCode';
 
 const DOSSIER_STAGES = [
   'Submitted',
@@ -254,6 +255,14 @@ export default function CaseDossierPrint({ complaint }) {
     rawStatement.trim() !== String(complaint.description || '').trim();
 
   const activeStageIdx = getStageIndex(complaint.status);
+  const trackingUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/complaint/${complaint.complaintId}`
+      : `http://localhost:5173/complaint/${complaint.complaintId}`;
+  let qrMatrix = null;
+  try {
+    qrMatrix = generateQrMatrix(trackingUrl);
+  } catch {}
 
   return (
     <article className="hidden print:flex print:flex-col print:justify-between print:min-h-[277mm] bg-white text-slate-900 text-[10.5px] leading-snug">
@@ -284,19 +293,63 @@ export default function CaseDossierPrint({ complaint }) {
           </div>
         </div>
 
-        <div className="border border-[#0b2545]/30 bg-slate-50 rounded-md px-2.5 py-1.5 text-right shrink-0">
-          <div className="text-[8.5px] font-bold uppercase tracking-wider text-slate-500">
-            Grievance Reference No.
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div className="border border-[#0b2545]/30 bg-slate-50 rounded-md px-2.5 py-1.5 text-right shrink-0">
+            <div className="text-[8.5px] font-bold uppercase tracking-wider text-slate-500">
+              Grievance Reference No.
+            </div>
+            <div className="text-[13px] font-mono font-bold text-[#0b2545]">
+              {complaint.complaintId}
+            </div>
+            <div className="mt-0.5 inline-flex items-center gap-1.5 text-[9.5px]">
+              <span className="px-1.5 py-0.5 rounded bg-[#0b2545] text-white font-semibold">
+                {complaint.status}
+              </span>
+              <span className="text-slate-600">· {printedAt}</span>
+            </div>
           </div>
-          <div className="text-[13px] font-mono font-bold text-[#0b2545]">
-            {complaint.complaintId}
-          </div>
-          <div className="mt-0.5 inline-flex items-center gap-1.5 text-[9.5px]">
-            <span className="px-1.5 py-0.5 rounded bg-[#0b2545] text-white font-semibold">
-              {complaint.status}
-            </span>
-            <span className="text-slate-600">· {printedAt}</span>
-          </div>
+          {qrMatrix && (
+            <div className="border border-slate-300 rounded p-1 bg-white shrink-0">
+              <svg
+                viewBox={`0 0 ${qrMatrix.length + 2} ${qrMatrix.length + 2}`}
+                className="w-12 h-12"
+                aria-label={`QR code for ${complaint.complaintId}`}
+              >
+                <defs>
+                  <filter id="dossier-qr-emblem-navy" x="-25%" y="-25%" width="150%" height="150%" colorInterpolationFilters="sRGB">
+                    <feColorMatrix
+                      type="matrix"
+                      in="SourceGraphic"
+                      result="navyEmblem"
+                      values="0 0 0 0 0.043  0 0 0 0 0.145  0 0 0 0 0.271  0.45 1.45 0.15 0 -0.58"
+                    />
+                    <feMorphology in="navyEmblem" operator="dilate" radius="0.75" result="dilated" />
+                    <feFlood floodColor="#ffffff" result="whiteFill" />
+                    <feComposite in="whiteFill" in2="dilated" operator="in" result="whiteHalo" />
+                    <feMerge>
+                      <feMergeNode in="whiteHalo" />
+                      <feMergeNode in="navyEmblem" />
+                    </feMerge>
+                  </filter>
+                </defs>
+                <rect width={qrMatrix.length + 2} height={qrMatrix.length + 2} fill="#ffffff" />
+                {qrMatrix.map((row, r) =>
+                  row.map((dark, c) =>
+                    dark ? <rect key={`${r}-${c}`} x={c + 1} y={r + 1} width={1} height={1} fill="#0b2545" /> : null
+                  )
+                )}
+                <image
+                  href="/emblem.jpg"
+                  x={(qrMatrix.length + 2) / 2 - (qrMatrix.length * 0.34) / 2}
+                  y={(qrMatrix.length + 2) / 2 - (qrMatrix.length * 0.34) / 2}
+                  width={qrMatrix.length * 0.34}
+                  height={qrMatrix.length * 0.34}
+                  filter="url(#dossier-qr-emblem-navy)"
+                  preserveAspectRatio="xMidYMid meet"
+                />
+              </svg>
+            </div>
+          )}
         </div>
       </div>
 

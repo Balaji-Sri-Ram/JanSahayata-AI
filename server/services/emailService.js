@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { generateQrMatrix } from '../utils/qrCode.js';
 
 /**
  * Configure Nodemailer Transporter
@@ -1408,6 +1409,261 @@ Government of India • Ministry of Personnel, Public Grievances & Pensions`;
 };
 
 /**
+ * Build an official Government of India / JanSahayata 1-page PDF receipt buffer (pure Node, zero dependencies).
+ */
+function buildComplaintReceiptPdfBuffer({
+  complaintId,
+  recipientName,
+  recipientEmail,
+  departmentName,
+  category,
+  urgency,
+  address,
+  description,
+  trackingUrl
+}) {
+  const esc = (val = '') =>
+    String(val)
+      .replace(/[^\x20-\x7E]/g, ' ')
+      .replace(/\\/g, '\\\\')
+      .replace(/\(/g, '\\(')
+      .replace(/\)/g, '\\)');
+
+  const wrap = (text = '', maxLen = 78) => {
+    const words = String(text || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      if ((cur ? cur.length + 1 : 0) + w.length <= maxLen) {
+        cur = cur ? `${cur} ${w}` : w;
+      } else {
+        if (cur) lines.push(cur);
+        cur = w.length > maxLen ? `${w.slice(0, maxLen - 3)}...` : w;
+      }
+    }
+    if (cur) lines.push(cur);
+    return lines.length ? lines : ['-'];
+  };
+
+  const issuedAt = new Date().toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit'
+  });
+
+  const ops = [];
+  const textLine = (font, size, x, y, str, rgb = '0.07 0.11 0.18') => {
+    ops.push(`${rgb} rg BT /${font} ${size} Tf 1 0 0 1 ${x} ${y} Tm (${esc(str)}) Tj ET`);
+  };
+  const rectFill = (x, y, w, h, rgb) => {
+    ops.push(`${rgb} rg ${x} ${y} ${w} ${h} re f`);
+  };
+  const rectStroke = (x, y, w, h, rgb = '0.78 0.82 0.88', lw = 0.75) => {
+    ops.push(`${rgb} RG ${lw} w ${x} ${y} ${w} ${h} re S`);
+  };
+  const drawCircle = (cx, cy, r, rgb = '0.12 0.23 0.54', lw = 1.2) => {
+    const k = 0.55228475 * r;
+    ops.push(
+      `${rgb} RG ${lw} w ${cx + r} ${cy} m ` +
+        `${cx + r} ${cy + k} ${cx + k} ${cy + r} ${cx} ${cy + r} c ` +
+        `${cx - k} ${cy + r} ${cx - r} ${cy + k} ${cx - r} ${cy} c ` +
+        `${cx - r} ${cy - k} ${cx - k} ${cy - r} ${cx} ${cy - r} c ` +
+        `${cx + k} ${cy - r} ${cx + r} ${cy - k} ${cx + r} ${cy} c S`
+    );
+  };
+
+  // Outer official document border
+  rectStroke(28, 28, 539, 788, '0.72 0.77 0.84', 1);
+
+  // Tricolor top bar
+  rectFill(28, 811, 180, 5, '1.0 0.40 0.12');
+  rectFill(208, 811, 179, 5, '0.96 0.97 0.99');
+  rectFill(387, 811, 180, 5, '0.02 0.42 0.22');
+
+  // Official Navy Letterhead Banner
+  rectFill(28, 742, 539, 69, '0.043 0.145 0.271');
+  // Emblem badge circle on left
+  rectFill(42, 756, 40, 40, '0.09 0.23 0.42');
+  drawCircle(62, 776, 16, '0.96 0.72 0.25', 1.2);
+  drawCircle(62, 776, 11, '0.96 0.72 0.25', 0.7);
+  textLine('F2', 8.5, 53, 773, 'GOI', '0.96 0.72 0.25');
+
+  textLine('F2', 8.5, 94, 791, 'GOVERNMENT OF INDIA  |  MINISTRY OF PERSONNEL, PUBLIC GRIEVANCES & PENSIONS', '0.82 0.88 0.96');
+  textLine('F2', 15, 94, 770, 'JanSahayata - Official Grievance Registration Receipt', '1 1 1');
+  textLine('F1', 8.5, 94, 753, 'Centralized Public Grievance Redress & Monitoring System (DARPG)', '0.96 0.72 0.25');
+
+  // Tracking ID + Status Strip
+  rectFill(40, 676, 515, 54, '0.96 0.97 0.99');
+  rectStroke(40, 676, 515, 54, '0.043 0.145 0.271', 1);
+  textLine('F2', 8.5, 52, 714, 'OFFICIAL GRIEVANCE REFERENCE ID', '0.35 0.42 0.52');
+  textLine('F2', 19, 52, 690, complaintId || '-', '0.043 0.145 0.271');
+
+  // Status & Priority pills on right of strip
+  rectFill(345, 696, 110, 20, '0.90 0.97 0.92');
+  rectStroke(345, 696, 110, 20, '0.02 0.42 0.22', 0.8);
+  textLine('F2', 8.5, 357, 703, 'STATUS: SUBMITTED', '0.02 0.42 0.22');
+
+  rectFill(463, 696, 80, 20, '0.99 0.95 0.88');
+  rectStroke(463, 696, 80, 20, '0.85 0.45 0.05', 0.8);
+  textLine('F2', 8.5, 471, 703, `URGENCY: ${String(urgency || 'MEDIUM').toUpperCase().slice(0, 8)}`, '0.70 0.32 0.02');
+
+  textLine('F1', 8.5, 345, 684, `Issued On: ${issuedAt}`, '0.35 0.42 0.52');
+
+  // Section 1: Case & Complainant Particulars (full bordered grid)
+  rectFill(40, 646, 515, 18, '0.92 0.94 0.97');
+  rectStroke(40, 646, 515, 18, '0.75 0.80 0.87', 0.8);
+  textLine('F2', 9, 48, 652, '1. CASE & COMPLAINANT PARTICULARS', '0.043 0.145 0.271');
+
+  const rows = [
+    ['Complainant Name', recipientName || 'Citizen'],
+    ['Registered Email', recipientEmail || '-'],
+    ['Assigned Department', departmentName || 'Public Department'],
+    ['Grievance Category', category || 'Civic Issue'],
+    ['Urgency Level', urgency || 'Medium'],
+    ['Incident Location', address || 'Specified Location']
+  ];
+  let y = 646;
+  for (const [label, val] of rows) {
+    const rowH = 22;
+    y -= rowH;
+    rectFill(40, y, 155, rowH, '0.97 0.98 0.99');
+    rectStroke(40, y, 155, rowH, '0.80 0.84 0.89', 0.6);
+    rectStroke(195, y, 360, rowH, '0.80 0.84 0.89', 0.6);
+    textLine('F2', 9.5, 48, y + 7, label, '0.30 0.37 0.47');
+    textLine('F1', 9.5, 204, y + 7, wrap(val, 58)[0], '0.07 0.11 0.18');
+  }
+
+  // Section 2: Registered Grievance Statement
+  y -= 14;
+  rectFill(40, y - 18, 515, 18, '0.92 0.94 0.97');
+  rectStroke(40, y - 18, 515, 18, '0.75 0.80 0.87', 0.8);
+  textLine('F2', 9, 48, y - 12, '2. REGISTERED GRIEVANCE STATEMENT', '0.043 0.145 0.271');
+
+  const descLines = wrap(description || 'Registered civic grievance', 82).slice(0, 7);
+  const descBoxH = Math.max(72, descLines.length * 14 + 22);
+  y -= 18 + descBoxH;
+  rectStroke(40, y, 515, descBoxH, '0.80 0.84 0.89', 0.8);
+  let textY = y + descBoxH - 18;
+  for (const line of descLines) {
+    textLine('F1', 9.5, 50, textY, line, '0.12 0.16 0.24');
+    textY -= 14;
+  }
+
+  // Section 3: Redressal Workflow & Live Tracking
+  y -= 14;
+  rectFill(40, y - 18, 515, 18, '0.92 0.94 0.97');
+  rectStroke(40, y - 18, 515, 18, '0.75 0.80 0.87', 0.8);
+  textLine('F2', 9, 48, y - 12, '3. REDRESSAL PROCESS & 24x7 LIVE TRACKING', '0.043 0.145 0.271');
+
+  const trackBoxH = 92;
+  y -= 18 + trackBoxH;
+  rectStroke(40, y, 515, trackBoxH, '0.80 0.84 0.89', 0.8);
+  textLine('F2', 9, 50, y + 72, 'Redressal Stages:', '0.25 0.32 0.42');
+  textLine('F1', 9, 145, y + 72, '1. Registered & Routed  ->  2. Officer Review  ->  3. Field Action  ->  4. Citizen Verification', '0.15 0.20 0.28');
+  textLine('F1', 8.5, 50, y + 54, 'Please retain your Grievance Reference ID for future correspondence and status updates.', '0.35 0.42 0.52');
+
+  rectFill(50, y + 12, 412, 32, '0.94 0.97 1.0');
+  rectStroke(50, y + 12, 412, 32, '0.68 0.79 0.92', 0.8);
+  textLine('F2', 8.5, 60, y + 31, 'LIVE TRACKING LINK (Open in any browser):', '0.043 0.145 0.271');
+  textLine('F1', 8.5, 60, y + 18, trackingUrl || '', '0.08 0.30 0.70');
+
+  // Scannable QR Code on right side of Section 3
+  try {
+    const qrMatrix = generateQrMatrix(trackingUrl || `http://localhost:5173/complaint/${complaintId}`);
+    const qrDim = qrMatrix.length;
+    const qrBoxSize = 60;
+    const mod = qrBoxSize / qrDim;
+    const qrX = 478;
+    const qrY = y + 8;
+    rectFill(qrX - 3, qrY - 3, qrBoxSize + 6, qrBoxSize + 6, '1 1 1');
+    rectStroke(qrX - 3, qrY - 3, qrBoxSize + 6, qrBoxSize + 6, '0.75 0.80 0.87', 0.6);
+    for (let r = 0; r < qrDim; r += 1) {
+      for (let c = 0; c < qrDim; c += 1) {
+        if (qrMatrix[r][c]) {
+          const rx = (qrX + c * mod).toFixed(2);
+          const ry = (qrY + (qrDim - 1 - r) * mod).toFixed(2);
+          const ms = mod.toFixed(2);
+          ops.push(`0.043 0.145 0.271 rg ${rx} ${ry} ${ms} ${ms} re f`);
+        }
+      }
+    }
+    textLine('F2', 6.2, qrX + 8, qrY - 10, 'SCAN TO TRACK', '0.30 0.37 0.47');
+  } catch {}
+
+  // Section 4: Citizen Charter & Important Instructions (fills lower page cleanly)
+  y -= 12;
+  rectFill(40, y - 18, 515, 18, '0.92 0.94 0.97');
+  rectStroke(40, y - 18, 515, 18, '0.75 0.80 0.87', 0.8);
+  textLine('F2', 9, 48, y - 12, '4. CITIZEN CHARTER, SLA & IMPORTANT INSTRUCTIONS', '0.043 0.145 0.271');
+
+  const charterBottom = 152;
+  const charterTop = y - 18;
+  const charterH = Math.max(82, charterTop - charterBottom);
+  rectStroke(40, charterBottom, 515, charterH, '0.80 0.84 0.89', 0.8);
+
+  let cy = charterTop - 16;
+  const bullets = [
+    ['1. SLA & Escalation:', 'Your grievance is monitored against departmental SLA timelines and auto-escalates if delayed.'],
+    ['2. Live Updates:', 'All field inspections, officer remarks, and status transitions appear live on your tracking page.'],
+    ['3. Citizen Verification:', 'After resolution, you may verify & rate the work or raise a dispute to reopen the case.'],
+    ['4. Official Support:', 'Quote your Reference ID on 1800-11-4000 (24x7 Toll-Free) for any follow-up assistance.']
+  ];
+  for (const [bTitle, bText] of bullets) {
+    textLine('F2', 8.8, 50, cy, bTitle, '0.043 0.145 0.271');
+    textLine('F1', 8.8, 158, cy, bText, '0.20 0.25 0.35');
+    cy -= 17;
+  }
+
+  // Official Stamp / Seal at bottom-right + Official Footer
+  const sealCx = 492;
+  const sealCy = 104;
+  drawCircle(sealCx, sealCy, 36, '0.12 0.23 0.54', 1.5);
+  drawCircle(sealCx, sealCy, 31, '0.12 0.23 0.54', 0.7);
+  textLine('F2', 6.2, sealCx - 24, sealCy + 16, 'GOVT. OF INDIA', '0.12 0.23 0.54');
+  textLine('F2', 5.8, sealCx - 22, sealCy + 7, 'DARPG PORTAL', '0.12 0.23 0.54');
+  ops.push(`0.12 0.23 0.54 RG 0.6 w ${sealCx - 25} ${sealCy + 3} m ${sealCx + 25} ${sealCy + 3} l S`);
+  textLine('F2', 6.8, sealCx - 25, sealCy - 7, 'JANSAHAYATA', '0.12 0.23 0.54');
+  ops.push(`0.12 0.23 0.54 RG 0.6 w ${sealCx - 25} ${sealCy - 12} m ${sealCx + 25} ${sealCy - 12} l S`);
+  textLine('F2', 6, sealCx - 19, sealCy - 21, 'E-VERIFIED', '0.02 0.42 0.22');
+
+  // Authenticity note on bottom-left beside seal
+  textLine('F2', 8.5, 40, 114, 'AUTHENTICITY & DIGITAL ACKNOWLEDGEMENT', '0.043 0.145 0.271');
+  textLine('F1', 8.2, 40, 100, 'This receipt is electronically generated by the JanSahayata Grievance Portal (DARPG).', '0.32 0.38 0.48');
+  textLine('F1', 8.2, 40, 88, 'No physical signature is required. Verify live status anytime using the Reference ID above.', '0.32 0.38 0.48');
+
+  // Footer
+  ops.push('0.80 0.84 0.89 RG 0.8 w 40 62 m 555 62 l S');
+  textLine('F2', 8.5, 40, 48, 'Government of India - Centralized Public Grievance Redress & Monitoring System (CPGRAMS)', '0.20 0.25 0.35');
+  textLine('F1', 8, 40, 36, `National Toll-Free Helpline: 1800-11-4000  |  System-Generated Official Receipt  |  Ref: ${complaintId || '-'}`, '0.40 0.45 0.55');
+
+  const streamContent = ops.join('\n');
+  const objs = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n',
+    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
+    `6 0 obj\n<< /Length ${Buffer.byteLength(streamContent, 'utf8')} >>\nstream\n${streamContent}\nendstream\nendobj\n`
+  ];
+
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (const obj of objs) {
+    offsets.push(Buffer.byteLength(pdf, 'utf8'));
+    pdf += obj;
+  }
+  const xrefOffset = Buffer.byteLength(pdf, 'utf8');
+  pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objs.length; i += 1) {
+    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.from(pdf, 'utf8');
+}
+
+/**
  * Send Grievance Lodging Confirmation Email with Tracking ID & Direct Link
  */
 export const sendComplaintConfirmationEmail = async ({
@@ -1516,6 +1772,10 @@ export const sendComplaintConfirmationEmail = async ({
         <a href="${trackingUrl}" class="btn-track">Track Grievance Live (24x7) →</a>
       </div>
 
+      <p style="font-size: 12px; color: #046a38; font-weight: 600; text-align: center; margin-bottom: 10px;">
+        Official PDF receipt attached: JanSahayata-${complaintId}.pdf
+      </p>
+
       <p style="font-size: 12px; color: #64748b; text-align: center; margin-bottom: 0;">
         Or paste this URL in any browser: <br>
         <a href="${trackingUrl}" style="color: #2563eb; word-break: break-all;">${trackingUrl}</a>
@@ -1545,13 +1805,32 @@ ${trackingUrl}
 Government of India • JanSahayata (CPGRAMS)
 Toll Free: 1800-11-4000`;
 
+    const pdfBuffer = buildComplaintReceiptPdfBuffer({
+      complaintId,
+      recipientName: cleanRecipientName,
+      recipientEmail,
+      departmentName,
+      category,
+      urgency,
+      address,
+      description,
+      trackingUrl
+    });
+
     const mailOptions = {
       from: sender,
       to: recipientEmail,
       replyTo: gmailUser || sender,
       subject: `JanSahayata Grievance Registered: ${complaintId} (${category})`,
       text: plainText,
-      html: htmlContent
+      html: htmlContent,
+      attachments: [
+        {
+          filename: `JanSahayata-${complaintId}.pdf`,
+          content: pdfBuffer,
+          contentType: 'application/pdf'
+        }
+      ]
     };
 
     const hasGmailConfig = Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);

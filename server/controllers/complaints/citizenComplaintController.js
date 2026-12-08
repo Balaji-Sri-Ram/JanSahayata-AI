@@ -588,10 +588,24 @@ export const sendComplaintTrackingEmail = async (req, res) => {
       });
     }
 
-    if (!canAccessComplaint(complaint, req.user)) {
-      return res.status(403).json({
+    const normalizedTargetEmail = email.trim().toLowerCase();
+    const complaintOwnerEmail = (complaint.citizenDetails?.email || '').trim().toLowerCase();
+
+    if (req.user) {
+      if (!canAccessComplaint(complaint, req.user)) {
+        return res.status(403).json({
+          success: false,
+          message: 'Forbidden: You are not authorized to send tracking emails for this complaint.'
+        });
+      }
+    } else if (
+      complaint.citizenId !== 'CITIZEN-GUEST' ||
+      !complaintOwnerEmail ||
+      complaintOwnerEmail !== normalizedTargetEmail
+    ) {
+      return res.status(401).json({
         success: false,
-        message: 'Forbidden: You are not authorized to send tracking emails for this complaint.'
+        message: 'Authentication required to send tracking email to a different address.'
       });
     }
 
@@ -984,6 +998,8 @@ export const getNearbyComplaints = async (req, res) => {
 
       otherMatches.push({
         complaintId: c.complaintId,
+        title: c.generatedProblemStatement || (c.description || '').slice(0, 100),
+        address: c.location?.address || '',
         category: c.category,
         department: c.department,
         urgency: c.urgency,
@@ -1061,6 +1077,112 @@ export const supportComplaint = async (req, res) => {
     });
   } catch (error) {
     console.error('[supportComplaint Error]', error);
+    return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
+  }
+};
+
+// GET /api/complaints/notifications
+export const getNotifications = async (req, res) => {
+  try {
+    const user = req.user;
+    if (!user) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
+
+    const notifications = [];
+    const now = new Date();
+
+    if (user.role === 'CITIZEN') {
+      const orConditions = [{ citizenId: String(user._id) }];
+      if (user.email) {
+        orConditions.push({ 'citizenDetails.email': user.email.toLowerCase() });
+      }
+      const myComplaints = await Complaint.find({ $or: orConditions })
+        .sort({ updatedAt: -1 })
+        .limit(15)
+        .select('complaintId status category department progressUpdates updatedAt slaDueAt')
+        .lean();
+
+      for (const c of myComplaints) {
+        const updates = [...(c.progressUpdates || [])].filter((u) => u.visibility !== 'internal');
+        const latest = updates[updates.length - 1];
+        const type =
+          c.status === 'Awaiting Citizen'
+            ? 'info_request'
+            : c.status === 'Resolved'
+              ? 'resolved'
+              : c.status === 'Escalated'
+                ? 'escalated'
+                : 'update';
+        const title =
+          c.status === 'Awaiting Citizen'
+            ? `Action Needed: ${c.complaintId}`
+            : c.status === 'Resolved'
+              ? `Ready to Verify: ${c.complaintId}`
+              : `${c.complaintId} · ${c.status}`;
+
+        notifications.push({
+          id: `${c.complaintId}-${latest?.timestamp || c.updatedAt}`,
+          complaintId: c.complaintId,
+          type,
+          title,
+          message: latest?.message || `${c.category || 'Grievance'} status updated to ${c.status}.`,
+          timestamp: latest?.timestamp || c.updatedAt,
+          link: `/complaint/${c.complaintId}`
+        });
+      }
+    } else {
+      const filter = {};
+      if (user.role === 'EMPLOYEE' && user.department?.id) {
+        filter['department.id'] = user.department.id;
+      }
+
+      const relevant = await Complaint.find({
+        ...filter,
+        status: { $nin: ['Closed'] }
+      })
+        .sort({ updatedAt: -1 })
+        .limit(20)
+        .select('complaintId status urgency category department slaDueAt updatedAt createdAt')
+        .lean();
+
+      for (const c of relevant) {
+        const isBreached = c.slaDueAt && new Date(c.slaDueAt) < now && c.status !== 'Resolved';
+        const type = isBreached
+          ? 'sla_breach'
+          : c.status === 'Escalated'
+            ? 'escalated'
+            : c.status === 'Disputed'
+              ? 'disputed'
+              : 'update';
+        const title = isBreached
+          ? `SLA Breached: ${c.complaintId}`
+          : c.status === 'Escalated'
+            ? `Escalated Case: ${c.complaintId}`
+            : c.status === 'Disputed'
+              ? `Citizen Disputed: ${c.complaintId}`
+              : `${c.complaintId} · ${c.status}`;
+
+        notifications.push({
+          id: `${c.complaintId}-${c.updatedAt}-${c.status}`,
+          complaintId: c.complaintId,
+          type,
+          title,
+          message: `${c.category || 'Grievance'} (${c.urgency || 'Medium'}) — ${c.department?.name || 'Department'}`,
+          timestamp: c.updatedAt || c.createdAt,
+          link: `/staff/complaints/${c.complaintId}`
+        });
+      }
+    }
+
+    notifications.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+    return res.status(200).json({
+      success: true,
+      data: notifications.slice(0, 15)
+    });
+  } catch (error) {
+    console.error('[getNotifications Error]', error);
     return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
   }
 };

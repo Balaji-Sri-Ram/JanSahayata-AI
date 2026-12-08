@@ -7,10 +7,13 @@ import {
   ArrowRight, 
   Building2, 
   AlertCircle,
-  Filter
+  Filter,
+  Download,
+  CheckSquare
 } from 'lucide-react';
 import { staffApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
 import SlaBadge from '../../components/SlaBadge';
@@ -20,7 +23,10 @@ const STATUS_TABS = ['All', 'Submitted', 'Under Review', 'Accepted', 'In Progres
 
 export default function StaffComplaints() {
   const { user } = useAuth();
+  const toast = useToast();
   const [complaints, setComplaints] = useState([]);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkUpdating, setBulkUpdating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshCountdown, setRefreshCountdown] = useState(0);
@@ -38,7 +44,73 @@ export default function StaffComplaints() {
 
   useEffect(() => {
     setPage(1);
+    setSelectedIds([]);
   }, [statusFilter, urgencyFilter, sortBy, searchQuery]);
+
+  const toggleSelectAll = () => {
+    if (selectedIds.length === complaints.length && complaints.length > 0) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(complaints.map((c) => c.complaintId));
+    }
+  };
+
+  const toggleSelectOne = (complaintId) => {
+    setSelectedIds((prev) =>
+      prev.includes(complaintId) ? prev.filter((id) => id !== complaintId) : [...prev, complaintId]
+    );
+  };
+
+  const exportRowsToCsv = (rows) => {
+    if (!rows || rows.length === 0) return;
+    const headers = ['Complaint ID', 'Category', 'Status', 'Urgency', 'Location', 'Submitted Date', 'Description'];
+    const csvLines = [
+      headers.join(','),
+      ...rows.map((c) =>
+        [
+          c.complaintId,
+          c.category || '',
+          c.status || '',
+          c.urgency || '',
+          c.location?.address || '',
+          c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-IN') : '',
+          c.generatedProblemStatement || c.description || ''
+        ]
+          .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
+          .join(',')
+      )
+    ];
+    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `JanSahayata-Queue-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${rows.length} complaint(s) to CSV.`, { title: 'CSV Exported' });
+  };
+
+  const handleBulkStatusUpdate = async (newStatus) => {
+    if (selectedIds.length === 0 || bulkUpdating) return;
+    setBulkUpdating(true);
+    try {
+      const results = await Promise.allSettled(
+        selectedIds.map((cid) => staffApi.updateStatus(cid, newStatus))
+      );
+      const succeeded = results.filter((r) => r.status === 'fulfilled').length;
+      const failed = results.length - succeeded;
+      if (succeeded > 0) {
+        toast.success(`Updated ${succeeded} complaint(s) to ${newStatus}.`, { title: 'Bulk Action Complete' });
+      }
+      if (failed > 0) {
+        toast.warning(`${failed} complaint(s) could not transition to ${newStatus}.`, { title: 'Partial Update' });
+      }
+      setSelectedIds([]);
+      await fetchComplaints(true);
+    } finally {
+      setBulkUpdating(false);
+    }
+  };
 
   useEffect(() => {
     fetchComplaints();
@@ -213,6 +285,16 @@ export default function StaffComplaints() {
               <option value="createdAt">Newest first</option>
               <option value="overdue">Overdue first</option>
             </select>
+            <button
+              type="button"
+              onClick={() => exportRowsToCsv(complaints)}
+              disabled={complaints.length === 0}
+              className="gov-btn-secondary text-xs py-1 px-2.5 inline-flex items-center gap-1 disabled:opacity-50"
+              title="Export current queue to CSV"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
+            </button>
           </div>
         </div>
       </div>
@@ -227,10 +309,69 @@ export default function StaffComplaints() {
         </div>
       ) : (
         <div className="gov-card overflow-hidden">
+          {selectedIds.length > 0 && (
+            <div className="px-4 py-2.5 bg-[#0b2545] text-white flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <CheckSquare className="w-4 h-4 text-amber-400" />
+                <span className="font-bold">{selectedIds.length} selected</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={bulkUpdating}
+                  onClick={() => handleBulkStatusUpdate('Under Review')}
+                  className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  Mark Under Review
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkUpdating}
+                  onClick={() => handleBulkStatusUpdate('Accepted')}
+                  className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  Accept
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkUpdating}
+                  onClick={() => handleBulkStatusUpdate('In Progress')}
+                  className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-600 text-[#0b2545] font-bold cursor-pointer disabled:opacity-50"
+                >
+                  Start Work
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportRowsToCsv(complaints.filter((c) => selectedIds.includes(c.complaintId)))}
+                  className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>Export Selected</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds([])}
+                  className="px-2 py-1 rounded text-slate-300 hover:text-white cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="overflow-x-auto">
             <table className="gov-table">
               <thead>
                 <tr>
+                  <th className="w-9">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all complaints on this page"
+                      checked={complaints.length > 0 && selectedIds.length === complaints.length}
+                      onChange={toggleSelectAll}
+                      className="rounded border-slate-300 cursor-pointer"
+                    />
+                  </th>
                   <th>Complaint ID</th>
                   <th>Category & Problem Statement</th>
                   <th>Location</th>
@@ -249,7 +390,16 @@ export default function StaffComplaints() {
                   });
 
                   return (
-                    <tr key={c._id} className="hover:bg-slate-50/80 transition-colors">
+                    <tr key={c._id} className={`hover:bg-slate-50/80 transition-colors ${selectedIds.includes(c.complaintId) ? 'bg-blue-50/40' : ''}`}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${c.complaintId}`}
+                          checked={selectedIds.includes(c.complaintId)}
+                          onChange={() => toggleSelectOne(c.complaintId)}
+                          className="rounded border-slate-300 cursor-pointer"
+                        />
+                      </td>
                       <td className="font-mono font-bold text-blue-900 text-xs">
                         <Link to={`/staff/complaints/${c.complaintId}`} className="hover:underline">
                           {c.complaintId}

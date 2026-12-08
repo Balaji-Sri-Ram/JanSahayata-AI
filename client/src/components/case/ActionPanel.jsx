@@ -10,7 +10,8 @@ import {
   RotateCcw,
   Clock,
   Copy,
-  Trash2
+  Trash2,
+  Sparkles
 } from 'lucide-react';
 import ProofVerificationBadge from '../ProofVerificationBadge';
 import { AuthenticatedImage, AuthenticatedMediaLink } from '../AuthenticatedMedia';
@@ -74,7 +75,9 @@ export default function ActionPanel({
   onRetryGeo,
   draftSavedAt = null,
   isSheet = false,
-  onReopenDisputed
+  onReopenDisputed,
+  onGenerateAiDraft,
+  generatingDraft = false
 }) {
   const [confirmResolveStep, setConfirmResolveStep] = useState(false);
   const [snippetsOpen, setSnippetsOpen] = useState(false);
@@ -165,6 +168,51 @@ export default function ActionPanel({
       minute: '2-digit'
     });
     insertSnippetAtCursor(`[${stamp}]`);
+  };
+
+  const handleSmartDraft = async () => {
+    if (onGenerateAiDraft) {
+      const draftType = activeTab === 'resolve' ? 'resolve' : isInternal ? 'internal' : 'reply';
+      const aiDraft = await onGenerateAiDraft(draftType);
+      if (aiDraft) {
+        if (activeTab === 'resolve') {
+          setConfirmResolveStep(false);
+          onResolutionTextChange(aiDraft);
+        } else {
+          onProgressNoteChange(aiDraft);
+          noteRef.current?.focus();
+        }
+        return;
+      }
+    }
+
+    const refId = complaint.complaintId || 'this grievance';
+    const cat = complaint.category || 'the reported issue';
+    const loc = complaint.location?.address ? ` near ${complaint.location.address}` : '';
+    const dept = complaint.department?.name || 'our department';
+
+    if (activeTab === 'resolve') {
+      const draft = `Field inspection and remedial work for ${cat}${loc} (Ref: ${refId}) have been completed by ${dept}. Site condition has been verified and restored to normal service.`;
+      setConfirmResolveStep(false);
+      onResolutionTextChange(draft);
+      return;
+    }
+
+    if (isInternal) {
+      const draft = `Internal review (${refId}): Coordinating with ${dept} field team regarding ${cat}${loc}. Follow-up scheduled.`;
+      onProgressNoteChange(draft);
+      noteRef.current?.focus();
+      return;
+    }
+
+    const stageHint =
+      complaint.status === 'Submitted' || complaint.status === 'Under Review'
+        ? `Your grievance (${refId}) regarding ${cat}${loc} has been reviewed by ${dept} and assigned to the field team for inspection.`
+        : complaint.status === 'Accepted'
+        ? `Our field team from ${dept} has been dispatched to inspect ${cat}${loc} (Ref: ${refId}). Further action will follow shortly.`
+        : `Update on ${refId}: Remedial work for ${cat}${loc} is actively underway with ${dept}. We will share completion details once verified on site.`;
+    onProgressNoteChange(stageHint);
+    noteRef.current?.focus();
   };
 
   const handleClearComposer = () => {
@@ -413,9 +461,20 @@ export default function ActionPanel({
 
             {/* 1. What was done */}
             <div className="space-y-1.5">
-              <label htmlFor="resolution-details" className="block text-[13px] font-medium text-slate-800">
-                What was done <span className="text-red-600">*</span>
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="resolution-details" className="block text-[13px] font-medium text-slate-800">
+                  What was done <span className="text-red-600">*</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={handleSmartDraft}
+                  title="Generate a draft resolution summary"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/80 text-[11px] font-medium text-emerald-900 cursor-pointer"
+                >
+                  <Sparkles className="w-3 h-3 text-emerald-700" />
+                  <span>Draft summary</span>
+                </button>
+              </div>
               <textarea
                 id="resolution-details"
                 rows={4}
@@ -532,6 +591,15 @@ export default function ActionPanel({
                   + {chip.label}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={handleSmartDraft}
+                title="Suggest a context-aware draft reply"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-gov-200 bg-gov-50/70 hover:bg-gov-100/80 text-[11.5px] font-medium text-gov-900 transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+              >
+                <Sparkles className="w-3 h-3 text-gov-700" />
+                <span>Suggest</span>
+              </button>
             </div>
 
             {/* Editor */}

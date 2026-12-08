@@ -1156,3 +1156,139 @@ export const translateComplaintText = async (req, res) => {
   }
 };
 
+/**
+ * POST /api/staff/complaints/:id/ai-draft
+ * Generate a smart officer reply, resolution summary, or personal follow-up note
+ */
+export const generateAiDraft = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { draftType = 'reply' } = req.body || {};
+
+    const complaint = await Complaint.findOne({ complaintId: id.toUpperCase() });
+    if (!complaint) {
+      return res.status(404).json({ success: false, message: 'Complaint not found.' });
+    }
+    if (req.user.role === 'EMPLOYEE' && complaint.department?.id !== req.user.department?.id) {
+      return res.status(403).json({ success: false, message: 'Forbidden: Department mismatch.' });
+    }
+
+    const loc = complaint.location?.address || 'the reported site';
+    const cat = complaint.category || 'grievance';
+    const dept = complaint.department?.name || 'our department';
+    const citizen = complaint.citizenDetails?.name || 'Citizen';
+
+    let fallbackDraft = '';
+    if (draftType === 'resolve') {
+      fallbackDraft = `Field inspection and remedial work for the ${cat} issue at ${loc} have been completed by ${dept}. The site has been verified safe and restored to normal operating condition.`;
+    } else if (draftType === 'internal') {
+      fallbackDraft = `Internal review (${complaint.complaintId}): Follow up with field team regarding ${cat} at ${loc}. Verify photographic evidence and site clearance before closing.`;
+    } else {
+      fallbackDraft = `Dear ${citizen}, our ${dept} field team has reviewed your ${cat} report at ${loc} and initiated on-site inspection. We will update you with completion proof shortly.`;
+    }
+
+    let draft = fallbackDraft;
+    let usedFallback = true;
+
+    try {
+      const prompt =
+        draftType === 'resolve'
+          ? `Write a concise 2-sentence official government resolution report (no placeholders) for a resolved ${cat} complaint at "${loc}" handled by ${dept}. Issue: "${complaint.translatedText || complaint.description}".`
+          : draftType === 'internal'
+            ? `Write a concise 2-sentence internal officer follow-up note for ${complaint.complaintId} (${cat} at "${loc}").`
+            : `Write a polite, concise 2-sentence public update from ${dept} to citizen ${citizen} regarding their ${cat} complaint at "${loc}". Issue: "${complaint.translatedText || complaint.description}".`;
+
+      if (typeof aiService?.generateText === 'function') {
+        const aiText = await aiService.generateText(prompt);
+        if (aiText && aiText.trim().length > 15) {
+          draft = aiText.trim();
+          usedFallback = false;
+        }
+      }
+    } catch {
+      // Use deterministic fallback
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: { draft, draftType, fallback: usedFallback }
+    });
+  } catch (error) {
+    console.error('[generateAiDraft Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to generate AI draft.' });
+  }
+};
+
+/**
+ * POST /api/staff/complaints/:id/transfer
+ * Transfer a complaint to another department (and optional officer) with audit trail
+ */
+export const transferComplaint = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { departmentId, reason } = req.body || {};
+
+    if (!departmentId || !reason || !String(reason).trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Target department and transfer reason are required.'
+      });
+    }
+
+    const complaint = await Complaint.findOne({ complaintId: id.toUpperCase() });
+    if (!complaint) {
+      return res.status(404).json({ success: false, message: 'Complaint not found.' });
+    }
+    if (req.user.role === 'EMPLOYEE' && complaint.department?.id !== req.user.department?.id) {
+      return res.status(403).json({ success: false, message: 'Forbidden: Department mismatch.' });
+    }
+
+    const targetDept = getDepartmentById(departmentId);
+    if (!targetDept || targetDept.id === complaint.department?.id) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please choose a different target department.'
+      });
+    }
+
+    const prevDeptName = complaint.department?.name || 'Previous Department';
+    complaint.department = {
+      id: targetDept.id,
+      code: targetDept.code,
+      name: targetDept.name
+    };
+    complaint.assignedOfficer = undefined;
+    complaint.progressUpdates.push({
+      status: complaint.status,
+      message: `Transferred from ${prevDeptName} to ${targetDept.name}. Reason: ${String(reason).trim()}`,
+      officer: {
+        id: req.user._id,
+        name: req.user.name,
+        department: prevDeptName,
+        role: req.user.designation || 'Officer'
+      },
+      timestamp: new Date()
+    });
+
+    const saved = await complaint.save();
+
+    await AuditLog.logAction({
+      action: 'COMPLAINT_TRANSFERRED',
+      performedBy: req.user,
+      targetType: 'Complaint',
+      targetId: saved.complaintId,
+      details: `Transferred ${saved.complaintId} from ${prevDeptName} to ${targetDept.name}. Reason: ${String(reason).trim()}`,
+      ipAddress: req.ip
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Complaint transferred to ${targetDept.name}.`,
+      data: saved
+    });
+  } catch (error) {
+    console.error('[transferComplaint Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to transfer complaint.' });
+  }
+};
+

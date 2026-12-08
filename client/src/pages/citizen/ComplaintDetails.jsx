@@ -22,6 +22,7 @@ import {
 import { citizenApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import useBodyScrollLock from '../../hooks/useBodyScrollLock';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
 import SlaBadge from '../../components/SlaBadge';
@@ -29,6 +30,7 @@ import OfficialGrievanceReceipt from '../../components/OfficialGrievanceReceipt'
 import Timeline from '../../components/Timeline';
 import CitizenInfoRequestBanner from '../../components/CitizenInfoRequestBanner';
 import ProofVerificationBadge from '../../components/ProofVerificationBadge';
+import GrievanceQrPass from '../../components/GrievanceQrPass';
 import { AuthenticatedAudio, AuthenticatedImage, AuthenticatedMediaLink } from '../../components/AuthenticatedMedia';
 
 const FALLBACK_CATEGORIES = [
@@ -79,6 +81,18 @@ export default function ComplaintDetails() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
+
+  useBodyScrollLock(showShareModal);
+
+  useEffect(() => {
+    if (!showShareModal) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setShowShareModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showShareModal]);
 
   useEffect(() => {
     if (!complaint?.complaintId) return;
@@ -99,22 +113,26 @@ export default function ComplaintDetails() {
     setTimeout(() => setCopiedId(false), 2000);
   };
 
-  const handleShareLink = async () => {
+  const handleShareLink = () => {
+    if (!complaint?.complaintId) return;
+    setShowShareModal(true);
+  };
+
+  const handleCopyShareUrl = async () => {
     if (!complaint?.complaintId) return;
     const shareUrl = `${window.location.origin}/complaint/${complaint.complaintId}`;
     try {
-      if (navigator.share) {
-        await navigator.share({ title: `JanSahayata ${complaint.complaintId}`, url: shareUrl });
-        return;
-      }
       await navigator.clipboard.writeText(shareUrl);
       toast.success('Tracking link copied to clipboard!', { title: 'Link Copied' });
-    } catch {
-      try {
-        await navigator.clipboard.writeText(shareUrl);
-        toast.success('Tracking link copied to clipboard!', { title: 'Link Copied' });
-      } catch {}
-    }
+    } catch {}
+  };
+
+  const handleNativeShare = async () => {
+    if (!complaint?.complaintId || !navigator.share) return;
+    const shareUrl = `${window.location.origin}/complaint/${complaint.complaintId}`;
+    try {
+      await navigator.share({ title: `JanSahayata ${complaint.complaintId}`, url: shareUrl });
+    } catch {}
   };
 
   useEffect(() => {
@@ -817,6 +835,74 @@ export default function ComplaintDetails() {
 
       {/* Dedicated Clean Print / PDF Official Government Receipt */}
       <OfficialGrievanceReceipt complaint={complaint} />
+
+      {showShareModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="share-qr-title"
+          onClick={() => setShowShareModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <Share2 className="w-4 h-4 text-[#0b2545]" />
+                <h2 id="share-qr-title" className="text-sm font-bold text-[#0b2545]">
+                  Share Grievance &amp; QR Pass
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowShareModal(false)}
+                aria-label="Close share dialog"
+                className="w-8 h-8 rounded-lg hover:bg-slate-100 inline-flex items-center justify-center text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <GrievanceQrPass complaintId={complaint.complaintId} />
+
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
+                Direct Tracking Link
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={`${window.location.origin}/complaint/${complaint.complaintId}`}
+                  className="gov-input text-xs font-mono flex-1 bg-slate-50"
+                  onFocus={(e) => e.target.select()}
+                />
+                <button
+                  type="button"
+                  onClick={handleCopyShareUrl}
+                  className="px-3 h-9 rounded-lg bg-[#0b2545] hover:bg-[#163b6b] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy</span>
+                </button>
+              </div>
+            </div>
+
+            {typeof navigator !== 'undefined' && navigator.share && (
+              <button
+                type="button"
+                onClick={handleNativeShare}
+                className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-[#0b2545] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Share via Device</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Confirmation Modal */}
       {showVerifyModal && (

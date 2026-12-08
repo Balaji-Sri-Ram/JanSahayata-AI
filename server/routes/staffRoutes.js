@@ -12,7 +12,9 @@ import {
   getEmailChangeRequestStatus,
   getStaffComplaintVersion,
   getRelatedComplaints,
-  translateComplaintText
+  translateComplaintText,
+  generateAiDraft,
+  transferComplaint
 } from '../controllers/staffController.js';
 import { authenticateUser, requireRole } from '../middleware/auth.js';
 import { complaintUpload, validateUploadedFiles } from '../middleware/upload.js';
@@ -29,6 +31,8 @@ router.get('/complaints/:id', getStaffComplaintById);
 router.get('/complaints/:id/version', getStaffComplaintVersion);
 router.get('/complaints/:id/related', getRelatedComplaints);
 router.post('/complaints/:id/translate', aiUserLimiter, translateComplaintText);
+router.post('/complaints/:id/ai-draft', aiUserLimiter, generateAiDraft);
+router.post('/complaints/:id/transfer', transferComplaint);
 router.patch('/complaints/:id/status', updateStaffStatus);
 router.post('/complaints/:id/progress', complaintUpload, validateUploadedFiles, addStaffProgressUpdate);
 router.post('/complaints/:id/resolve', complaintUpload, validateUploadedFiles, resolveStaffComplaint);

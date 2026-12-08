@@ -43,6 +43,8 @@ import AdminEmailRequestsTab from './AdminEmailRequestsTab';
 import CreateEmployeeModal from "./components/CreateEmployeeModal";
 import EditOfficerModal from "./components/EditOfficerModal";
 import AdminActivityTab from "./components/AdminActivityTab";
+import AdminAnalyticsSection from "./components/AdminAnalyticsSection";
+import AdminSatisfactionCard from "./components/AdminSatisfactionCard";
 const AdminHotspotMap = lazy(() => import('./AdminHotspotMap'));
 
 // ─── Main Admin Dashboard Component ──────────────────────────────────────────
@@ -693,6 +695,12 @@ export default function AdminDashboard() {
               </div>
             </div>
           )}
+
+          {/* Department SLA & Performance Analytics */}
+          <AdminAnalyticsSection statsData={statsData} />
+
+          {/* Citizen Satisfaction & Officer Rating Leaderboard */}
+          <AdminSatisfactionCard satisfactionStats={statsData?.satisfactionStats} />
 
           {/* Recent Complaints Preview */}
           {(statsData?.recentComplaints || allComplaints?.length > 0) && (

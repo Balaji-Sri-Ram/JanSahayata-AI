@@ -19,7 +19,13 @@ import {
   Paperclip,
   Sparkles,
   Quote,
-  RotateCcw
+  RotateCcw,
+  Copy,
+  Check,
+  Keyboard,
+  CheckCircle2,
+  Circle,
+  ArrowRightLeft
 } from 'lucide-react';
 import { staffApi } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
@@ -41,6 +47,19 @@ import ComplainantCard from '../../components/case/ComplainantCard';
 import CaseDossierPrint from '../../components/case/CaseDossierPrint';
 
 const QUEUE_STORAGE_KEY = 'jansahayata_staff_queue_ids';
+
+const DEPARTMENTS_LIST = [
+  { id: 'railway', name: 'Railway Department' },
+  { id: 'municipality', name: 'Municipal Corporation' },
+  { id: 'water_supply', name: 'Water Supply & Sewerage' },
+  { id: 'roads_infra', name: 'Roads & Infrastructure (PWD)' },
+  { id: 'electricity', name: 'Electricity Board (DISCOM)' },
+  { id: 'health_sanitation', name: 'Public Health & Sanitation' },
+  { id: 'education', name: 'Department of Education' },
+  { id: 'public_transport', name: 'State Public Transport (RTC / Metro)' },
+  { id: 'police', name: 'Police Department' },
+  { id: 'other_services', name: 'Other Government Services' },
+];
 
 function isMostlyLatin(text = '') {
   const letters = String(text || '').replace(/[\s\d.,!?'"():;\-/@#$%&*+_=[\]{}]/g, '');
@@ -64,6 +83,8 @@ export default function StaffComplaintDetail() {
   const [navDirection, setNavDirection] = useState(null);
   const [error, setError] = useState(null);
   const [copiedId, setCopiedId] = useState(false);
+  const [copiedQuote, setCopiedQuote] = useState(null);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
   const [scrolledPastJourney, setScrolledPastJourney] = useState(false);
 
   // Sync & real-time state
@@ -131,8 +152,16 @@ export default function StaffComplaintDetail() {
   const [confirmEscalateStep, setConfirmEscalateStep] = useState(false);
   const [escalating, setEscalating] = useState(false);
   const [showRequestInfoModal, setShowRequestInfoModal] = useState(false);
+  const [pendingNav, setPendingNav] = useState(null);
 
-  useBodyScrollLock(showEscalateModal || showRequestInfoModal || Boolean(lightboxSrc) || mobileSheetOpen);
+  // AI Draft & Department Transfer
+  const [generatingDraft, setGeneratingDraft] = useState(false);
+  const [showTransferModal, setShowTransferModal] = useState(false);
+  const [transferDeptId, setTransferDeptId] = useState('');
+  const [transferReason, setTransferReason] = useState('');
+  const [transferring, setTransferring] = useState(false);
+
+  useBodyScrollLock(showEscalateModal || showRequestInfoModal || showTransferModal || Boolean(pendingNav) || Boolean(lightboxSrc) || mobileSheetOpen);
 
   useEffect(() => {
     const target = caseHeaderWrapRef.current?.firstElementChild;
@@ -456,7 +485,8 @@ export default function StaffComplaintDetail() {
 
   const handleNavigateComplaint = useCallback((targetId, dir = null) => {
     if (!targetId) return;
-    if (hasUnsavedText && !window.confirm('You have unsent notes in the composer. Leave this complaint?')) {
+    if (hasUnsavedText) {
+      setPendingNav({ targetId, dir });
       return;
     }
     setNavDirection(dir);
@@ -465,15 +495,41 @@ export default function StaffComplaintDetail() {
 
   useEffect(() => {
     const onKeyDown = (e) => {
+      if (e.key === 'Escape' && pendingNav) {
+        setPendingNav(null);
+        return;
+      }
+      if (e.key === 'Escape' && showShortcutsModal) {
+        setShowShortcutsModal(false);
+        return;
+      }
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if ((e.key === 'j' || e.key === 'J') && prevId) handleNavigateComplaint(prevId, 'prev');
-      else if ((e.key === 'k' || e.key === 'K') && nextId) handleNavigateComplaint(nextId, 'next');
+      if ((e.key === 'j' || e.key === 'J' || (e.key === 'ArrowLeft' && !lightboxSrc && !showShortcutsModal && !showEscalateModal && !showRequestInfoModal)) && prevId) {
+        if (e.key === 'ArrowLeft') e.preventDefault();
+        handleNavigateComplaint(prevId, 'prev');
+      } else if ((e.key === 'k' || e.key === 'K' || (e.key === 'ArrowRight' && !lightboxSrc && !showShortcutsModal && !showEscalateModal && !showRequestInfoModal)) && nextId) {
+        if (e.key === 'ArrowRight') e.preventDefault();
+        handleNavigateComplaint(nextId, 'next');
+      }
+      else if (e.key === '?') {
+        e.preventDefault();
+        setShowShortcutsModal((s) => !s);
+      } else if ((e.key === 'p' || e.key === 'P') && complaint) {
+        e.preventDefault();
+        window.print();
+      } else if ((e.key === 'r' || e.key === 'R') && complaint && !['Resolved', 'Closed'].includes(complaint.status)) {
+        e.preventDefault();
+        setActionTab('resolve');
+      } else if ((e.key === 'i' || e.key === 'I') && complaint && !['Resolved', 'Closed', 'Awaiting Citizen'].includes(complaint.status)) {
+        e.preventDefault();
+        setShowRequestInfoModal(true);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [prevId, nextId, handleNavigateComplaint]);
+  }, [prevId, nextId, handleNavigateComplaint, showShortcutsModal, showEscalateModal, showRequestInfoModal, lightboxSrc, complaint]);
 
   useEffect(() => {
     if (!lightboxSrc) return undefined;
@@ -539,6 +595,16 @@ export default function StaffComplaintDetail() {
       setCopiedId(true);
       toast.success(`Copied ${complaint.complaintId}`, { title: 'Copied' });
       setTimeout(() => setCopiedId(false), 1800);
+    } catch {}
+  };
+
+  const handleCopyQuote = async (text, which) => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedQuote(which);
+      toast.success('Text copied to clipboard', { title: 'Copied' });
+      setTimeout(() => setCopiedQuote(null), 1600);
     } catch {}
   };
 
@@ -714,6 +780,60 @@ export default function StaffComplaintDetail() {
     }
   };
 
+  const handleGenerateAiDraft = async (draftType = 'reply') => {
+    try {
+      setGeneratingDraft(true);
+      const res = await staffApi.generateAiDraft(id, draftType);
+      const draft = res.data?.data?.draft;
+      if (draft) {
+        toast.success(
+          res.data?.data?.fallback
+            ? 'Smart draft generated (template).'
+            : 'AI draft generated.'
+        );
+        return draft;
+      }
+      return '';
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to generate AI draft.');
+      return '';
+    } finally {
+      setGeneratingDraft(false);
+    }
+  };
+
+  const handleTransferSubmit = async (e) => {
+    e.preventDefault();
+    if (!transferDeptId) {
+      toast.warning('Please select a target department.');
+      return;
+    }
+    if (!transferReason.trim()) {
+      toast.warning('Please provide a reason for transferring this complaint.');
+      return;
+    }
+    try {
+      setTransferring(true);
+      selfMutatedRef.current = true;
+      const res = await staffApi.transferComplaint(id, {
+        departmentId: transferDeptId,
+        reason: transferReason.trim(),
+      });
+      if (res.data?.success) {
+        setStaleConflictBanner(null);
+        applyComplaintData(res.data.data);
+        setShowTransferModal(false);
+        setTransferDeptId('');
+        setTransferReason('');
+        toast.success(res.data?.message || 'Complaint transferred to new department.');
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to transfer complaint.');
+    } finally {
+      setTransferring(false);
+    }
+  };
+
   if (initialLoading && !complaint) {
     return (
       <div className="bg-slate-100 min-h-screen">
@@ -823,6 +943,11 @@ export default function StaffComplaintDetail() {
         updatingStatus={updatingStatus}
         onOpenResolve={() => setActionTab('resolve')}
         onOpenRequestInfo={() => setShowRequestInfoModal(true)}
+        onOpenTransfer={() => {
+          setTransferDeptId('');
+          setTransferReason('');
+          setShowTransferModal(true);
+        }}
         onOpenEscalate={() => {
           setConfirmEscalateStep(false);
           setShowEscalateModal(true);
@@ -836,6 +961,7 @@ export default function StaffComplaintDetail() {
         queuePositionText={queuePositionText}
         onNavigateComplaint={handleNavigateComplaint}
         onPrintDossier={() => window.print()}
+        onOpenShortcuts={() => setShowShortcutsModal(true)}
         />
       </div>
 
@@ -993,9 +1119,24 @@ export default function StaffComplaintDetail() {
                 }`}
               >
                 <div className="rounded-lg bg-slate-50/80 border border-slate-200/80 p-3.5 space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                    <Quote className="w-3.5 h-3.5 text-gov-700" />
-                    <span>Citizen&apos;s words</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                      <Quote className="w-3.5 h-3.5 text-gov-700" />
+                      <span>Citizen&apos;s words</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyQuote(complaint.description, 'original')}
+                      title="Copy original text"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium text-slate-500 hover:text-navy-900 hover:bg-slate-200/60 cursor-pointer"
+                    >
+                      {copiedQuote === 'original' ? (
+                        <Check className="w-3 h-3 text-tiranga-green" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                      <span>{copiedQuote === 'original' ? 'Copied' : 'Copy'}</span>
+                    </button>
                   </div>
                   <blockquote className="text-[15px] text-navy-900 leading-relaxed">
                     &ldquo;{complaint.description}&rdquo;
@@ -1009,7 +1150,21 @@ export default function StaffComplaintDetail() {
                         <Languages className="w-3.5 h-3.5 text-gov-700" />
                         <span>English translation</span>
                       </span>
-                      {!complaint.translatedText && (
+                      {complaint.translatedText ? (
+                        <button
+                          type="button"
+                          onClick={() => handleCopyQuote(complaint.translatedText, 'translated')}
+                          title="Copy English translation"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium text-gov-700 hover:text-gov-900 hover:bg-gov-100/70 cursor-pointer"
+                        >
+                          {copiedQuote === 'translated' ? (
+                            <Check className="w-3 h-3 text-tiranga-green" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                          <span>{copiedQuote === 'translated' ? 'Copied' : 'Copy'}</span>
+                        </button>
+                      ) : (
                         <button
                           type="button"
                           onClick={handleTranslate}
@@ -1036,21 +1191,119 @@ export default function StaffComplaintDetail() {
                 )}
               </div>
 
-              {/* Secondary Collapsible AI-Formalised Statement (collapsed by default) */}
-              {hasAiStatement && (
-                <div className="pt-1 space-y-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowFullStatement((s) => !s)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
-                  >
-                    <span>AI-formalised statement</span>
-                    {showFullStatement ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                  </button>
-                  {showFullStatement && (
+              {/* Secondary Collapsible AI-Formalised Statement & AI Triage Insights */}
+              {(hasAiStatement || hasConfidence || complaint.aiAnalysis?.summary) && (
+                <div className="pt-1 space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {hasAiStatement && (
+                      <button
+                        type="button"
+                        onClick={() => setShowFullStatement((s) => !s)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+                      >
+                        <span>AI-formalised statement</span>
+                        {showFullStatement ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
+
+                    {(hasConfidence || complaint.aiAnalysis?.summary || complaint.aiAnalysis?.predictedCategory) && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAiDetails((s) => !s)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-gov-200 bg-gov-50/70 hover:bg-gov-100/70 text-xs font-medium text-gov-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-gov-700" />
+                        <span>
+                          AI Triage{hasConfidence ? ` · ${confidencePct}%` : ''}
+                        </span>
+                        {showAiDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
+                  </div>
+
+                  {showFullStatement && hasAiStatement && (
                     <p className="text-sm text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-200">
                       {rawStatement}
                     </p>
+                  )}
+
+                  {showAiDetails && (
+                    <div className="rounded-lg border border-gov-200 bg-gov-50/40 p-3.5 space-y-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-navy-900 inline-flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-gov-700" />
+                          <span>Automated Triage Breakdown</span>
+                        </span>
+                        {complaint.aiAnalysis?.modelVersion && (
+                          <span className="font-mono text-[11px] text-slate-500">
+                            {complaint.aiAnalysis.modelVersion}
+                          </span>
+                        )}
+                      </div>
+
+                      {hasConfidence && (
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-slate-600 font-medium">Classification confidence</span>
+                            <span className="font-mono font-bold text-navy-900">{confidencePct}%</span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${
+                                confidencePct >= 80
+                                  ? 'bg-emerald-600'
+                                  : confidencePct >= 50
+                                  ? 'bg-amber-500'
+                                  : 'bg-slate-500'
+                              }`}
+                              style={{ width: `${Math.min(100, Math.max(0, confidencePct))}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+                        {complaint.aiAnalysis?.predictedCategory && (
+                          <div className="bg-white rounded-md border border-slate-200 px-2.5 py-1.5">
+                            <span className="block text-[10px] uppercase tracking-wider text-slate-500 font-medium">
+                              Predicted category
+                            </span>
+                            <span className="font-semibold text-navy-900">
+                              {complaint.aiAnalysis.predictedCategory}
+                            </span>
+                          </div>
+                        )}
+                        {complaint.aiAnalysis?.predictedUrgency && (
+                          <div className="bg-white rounded-md border border-slate-200 px-2.5 py-1.5">
+                            <span className="block text-[10px] uppercase tracking-wider text-slate-500 font-medium">
+                              Predicted urgency
+                            </span>
+                            <span className="font-semibold text-navy-900">
+                              {complaint.aiAnalysis.predictedUrgency}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {complaint.aiAnalysis?.summary && (
+                        <p className="text-slate-700 leading-relaxed bg-white rounded-md border border-slate-200 px-2.5 py-2">
+                          {complaint.aiAnalysis.summary}
+                        </p>
+                      )}
+
+                      {complaint.aiAnalysis?.detectedObjects?.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {complaint.aiAnalysis.detectedObjects.map((obj, idx) => (
+                            <span
+                              key={idx}
+                              className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-medium text-slate-700"
+                            >
+                              {obj.label || obj.name || String(obj)}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
@@ -1184,7 +1437,72 @@ export default function StaffComplaintDetail() {
                 onRetryGeo={captureProofLocation}
                 proofLocation={proofLocation}
                 onReopenDisputed={() => setActionTab('update')}
+                onGenerateAiDraft={handleGenerateAiDraft}
+                generatingDraft={generatingDraft}
               />
+
+            {/* Pre-Closure Case Readiness Checklist */}
+            {!['Resolved', 'Closed'].includes(complaint.status) && (() => {
+              const isAcceptedOrActive = complaint.status !== 'Submitted';
+              const hasOfficerUpdate = (complaint.progressUpdates || []).some(
+                (u) => u.officer?.role && u.officer.role !== 'Citizen'
+              );
+              const hasLocation = Boolean(complaint.location?.address);
+              const hasSla = Boolean(complaint.slaDueAt);
+              const slaOverdue = hasSla && new Date(complaint.slaDueAt).getTime() < Date.now();
+              const checks = [
+                { label: 'Case accepted / under review', done: isAcceptedOrActive },
+                {
+                  label: 'Officer update logged',
+                  done: hasOfficerUpdate,
+                  action: !hasOfficerUpdate
+                    ? () => {
+                        setActionTab('update');
+                        document.getElementById('action-panel-note')?.focus();
+                      }
+                    : null
+                },
+                { label: 'Incident location verified', done: hasLocation },
+                {
+                  label: !hasSla ? 'SLA not set' : slaOverdue ? 'SLA overdue' : 'Within SLA target',
+                  done: hasSla && !slaOverdue
+                }
+              ];
+              const doneCount = checks.filter((c) => c.done).length;
+              return (
+                <div className="mt-3 bg-white rounded-xl border border-slate-200 shadow-gov-card p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-navy-900">Case Readiness</span>
+                    <span className="font-mono text-[11px] font-semibold text-slate-600">
+                      {doneCount}/{checks.length}
+                    </span>
+                  </div>
+                  <ul className="space-y-1.5 text-xs">
+                    {checks.map((c) => (
+                      <li key={c.label} className="flex items-center justify-between gap-2">
+                        <span className={`inline-flex items-center gap-1.5 ${c.done ? 'text-slate-700' : 'text-slate-500'}`}>
+                          {c.done ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-tiranga-green shrink-0" />
+                          ) : (
+                            <Circle className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                          )}
+                          <span>{c.label}</span>
+                        </span>
+                        {c.action && (
+                          <button
+                            type="button"
+                            onClick={c.action}
+                            className="text-[11px] font-semibold text-gov-700 hover:underline cursor-pointer"
+                          >
+                            Log update
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })()}
           </aside>
         </div>
       </main>
@@ -1281,6 +1599,8 @@ export default function StaffComplaintDetail() {
                 geoMessage={geoMessage}
                 onRetryGeo={captureProofLocation}
                 proofLocation={proofLocation}
+                onGenerateAiDraft={handleGenerateAiDraft}
+                generatingDraft={generatingDraft}
               />
             </div>
           </div>
@@ -1441,6 +1761,209 @@ export default function StaffComplaintDetail() {
           applyComplaintData(updated);
         }}
       />
+
+      {/* Department Transfer Modal */}
+      {showTransferModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="transfer-modal-title"
+          onClick={() => setShowTransferModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div className="flex items-center gap-2 text-navy-900">
+                <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center">
+                  <ArrowRightLeft className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 id="transfer-modal-title" className="text-sm font-bold text-navy-900">
+                    Transfer Department
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Reassign this case to the responsible department
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTransferModal(false)}
+                aria-label="Close transfer modal"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleTransferSubmit} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Current Department
+                </label>
+                <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 font-medium">
+                  {complaint.department?.name || complaint.department?.id || 'Unassigned'}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="transfer-dept-select" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Target Department *
+                </label>
+                <select
+                  id="transfer-dept-select"
+                  value={transferDeptId}
+                  onChange={(e) => setTransferDeptId(e.target.value)}
+                  className="gov-input text-xs py-2"
+                  required
+                >
+                  <option value="">Select department...</option>
+                  {DEPARTMENTS_LIST.filter((d) => d.id !== complaint.department?.id).map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="transfer-reason-input" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Transfer Reason *
+                </label>
+                <textarea
+                  id="transfer-reason-input"
+                  rows={3}
+                  value={transferReason}
+                  onChange={(e) => setTransferReason(e.target.value)}
+                  placeholder="e.g., Issue pertains to underground water mains rather than PWD road surface."
+                  className="gov-input text-xs py-2 resize-y"
+                  required
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowTransferModal(false)}
+                  className="gov-btn-secondary text-xs min-h-[36px] rounded-lg cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={transferring || !transferDeptId || !transferReason.trim()}
+                  className="gov-btn-primary bg-indigo-600 hover:bg-indigo-700 text-xs min-h-[36px] rounded-lg cursor-pointer disabled:opacity-50"
+                >
+                  {transferring ? 'Transferring...' : 'Confirm Transfer'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {pendingNav && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="unsent-nav-title"
+          onClick={() => setPendingNav(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h2 id="unsent-nav-title" className="text-base font-semibold text-navy-900">
+                  Unsent notes in composer
+                </h2>
+                <p className="text-sm text-slate-600 mt-1 leading-relaxed">
+                  You have unsent notes for this complaint. Leave this complaint anyway?
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setPendingNav(null)}
+                className="px-4 h-10 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+              >
+                Stay on case
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = pendingNav;
+                  setPendingNav(null);
+                  setNavDirection(target.dir);
+                  navigate(`/staff/complaints/${target.targetId}`);
+                }}
+                className="px-4 h-10 rounded-lg bg-gov-900 hover:bg-gov-800 text-white text-sm font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+              >
+                Leave complaint
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Keyboard Shortcuts Modal (?) */}
+      {showShortcutsModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Keyboard shortcuts"
+          onClick={() => setShowShortcutsModal(false)}
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-xl border border-slate-200 shadow-2xl max-w-sm w-full p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+              <div className="flex items-center gap-2 text-navy-900">
+                <Keyboard className="w-4 h-4 text-gov-700" />
+                <h3 className="text-sm font-semibold">Workbench Shortcuts</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowShortcutsModal(false)}
+                aria-label="Close shortcuts"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <ul className="space-y-2 text-xs">
+              {[
+                { key: 'J / K or ← / →', desc: 'Previous / next complaint in queue' },
+                { key: '/', desc: 'Focus reply composer' },
+                { key: 'Ctrl/⌘ + Enter', desc: 'Send update / note' },
+                { key: 'R', desc: 'Open Close the case tab' },
+                { key: 'I', desc: 'Request info from citizen' },
+                { key: 'P', desc: 'Print / save Case Dossier PDF' },
+                { key: '?', desc: 'Toggle this shortcuts panel' },
+              ].map((item) => (
+                <li key={item.key} className="flex items-center justify-between gap-3">
+                  <span className="text-slate-600">{item.desc}</span>
+                  <kbd className="px-2 py-0.5 rounded border border-slate-300 bg-slate-50 font-mono text-[11px] font-semibold text-navy-900 shrink-0">
+                    {item.key}
+                  </kbd>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
       </div>
     </>
   );
