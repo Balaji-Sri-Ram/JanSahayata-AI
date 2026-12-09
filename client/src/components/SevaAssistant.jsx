@@ -44,7 +44,7 @@ const INITIAL_HISTORY = [
 const BTN_SIZE = 56;
 const EDGE_PAD = 16;
 const SIDE_MARGIN = 24;
-const PEEK_INTERVAL_MS = 20 * 1000;
+const PEEK_DELAYS_MS = [10 * 1000, 20 * 1000, 40 * 1000, 20 * 1000];
 const PEEK_DURATION_MS = 7500;
 const POS_STORAGE_KEY = 'seva_assistant_pos_v1';
 
@@ -104,6 +104,7 @@ export default function SevaAssistant() {
   const thinkingTimerRef = useRef(null);
   const dragStateRef = useRef(null);
   const suppressClickRef = useRef(false);
+  const peekStepRef = useRef(0);
 
   // Track viewport resize to keep dragged button & smart panel inside screen
   useEffect(() => {
@@ -164,24 +165,37 @@ export default function SevaAssistant() {
     };
   }, []);
 
-  // Every 20 seconds, if chat is closed, have the 3D boy peek from behind the circle
+  // Dynamic robot peek cycle: 10s -> 20s -> 40s -> 20s -> 10s (repeats) while chat is closed
   useEffect(() => {
     if (isOpen || isDragging) {
       setShowBoyPeek(false);
       return undefined;
     }
 
+    let showId = null;
     let hideId = null;
-    const intervalId = window.setInterval(() => {
-      setShowBoyPeek(true);
-      if (hideId) window.clearTimeout(hideId);
-      hideId = window.setTimeout(() => {
-        setShowBoyPeek(false);
-      }, PEEK_DURATION_MS);
-    }, PEEK_INTERVAL_MS);
+    let cancelled = false;
+
+    const scheduleNextPeek = () => {
+      if (cancelled) return;
+      const delay = PEEK_DELAYS_MS[peekStepRef.current % PEEK_DELAYS_MS.length];
+      showId = window.setTimeout(() => {
+        if (cancelled) return;
+        peekStepRef.current = (peekStepRef.current + 1) % PEEK_DELAYS_MS.length;
+        setShowBoyPeek(true);
+        hideId = window.setTimeout(() => {
+          if (cancelled) return;
+          setShowBoyPeek(false);
+          scheduleNextPeek();
+        }, PEEK_DURATION_MS);
+      }, delay);
+    };
+
+    scheduleNextPeek();
 
     return () => {
-      window.clearInterval(intervalId);
+      cancelled = true;
+      if (showId) window.clearTimeout(showId);
       if (hideId) window.clearTimeout(hideId);
     };
   }, [isOpen, isDragging]);
