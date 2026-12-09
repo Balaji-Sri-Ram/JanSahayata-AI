@@ -972,33 +972,29 @@ export default function SevaAssistant() {
               className="w-8 h-8 transition-transform duration-200 group-hover:scale-105 pointer-events-none"
               aria-hidden="true"
             >
-              {/* Cute Rounded Antenna */}
-              <line x1="18" y1="6.5" x2="18" y2="10.5" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" />
-              <circle cx="18" cy="5.5" r="2.2" fill="#fcd34d" />
+              {/* Antenna */}
+              <line x1="18" y1="6.5" x2="18" y2="10.5" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+              <circle cx="18" cy="5.5" r="2" fill="#ffffff" />
 
-              {/* Side Ear Muffins */}
-              <rect x="3.5" y="16" width="3.5" height="8.5" rx="1.75" fill="#e2e8f0" />
-              <rect x="29" y="16" width="3.5" height="8.5" rx="1.75" fill="#e2e8f0" />
+              {/* Side Ear-Pods */}
+              <rect x="3.5" y="16" width="3.5" height="8.5" rx="1.75" fill="#ffffff" />
+              <rect x="29" y="16" width="3.5" height="8.5" rx="1.75" fill="#ffffff" />
 
-              {/* Chibi Rounded Bot Head */}
+              {/* Rounded Bot Head */}
               <rect x="6" y="10.5" width="24" height="19.5" rx="9" fill="#ffffff" />
 
-              {/* Crisp Navy Visor */}
+              {/* Navy Visor */}
               <rect x="9.2" y="14" width="17.6" height="12.5" rx="5.5" fill="#0b2545" />
 
-              {/* Cute Glossy Eyes */}
-              <circle cx="14.2" cy="19.2" r="2" fill="#ffffff" />
-              <circle cx="21.8" cy="19.2" r="2" fill="#ffffff" />
+              {/* Eyes */}
+              <circle cx="14.2" cy="19.3" r="1.9" fill="#ffffff" />
+              <circle cx="21.8" cy="19.3" r="1.9" fill="#ffffff" />
 
-              {/* Subtle Rosy Cheeks */}
-              <ellipse cx="11.8" cy="22.4" rx="1.5" ry="0.9" fill="#fda4af" opacity="0.75" />
-              <ellipse cx="24.2" cy="22.4" rx="1.5" ry="0.9" fill="#fda4af" opacity="0.75" />
-
-              {/* Warm Happy Smile */}
+              {/* Subtle Little Smile */}
               <path
-                d="M14.8 22.2 Q18 25.4 21.2 22.2"
+                d="M16 23.2 Q18 24.5 20 23.2"
                 stroke="#ffffff"
-                strokeWidth="1.8"
+                strokeWidth="1.6"
                 strokeLinecap="round"
                 fill="none"
               />
