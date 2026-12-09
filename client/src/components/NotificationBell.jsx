@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -7,7 +7,7 @@ import {
   Flame,
   MessageSquarePlus,
   Clock,
-  CheckCheck
+  Trash2
 } from 'lucide-react';
 import { citizenApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -38,19 +38,37 @@ export default function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [lastSeenAt, setLastSeenAt] = useState(0);
-  const wrapRef = useRef(null);
+  const [readIds, setReadIds] = useState(() => new Set());
+  const [legacySeenAt, setLegacySeenAt] = useState(0);
+  const [clearedAt, setClearedAt] = useState(0);
 
-  const storageKey = `jansahayata_notif_seen_${user?._id || user?.id || user?.email || 'user'}`;
+  const wrapRef = useRef(null);
+  const listContainerRef = useRef(null);
+  const rowRefs = useRef(new Map());
+  const pendingReadTimersRef = useRef(new Map());
+
+  const userKey = user?._id || user?.id || user?.email || 'user';
+  const legacySeenKey = `jansahayata_notif_seen_${userKey}`;
+  const readIdsKey = `jansahayata_notif_read_ids_${userKey}`;
+  const clearedAtKey = `jansahayata_notif_cleared_${userKey}`;
 
   useEffect(() => {
     try {
-      const saved = Number(localStorage.getItem(storageKey) || '0');
-      setLastSeenAt(Number.isFinite(saved) ? saved : 0);
+      const savedSeen = Number(localStorage.getItem(legacySeenKey) || '0');
+      setLegacySeenAt(Number.isFinite(savedSeen) ? savedSeen : 0);
+
+      const savedCleared = Number(localStorage.getItem(clearedAtKey) || '0');
+      setClearedAt(Number.isFinite(savedCleared) ? savedCleared : 0);
+
+      const rawIds = localStorage.getItem(readIdsKey);
+      const parsedIds = rawIds ? JSON.parse(rawIds) : [];
+      setReadIds(new Set(Array.isArray(parsedIds) ? parsedIds : []));
     } catch {
-      setLastSeenAt(0);
+      setLegacySeenAt(0);
+      setClearedAt(0);
+      setReadIds(new Set());
     }
-  }, [storageKey]);
+  }, [legacySeenKey, readIdsKey, clearedAtKey]);
 
   const fetchNotifications = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -93,15 +111,110 @@ export default function NotificationBell() {
     };
   }, [open]);
 
+  const visibleItems = useMemo(
+    () => items.filter((n) => new Date(n.timestamp).getTime() > clearedAt),
+    [items, clearedAt]
+  );
+
+  const isNotificationRead = useCallback(
+    (n) => {
+      if (!n) return true;
+      if (readIds.has(n.id)) return true;
+      const ts = new Date(n.timestamp).getTime();
+      return legacySeenAt > 0 && ts <= legacySeenAt;
+    },
+    [readIds, legacySeenAt]
+  );
+
+  const markIdsAsRead = useCallback(
+    (idsToMark) => {
+      if (!idsToMark || idsToMark.length === 0) return;
+      setReadIds((prev) => {
+        let changed = false;
+        const next = new Set(prev);
+        idsToMark.forEach((id) => {
+          if (id && !next.has(id)) {
+            next.add(id);
+            changed = true;
+          }
+        });
+        if (!changed) return prev;
+        try {
+          // Keep latest 300 IDs bounded in localStorage
+          const arr = Array.from(next).slice(-300);
+          localStorage.setItem(readIdsKey, JSON.stringify(arr));
+        } catch {}
+        return next;
+      });
+    },
+    [readIdsKey]
+  );
+
+  // Automatically mark visible notifications as read on open and as the user scrolls down
+  useEffect(() => {
+    const timersMap = pendingReadTimersRef.current;
+    if (!open || !listContainerRef.current || visibleItems.length === 0) {
+      return undefined;
+    }
+
+    if (typeof IntersectionObserver === 'undefined') {
+      markIdsAsRead(visibleItems.map((n) => n.id));
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          const notifId = entry.target.getAttribute('data-notif-id');
+          if (!notifId) return;
+
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
+            if (!timersMap.has(notifId)) {
+              const tid = window.setTimeout(() => {
+                timersMap.delete(notifId);
+                markIdsAsRead([notifId]);
+              }, 350);
+              timersMap.set(notifId, tid);
+            }
+          } else if (timersMap.has(notifId)) {
+            window.clearTimeout(timersMap.get(notifId));
+            timersMap.delete(notifId);
+          }
+        });
+      },
+      {
+        root: listContainerRef.current,
+        threshold: 0.5
+      }
+    );
+
+    visibleItems.forEach((n) => {
+      if (!isNotificationRead(n)) {
+        const el = rowRefs.current.get(n.id);
+        if (el) observer.observe(el);
+      }
+    });
+
+    return () => {
+      observer.disconnect();
+      timersMap.forEach((tid) => window.clearTimeout(tid));
+      timersMap.clear();
+    };
+  }, [open, visibleItems, isNotificationRead, markIdsAsRead]);
+
   if (!isAuthenticated) return null;
 
-  const unreadCount = items.filter((n) => new Date(n.timestamp).getTime() > lastSeenAt).length;
+  const unreadCount = visibleItems.filter((n) => !isNotificationRead(n)).length;
 
-  const markAllRead = () => {
-    const nowMs = Date.now();
-    setLastSeenAt(nowMs);
+  const handleClearAll = () => {
+    const maxItemTs = visibleItems.reduce(
+      (max, n) => Math.max(max, new Date(n.timestamp).getTime() || 0),
+      0
+    );
+    const nextClearedAt = Math.max(Date.now(), maxItemTs);
+    setClearedAt(nextClearedAt);
     try {
-      localStorage.setItem(storageKey, String(nowMs));
+      localStorage.setItem(clearedAtKey, String(nextClearedAt));
     } catch {}
   };
 
@@ -141,36 +254,44 @@ export default function NotificationBell() {
                 </span>
               )}
             </div>
-            {unreadCount > 0 && (
+            {visibleItems.length > 0 && (
               <button
                 type="button"
-                onClick={markAllRead}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0b2545] hover:underline cursor-pointer"
+                onClick={handleClearAll}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 hover:text-red-700 hover:underline cursor-pointer"
               >
-                <CheckCheck className="w-3.5 h-3.5" />
-                <span>Mark all read</span>
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Clear all</span>
               </button>
             )}
           </div>
 
-          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-            {loading && items.length === 0 ? (
+          <div
+            ref={listContainerRef}
+            className="max-h-80 overflow-y-auto divide-y divide-slate-100"
+          >
+            {loading && visibleItems.length === 0 ? (
               <div className="py-8 text-center text-xs text-slate-500">Loading alerts...</div>
-            ) : items.length === 0 ? (
+            ) : visibleItems.length === 0 ? (
               <div className="py-8 text-center text-xs text-slate-500">
                 You&apos;re all caught up. No recent alerts.
               </div>
             ) : (
-              items.map((n) => {
-                const isUnread = new Date(n.timestamp).getTime() > lastSeenAt;
+              visibleItems.map((n) => {
+                const isUnread = !isNotificationRead(n);
                 const style = TYPE_STYLE[n.type] || TYPE_STYLE.update;
                 const Icon = style.Icon;
                 return (
                   <button
                     key={n.id}
+                    ref={(el) => {
+                      if (el) rowRefs.current.set(n.id, el);
+                      else rowRefs.current.delete(n.id);
+                    }}
+                    data-notif-id={n.id}
                     type="button"
                     onClick={() => {
-                      markAllRead();
+                      markIdsAsRead([n.id]);
                       setOpen(false);
                       navigate(n.link);
                     }}
