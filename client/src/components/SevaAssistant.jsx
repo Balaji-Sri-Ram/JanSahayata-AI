@@ -966,39 +966,49 @@ export default function SevaAssistant() {
           {isOpen ? (
             <X className="w-5 h-5 text-white pointer-events-none transition-transform duration-200" />
           ) : showBoyPeek ? (
-            <span
-              className="text-[22px] leading-none select-none pointer-events-none inline-block seva-boy-wave"
-              style={{ transformOrigin: '70% 70%' }}
-              aria-hidden="true"
-            >
-              👋
-            </span>
+            <MessagesSquare className="w-5 h-5 text-white transition-transform duration-200 pointer-events-none" />
           ) : (
             <svg
-              viewBox="0 0 32 32"
-              className="w-7 h-7 text-white transition-transform duration-200 group-hover:scale-105 pointer-events-none"
+              viewBox="0 0 40 40"
+              className="w-8 h-8 transition-transform duration-200 group-hover:scale-105 pointer-events-none"
               aria-hidden="true"
             >
-              <circle cx="16" cy="5.2" r="2" fill="currentColor" />
-              <path d="M16 7 L16 10" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-              <rect x="3.2" y="14.5" width="3.2" height="7" rx="1.6" fill="currentColor" />
-              <rect x="25.6" y="14.5" width="3.2" height="7" rx="1.6" fill="currentColor" />
-              <rect x="6" y="10" width="20" height="16" rx="7" fill="none" stroke="currentColor" strokeWidth="3.2" />
-              <rect x="11.5" y="15.8" width="2.4" height="4.2" rx="1.2" fill="currentColor" />
-              <rect x="18.1" y="15.8" width="2.4" height="4.2" rx="1.2" fill="currentColor" />
-            </svg>
-          )}
+              {/* Top center antenna */}
+              <circle cx="20" cy="6.2" r="2" fill="#ffffff" />
+              <line x1="20" y1="8" x2="20" y2="11.5" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
 
-          {/* Desktop Hover Tooltip (flips side automatically based on screen half) */}
-          {!isOpen && !isDragging && !showBoyPeek && (
-            <span
-              className={`absolute ${
-                isOnLeftHalf ? 'left-full ml-3.5' : 'right-full mr-3.5'
-              } px-2.5 py-1 bg-[#0b2545] text-white text-xs font-semibold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none shadow-xl border border-slate-800 hidden sm:flex items-center gap-1.5`}
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-[#ff671f]" />
-              <span>Seva</span>
-            </span>
+              {/* Small vertical ear antenna stubs */}
+              <line x1="8.2" y1="15.2" x2="8.2" y2="18.6" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" />
+              <line x1="31.8" y1="15.2" x2="31.8" y2="18.6" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" />
+
+              {/* Side ear-cups + outer curved rim */}
+              <path d="M5.5 20.5 C4.2 22.8, 4.2 25.8, 5.5 28" stroke="#cbd5e1" strokeWidth="1.3" strokeLinecap="round" fill="none" />
+              <path d="M34.5 20.5 C35.8 22.8, 35.8 25.8, 34.5 28" stroke="#cbd5e1" strokeWidth="1.3" strokeLinecap="round" fill="none" />
+              <rect x="6" y="18.2" width="4" height="10.2" rx="2" fill="#ffffff" />
+              <rect x="30" y="18.2" width="4" height="10.2" rx="2" fill="#ffffff" />
+
+              {/* Rounded dome helmet */}
+              <path
+                d="M8.5 23 C8.5 14.8, 13.5 11.2, 20 11.2 C26.5 11.2, 31.5 14.8, 31.5 23 C31.5 29.8, 28 32.5, 20 32.5 C12 32.5, 8.5 29.8, 8.5 23 Z"
+                fill="#ffffff"
+              />
+
+              {/* Inner face visor */}
+              <rect x="11.8" y="16" width="16.4" height="13.2" rx="6.2" fill="#0b2545" />
+
+              {/* Big round eyes */}
+              <circle cx="16.2" cy="22.4" r="2.2" fill="#ffffff" />
+              <circle cx="23.8" cy="22.4" r="2.2" fill="#ffffff" />
+
+              {/* Cute small smile */}
+              <path
+                d="M18.6 25.5 Q20 27 21.4 25.5"
+                stroke="#ffffff"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                fill="none"
+              />
+            </svg>
           )}
         </button>
       </div>
