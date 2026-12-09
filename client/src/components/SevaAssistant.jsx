@@ -41,10 +41,45 @@ const INITIAL_HISTORY = [
   },
 ];
 
+const BTN_SIZE = 56;
+const EDGE_PAD = 16;
+const POS_STORAGE_KEY = 'seva_assistant_pos_v1';
+
+function clampPosition(x, y, vw, vh) {
+  const maxX = Math.max(EDGE_PAD, vw - BTN_SIZE - EDGE_PAD);
+  const maxY = Math.max(EDGE_PAD, vh - BTN_SIZE - EDGE_PAD);
+  return {
+    x: Math.min(Math.max(EDGE_PAD, x), maxX),
+    y: Math.min(Math.max(EDGE_PAD, y), maxY),
+  };
+}
+
+function loadSavedPosition() {
+  try {
+    const raw = window.localStorage.getItem(POS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.x === 'number' && typeof parsed?.y === 'number') {
+      return clampPosition(parsed.x, parsed.y, window.innerWidth, window.innerHeight);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
 export default function SevaAssistant() {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [isTopBtnVisible, setIsTopBtnVisible] = useState(false);
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 720,
+  }));
+  const [customPos, setCustomPos] = useState(() =>
+    typeof window !== 'undefined' ? loadSavedPosition() : null
+  );
+  const [isDragging, setIsDragging] = useState(false);
   const [history, setHistory] = useState(INITIAL_HISTORY);
   const [activeCategoryId, setActiveCategoryId] = useState(null);
   const [isCustomMode, setIsCustomMode] = useState(false);
@@ -53,6 +88,20 @@ export default function SevaAssistant() {
   const scrollBodyRef = useRef(null);
   const customInputRef = useRef(null);
   const thinkingTimerRef = useRef(null);
+  const dragStateRef = useRef(null);
+  const suppressClickRef = useRef(false);
+
+  // Track viewport resize to keep dragged button & smart panel inside screen
+  useEffect(() => {
+    const onResize = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      setViewport({ w, h });
+      setCustomPos((prev) => (prev ? clampPosition(prev.x, prev.y, w, h) : null));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   // Sync with ScrollToTop.jsx (appears when scrollTop > 160) so both circles never overlap
   useEffect(() => {
@@ -274,18 +323,114 @@ export default function SevaAssistant() {
 
   const activeCategory = SEVA_CATEGORIES.find((c) => c.id === activeCategoryId) || null;
 
+  // Compute effective button coordinates (default bottom-right, or user's dragged position)
+  const rawBtnX = customPos ? customPos.x : viewport.w - 24 - BTN_SIZE;
+  const rawBtnY = customPos
+    ? customPos.y
+    : viewport.h - (isTopBtnVisible ? 92 : 24) - BTN_SIZE;
+
+  const clampedBtn = clampPosition(rawBtnX, rawBtnY, viewport.w, viewport.h);
+  // Prevent overlapping the ScrollToTop button if positioned near bottom-right when scrolled
+  const nearBottomRight = clampedBtn.x > viewport.w - 104 && clampedBtn.y > viewport.h - 104;
+  const effectiveBtnX = clampedBtn.x;
+  const effectiveBtnY =
+    isTopBtnVisible && nearBottomRight
+      ? Math.min(clampedBtn.y, viewport.h - 92 - BTN_SIZE)
+      : clampedBtn.y;
+
+  // Smart chat panel placement: open above or below depending on available screen space
+  const panelWidth = Math.min(376, viewport.w - 24);
+  const spaceAbove = effectiveBtnY - 12;
+  const spaceBelow = viewport.h - (effectiveBtnY + BTN_SIZE) - 12;
+  const openBelow = spaceAbove < 300 && spaceBelow > spaceAbove;
+  const panelMaxHeight = Math.min(
+    470,
+    Math.max(220, (openBelow ? spaceBelow : spaceAbove) - 12)
+  );
+  const isOnLeftHalf = effectiveBtnX + BTN_SIZE / 2 < viewport.w / 2;
+  const rawPanelLeft = isOnLeftHalf ? effectiveBtnX : effectiveBtnX + BTN_SIZE - panelWidth;
+  const panelLeft = Math.max(12, Math.min(rawPanelLeft, viewport.w - panelWidth - 12));
+
+  const panelPositionStyle = {
+    left: `${panelLeft}px`,
+    width: `${panelWidth}px`,
+    ...(openBelow
+      ? { top: `${effectiveBtnY + BTN_SIZE + 12}px` }
+      : { bottom: `${viewport.h - effectiveBtnY + 12}px` }),
+  };
+
+  const handlePointerDown = (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: effectiveBtnX,
+      origY: effectiveBtnY,
+      moved: false,
+      lastPos: { x: effectiveBtnX, y: effectiveBtnY },
+    };
+  };
+
+  const handlePointerMove = (e) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) > 6) {
+      drag.moved = true;
+      setIsDragging(true);
+    }
+    if (drag.moved) {
+      const nextPos = clampPosition(drag.origX + dx, drag.origY + dy, viewport.w, viewport.h);
+      drag.lastPos = nextPos;
+      setCustomPos(nextPos);
+    }
+  };
+
+  const handlePointerEnd = (e) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    if (drag.moved) {
+      suppressClickRef.current = true;
+      setIsDragging(false);
+      try {
+        window.localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(drag.lastPos));
+      } catch {
+        // ignore storage errors
+      }
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 60);
+    }
+    dragStateRef.current = null;
+  };
+
+  const handleToggleOpen = () => {
+    if (suppressClickRef.current) return;
+    setIsOpen((prev) => !prev);
+  };
+
   return (
     <>
-      {/* Guided Seva Chat Window */}
+      {/* Guided Seva Chat Window — smartly opens above or below depending on circle position */}
       {isOpen && (
         <div
           role="dialog"
           aria-label="Seva Citizen Assistant"
-          className={`fixed right-3 left-3 sm:left-auto sm:right-6 sm:w-[376px] z-[9998] print:hidden no-print transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-            isTopBtnVisible ? 'bottom-[156px]' : 'bottom-[88px]'
+          style={panelPositionStyle}
+          className={`fixed z-[9998] print:hidden no-print ${
+            isDragging ? '' : 'transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]'
           }`}
         >
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[min(470px,calc(100vh-176px))]">
+          <div
+            style={{ maxHeight: `${panelMaxHeight}px` }}
+            className="bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col"
+          >
             {/* Clean Official Navy Header */}
             <div className="bg-[#0b2545] text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0 border-b border-slate-800">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -579,29 +724,45 @@ export default function SevaAssistant() {
         </div>
       )}
 
-      {/* Floating Seva Circle Button — icon only, lifts smoothly above "Top" button on scroll */}
+      {/* Draggable Floating Seva Circle Button — move anywhere, lifts above "Top" on scroll */}
       <div
-        className={`fixed right-6 z-[9999] print:hidden no-print transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-          isTopBtnVisible ? 'bottom-[92px]' : 'bottom-6'
+        style={{
+          left: `${effectiveBtnX}px`,
+          top: `${effectiveBtnY}px`,
+        }}
+        className={`fixed z-[9999] print:hidden no-print ${
+          isDragging ? '' : 'transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]'
         }`}
       >
         <button
           type="button"
-          onClick={() => setIsOpen((prev) => !prev)}
-          aria-label={isOpen ? 'Close Seva Assistant' : 'Open Seva Assistant'}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          onClick={handleToggleOpen}
+          aria-label={isOpen ? 'Close Seva Assistant' : 'Open Seva Assistant (drag to move)'}
           aria-expanded={isOpen}
-          title="Seva"
-          className="group relative flex items-center justify-center w-14 h-14 rounded-full bg-[#0b2545] hover:bg-[#13315c] text-white shadow-xl border border-white/15 focus:outline-none hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer"
+          title="Seva (Drag to move)"
+          className={`group relative flex items-center justify-center w-14 h-14 rounded-full bg-[#0b2545] hover:bg-[#13315c] text-white shadow-xl border border-white/15 focus:outline-none touch-none select-none ${
+            isDragging
+              ? 'cursor-grabbing scale-105'
+              : 'cursor-grab hover:scale-105 active:scale-95 transition-transform duration-300'
+          }`}
         >
           {isOpen ? (
-            <X className="w-5 h-5 text-white" />
+            <X className="w-5 h-5 text-white pointer-events-none" />
           ) : (
-            <MessagesSquare className="w-5 h-5 text-white transition-transform duration-200 group-hover:scale-105" />
+            <MessagesSquare className="w-5 h-5 text-white transition-transform duration-200 group-hover:scale-105 pointer-events-none" />
           )}
 
-          {/* Desktop Hover Tooltip (matches ScrollToTop style) */}
-          {!isOpen && (
-            <span className="absolute right-full mr-3.5 px-2.5 py-1 bg-[#0b2545] text-white text-xs font-semibold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none shadow-xl border border-slate-800 hidden sm:flex items-center gap-1.5">
+          {/* Desktop Hover Tooltip (flips side automatically based on screen half) */}
+          {!isOpen && !isDragging && (
+            <span
+              className={`absolute ${
+                isOnLeftHalf ? 'left-full ml-3.5' : 'right-full mr-3.5'
+              } px-2.5 py-1 bg-[#0b2545] text-white text-xs font-semibold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none shadow-xl border border-slate-800 hidden sm:flex items-center gap-1.5`}
+            >
               <span className="w-1.5 h-1.5 rounded-full bg-[#ff671f]" />
               <span>Seva</span>
             </span>
