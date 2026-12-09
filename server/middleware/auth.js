@@ -24,6 +24,12 @@ export const authenticateUser = async (req, res, next) => {
     }
 
     const decoded = jwt.verify(token, JWT_SECRET);
+    if (decoded.purpose) {
+      return res.status(401).json({
+        success: false,
+        message: 'Two-factor authentication verification required.'
+      });
+    }
     const user = await User.findById(decoded.userId).select('-passwordHash');
 
     if (!user) {
@@ -68,9 +74,11 @@ export const optionalAuth = async (req, res, next) => {
       const token = authHeader.split(' ')[1];
       if (token) {
         const decoded = jwt.verify(token, JWT_SECRET);
-        const user = await User.findById(decoded.userId).select('-passwordHash');
-        if (user && user.status === 'Active' && (decoded.tokenVersion ?? 0) === (user.tokenVersion ?? 0)) {
-          req.user = user;
+        if (!decoded.purpose) {
+          const user = await User.findById(decoded.userId).select('-passwordHash');
+          if (user && user.status === 'Active' && (decoded.tokenVersion ?? 0) === (user.tokenVersion ?? 0)) {
+            req.user = user;
+          }
         }
       }
     }

@@ -1,12 +1,21 @@
+import jwt from "jsonwebtoken";
 import { User } from "../../models/User.js";
 import { AuditLog } from "../../models/AuditLog.js";
 import { sendCitizenWelcomeEmail } from "../../services/emailService.js";
+import { JWT_SECRET } from "../../config/security.js";
 import {
   MAX_LOGIN_ATTEMPTS,
   LOCKOUT_DURATION_MS,
   sanitizeUserObj,
-  generateToken
+  generateToken,
+  generateTwoFactorToken
 } from "../../services/authService.js";
+import {
+  generateTotpSecret,
+  buildOtpAuthUrl,
+  encryptTotpSecret,
+  decryptTotpSecret
+} from "../../utils/totp.js";
 
 /**
  * POST /api/auth/register (Public Citizen Registration)
@@ -200,6 +209,86 @@ export const loginCitizen = async (req, res) => {
       await user.save();
     }
 
+    const enforceStaffTwoFactor =
+      user.role === 'SUPER_ADMIN' &&
+      ((process.env.NODE_ENV !== 'test' && process.env.ENFORCE_STAFF_2FA !== 'false') ||
+        process.env.ENFORCE_STAFF_2FA === 'true' ||
+        Boolean(user.twoFactorEnabled));
+
+    const hasValidTwoFactorTrust = (() => {
+      if (!user.twoFactorEnabled) return false;
+      const candidates = [];
+      if (req.body?.twoFactorTrustToken) candidates.push(req.body.twoFactorTrustToken);
+      if (Array.isArray(req.body?.twoFactorTrustTokens)) {
+        candidates.push(...req.body.twoFactorTrustTokens);
+      }
+      if (req.headers['x-2fa-trust-token']) {
+        candidates.push(String(req.headers['x-2fa-trust-token']));
+      }
+      const resetMs = user.twoFactorResetAt ? new Date(user.twoFactorResetAt).getTime() : 0;
+
+      for (const candidate of candidates) {
+        if (typeof candidate !== 'string' || !candidate.trim()) continue;
+        try {
+          const decoded = jwt.verify(candidate.trim(), JWT_SECRET);
+          if (
+            decoded?.purpose === '2fa_trusted_device' &&
+            String(decoded.userId) === String(user._id) &&
+            (decoded.iat || 0) * 1000 >= resetMs
+          ) {
+            return true;
+          }
+        } catch {
+          // Ignore expired/invalid trust token
+        }
+      }
+      return false;
+    })();
+
+    if (enforceStaffTwoFactor && !hasValidTwoFactorTrust) {
+      const userObj = sanitizeUserObj(user);
+
+      if (!user.twoFactorEnabled) {
+        let plainSecret = decryptTotpSecret(user.twoFactorPendingSecret);
+        if (!plainSecret) {
+          plainSecret = generateTotpSecret();
+          user.twoFactorPendingSecret = encryptTotpSecret(plainSecret);
+          await user.save();
+        }
+
+        const twoFactorToken = generateTwoFactorToken(user, '2fa_setup');
+        const accountLabel = user.email || user.employeeId || user.name;
+        const otpauthUrl = buildOtpAuthUrl({
+          secret: plainSecret,
+          accountName: accountLabel,
+          issuer: 'JanSahayata'
+        });
+
+        return res.status(200).json({
+          success: true,
+          message: 'Two-factor authentication setup is mandatory for official accounts.',
+          requiresTwoFactorSetup: true,
+          twoFactorToken,
+          setup: {
+            secret: plainSecret,
+            otpauthUrl,
+            issuer: 'JanSahayata',
+            accountName: accountLabel
+          },
+          user: userObj
+        });
+      }
+
+      const twoFactorToken = generateTwoFactorToken(user, '2fa_verify');
+      return res.status(200).json({
+        success: true,
+        message: 'Please enter the 6-digit code from your authenticator app.',
+        requiresTwoFactor: true,
+        twoFactorToken,
+        user: userObj
+      });
+    }
+
     const token = generateToken(user);
 
     // Audit Log
@@ -318,6 +407,86 @@ export const loginStaff = async (req, res) => {
       user.failedLoginAttempts = 0;
       user.lockUntil = null;
       await user.save();
+    }
+
+    const enforceStaffTwoFactor =
+      user.role === 'SUPER_ADMIN' &&
+      ((process.env.NODE_ENV !== 'test' && process.env.ENFORCE_STAFF_2FA !== 'false') ||
+        process.env.ENFORCE_STAFF_2FA === 'true' ||
+        Boolean(user.twoFactorEnabled));
+
+    const hasValidTwoFactorTrust = (() => {
+      if (!user.twoFactorEnabled) return false;
+      const candidates = [];
+      if (req.body?.twoFactorTrustToken) candidates.push(req.body.twoFactorTrustToken);
+      if (Array.isArray(req.body?.twoFactorTrustTokens)) {
+        candidates.push(...req.body.twoFactorTrustTokens);
+      }
+      if (req.headers['x-2fa-trust-token']) {
+        candidates.push(String(req.headers['x-2fa-trust-token']));
+      }
+      const resetMs = user.twoFactorResetAt ? new Date(user.twoFactorResetAt).getTime() : 0;
+
+      for (const candidate of candidates) {
+        if (typeof candidate !== 'string' || !candidate.trim()) continue;
+        try {
+          const decoded = jwt.verify(candidate.trim(), JWT_SECRET);
+          if (
+            decoded?.purpose === '2fa_trusted_device' &&
+            String(decoded.userId) === String(user._id) &&
+            (decoded.iat || 0) * 1000 >= resetMs
+          ) {
+            return true;
+          }
+        } catch {
+          // Ignore expired/invalid trust token
+        }
+      }
+      return false;
+    })();
+
+    if (enforceStaffTwoFactor && !hasValidTwoFactorTrust) {
+      const userObj = sanitizeUserObj(user);
+
+      if (!user.twoFactorEnabled) {
+        let plainSecret = decryptTotpSecret(user.twoFactorPendingSecret);
+        if (!plainSecret) {
+          plainSecret = generateTotpSecret();
+          user.twoFactorPendingSecret = encryptTotpSecret(plainSecret);
+          await user.save();
+        }
+
+        const twoFactorToken = generateTwoFactorToken(user, '2fa_setup');
+        const accountLabel = user.email || user.employeeId || user.name;
+        const otpauthUrl = buildOtpAuthUrl({
+          secret: plainSecret,
+          accountName: accountLabel,
+          issuer: 'JanSahayata'
+        });
+
+        return res.status(200).json({
+          success: true,
+          message: 'Two-factor authentication setup is mandatory for official accounts.',
+          requiresTwoFactorSetup: true,
+          twoFactorToken,
+          setup: {
+            secret: plainSecret,
+            otpauthUrl,
+            issuer: 'JanSahayata',
+            accountName: accountLabel
+          },
+          user: userObj
+        });
+      }
+
+      const twoFactorToken = generateTwoFactorToken(user, '2fa_verify');
+      return res.status(200).json({
+        success: true,
+        message: 'Please enter the 6-digit code from your authenticator app.',
+        requiresTwoFactor: true,
+        twoFactorToken,
+        user: userObj
+      });
     }
 
     const token = generateToken(user);

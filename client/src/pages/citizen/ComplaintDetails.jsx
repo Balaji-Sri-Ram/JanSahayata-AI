@@ -18,7 +18,8 @@ import {
   Printer,
   Star,
   ArrowUpCircle,
-  RotateCcw
+  RotateCcw,
+  MessageCircle
 } from 'lucide-react';
 import { citizenApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -490,17 +491,17 @@ export default function ComplaintDetails() {
       <div className="gov-card p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
           <div>
-            <div className="flex flex-wrap items-center gap-2 mb-1">
+            <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
               <span className="text-xs font-mono font-bold text-slate-500 uppercase">
                 Complaint ID:
               </span>
-              <span className="text-lg font-mono font-extrabold text-blue-950">
+              <span className="text-lg font-mono font-extrabold text-blue-950 mr-1">
                 {complaint.complaintId}
               </span>
               <button
                 type="button"
                 onClick={handleCopyId}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 border border-slate-200 text-[11px] font-medium transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 border border-slate-200 text-[11px] font-medium transition-colors whitespace-nowrap"
                 title="Copy Complaint ID"
               >
                 {copiedId ? <CheckCheck className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
@@ -509,7 +510,7 @@ export default function ComplaintDetails() {
               <button
                 type="button"
                 onClick={handleShareLink}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 border border-slate-200 text-[11px] font-medium transition-colors print:hidden"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 border border-slate-200 text-[11px] font-medium transition-colors whitespace-nowrap print:hidden"
                 title="Copy Tracking Link"
               >
                 <Share2 className="w-3 h-3" />
@@ -518,11 +519,11 @@ export default function ComplaintDetails() {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 border border-slate-200 text-[11px] font-medium transition-colors print:hidden"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 border border-slate-200 text-[11px] font-medium transition-colors whitespace-nowrap print:hidden"
                 title="Print or Save Official Complaint PDF"
               >
                 <Printer className="w-3 h-3" />
-                <span>Print Complaint</span>
+                <span>Print</span>
               </button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -941,16 +942,30 @@ export default function ComplaintDetails() {
               </div>
             </div>
 
-            {typeof navigator !== 'undefined' && navigator.share && (
-              <button
-                type="button"
-                onClick={handleNativeShare}
-                className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-[#0b2545] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            <div className="flex flex-col sm:flex-row gap-2">
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  `JanSahayata Grievance Receipt\nComplaint ID: ${complaint.complaintId}\nCategory: ${complaint.category}\nDepartment: ${complaint.department?.name || 'Public Department'}\nStatus: ${complaint.status}\nTrack Status: ${window.location.origin}/complaint/${complaint.complaintId}`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 h-9 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-800 inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
               >
-                <Share2 className="w-3.5 h-3.5" />
-                <span>Share via Device</span>
-              </button>
-            )}
+                <MessageCircle className="w-3.5 h-3.5 text-emerald-700" />
+                <span>Share via WhatsApp</span>
+              </a>
+
+              {typeof navigator !== 'undefined' && navigator.share && (
+                <button
+                  type="button"
+                  onClick={handleNativeShare}
+                  className="flex-1 h-9 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-[#0b2545] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Share via Device</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

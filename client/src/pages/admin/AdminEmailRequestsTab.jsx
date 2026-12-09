@@ -20,7 +20,7 @@ import {
   AlertTriangle
 } from 'lucide-react';
 
-export default function AdminEmailRequestsTab({ onActionComplete }) {
+export default function AdminEmailRequestsTab({ onActionComplete, refreshTrigger = 0 }) {
   const [requests, setRequests] = useState([]);
   const [counts, setCounts] = useState({ all: 0, pending: 0, approved: 0, rejected: 0 });
   const [loading, setLoading] = useState(true);
@@ -37,7 +37,7 @@ export default function AdminEmailRequestsTab({ onActionComplete }) {
 
   useEffect(() => {
     fetchRequests();
-  }, [statusFilter]);
+  }, [statusFilter, refreshTrigger]);
 
   const fetchRequests = async () => {
     try {

@@ -188,6 +188,7 @@ export default function Header() {
     { name: t('adminNavEmailRequests'), path: '/admin/dashboard?tab=email-requests' },
     { name: 'Transfers', path: '/admin/transfers' },
     { name: t('adminNavAudit'), path: '/admin/audit-logs' },
+    { name: 'Reports & Exports', path: '/admin/dashboard?tab=reports' },
   ];
 
   const staffNavLinks = [
@@ -196,6 +197,7 @@ export default function Header() {
     { name: 'Hotspot Map', path: '/staff/hotspots' },
     { name: 'Transfers', path: '/staff/transfers' },
     { name: 'Reopened Cases', path: '/staff/reopened' },
+    { name: 'Reports & Exports', path: '/staff/dashboard?tab=reports' },
   ];
 
   const citizenNavLinks = [

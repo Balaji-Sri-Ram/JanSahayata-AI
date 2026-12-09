@@ -11,6 +11,7 @@ import ScrollRestoration from './components/ScrollRestoration';
 import ProtectedRoute from './components/ProtectedRoute';
 import FirstTimePasswordResetModal from './components/FirstTimePasswordResetModal';
 import AshokaEmblemLoader from './components/AshokaEmblemLoader';
+import { useRealtimeEvents } from './hooks/useRealtimeEvents';
 
 // Auth Pages
 import CitizenLogin from './pages/auth/CitizenLogin';
@@ -105,7 +106,8 @@ class AppErrorBoundary extends React.Component {
 }
 
 export default function App() {
-  const { user, loading, isSuperAdmin, isEmployee, isCitizen } = useAuth();
+  const { user, token, role, isAuthenticated, loading, isSuperAdmin, isEmployee, isCitizen } = useAuth();
+  useRealtimeEvents({ token, isAuthenticated, userRole: role });
   const { currentLang, reapplyTranslation } = useLanguage();
   const location = useLocation();
 

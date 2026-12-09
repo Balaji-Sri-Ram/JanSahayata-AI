@@ -47,6 +47,7 @@ import EditOfficerModal from "./components/EditOfficerModal";
 import AdminActivityTab from "./components/AdminActivityTab";
 import AdminAnalyticsSection from "./components/AdminAnalyticsSection";
 import AdminSatisfactionCard from "./components/AdminSatisfactionCard";
+import ReportsExportCenter from "../../components/ReportsExportCenter";
 const AdminHotspotMap = lazy(() => import('./AdminHotspotMap'));
 
 // ─── Main Admin Dashboard Component ──────────────────────────────────────────
@@ -77,6 +78,7 @@ export default function AdminDashboard() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshCountdown, setRefreshCountdown] = useState(0);
   const [refreshSuccessMsg, setRefreshSuccessMsg] = useState('');
+  const [emailRefreshTick, setEmailRefreshTick] = useState(0);
 
   // Active view: 'overview' | 'complaints' | 'citizens' | 'employees' | 'activity' | 'email-requests'
   const activeTab = searchParams.get('tab') || 'overview';
@@ -134,6 +136,16 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     fetchDashboardData();
+    const onRealtime = () => {
+      adminApi.getDashboardStats().then((res) => {
+        if (res.data?.success) setStatsData(res.data.data);
+      }).catch(() => {});
+      adminApi.getAllComplaints({}).then((res) => {
+        if (res.data?.success) setAllComplaints(res.data.data || []);
+      }).catch(() => {});
+    };
+    window.addEventListener('jansahayata:realtime', onRealtime);
+    return () => window.removeEventListener('jansahayata:realtime', onRealtime);
   }, []);
 
   const fetchDashboardData = async () => {
@@ -146,7 +158,7 @@ export default function AdminDashboard() {
         adminApi.getAuditLogs({ limit: 100 }),
         adminApi.getAllComplaints({}),
         adminApi.getCitizens({}),
-        adminApi.getTransferRequests({ status: 'PENDING' })
+        adminApi.getTransferRequests({ status: 'ALL' })
       ]);
 
       const [statsRes, empsRes, logsRes, complaintsRes, citizensRes, transfersRes] = results;
@@ -223,29 +235,47 @@ export default function AdminDashboard() {
     }, 1000);
 
     try {
-      const [statsRes, empsRes, logsRes, citizensRes] = await Promise.all([
+      const results = await Promise.allSettled([
         adminApi.getDashboardStats(),
         adminApi.getEmployees({ limit: 100 }),
         adminApi.getAuditLogs({ limit: 100 }),
+        adminApi.getAllComplaints({}),
         adminApi.getCitizens({}),
+        adminApi.getTransferRequests({ status: 'ALL' }),
         new Promise(resolve => setTimeout(resolve, 3000))
       ]);
 
-      if (statsRes.data?.success) setStatsData(statsRes.data.data);
-      if (empsRes.data?.success) setEmployees(empsRes.data.employees || empsRes.data.data || []);
-      if (logsRes.data?.success) setAuditLogs(logsRes.data.logs || logsRes.data.data || []);
-      if (citizensRes.data?.success) setCitizens(citizensRes.data.data || []);
+      const [statsRes, empsRes, logsRes, complaintsRes, citizensRes, transfersRes] = results;
+
+      if (statsRes.status === 'fulfilled' && statsRes.value.data?.success) {
+        setStatsData(statsRes.value.data.data);
+      }
+      if (empsRes.status === 'fulfilled' && empsRes.value.data?.success) {
+        setEmployees(empsRes.value.data.employees || empsRes.value.data.data || []);
+      }
+      if (logsRes.status === 'fulfilled' && logsRes.value.data?.success) {
+        setAuditLogs(logsRes.value.data.logs || logsRes.value.data.data || []);
+      }
+      if (complaintsRes.status === 'fulfilled' && complaintsRes.value.data?.success) {
+        setAllComplaints(complaintsRes.value.data.data || []);
+      }
+      if (citizensRes.status === 'fulfilled' && citizensRes.value.data?.success) {
+        setCitizens(citizensRes.value.data.data || []);
+      }
+      if (transfersRes.status === 'fulfilled' && transfersRes.value.data?.success) {
+        setTransferRequests(transfersRes.value.data.data || []);
+      }
 
       if (activeTab === 'complaints') {
         await fetchComplaints();
       }
+      setEmailRefreshTick((t) => t + 1);
 
       setRefreshSuccessMsg('✓ Directory records and portal metrics successfully updated in real time.');
       setTimeout(() => setRefreshSuccessMsg(''), 3000);
     } catch (err) {
       console.error('Refresh error:', err);
-      setRefreshSuccessMsg('✓ Portal data updated.');
-      setTimeout(() => setRefreshSuccessMsg(''), 2500);
+      toast?.error?.('Failed to refresh some portal records.');
     } finally {
       clearInterval(timer);
       setRefreshCountdown(0);
@@ -646,22 +676,26 @@ export default function AdminDashboard() {
           )}
 
           {/* Pending Department Transfer Requests Alert Banner */}
-          {transferRequests.length > 0 && (
-            <Link
-              to="/admin/transfers"
-              className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl p-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 transition-colors shadow-md"
-            >
-              <div className="flex items-center gap-2.5">
-                <ArrowRightLeft className="w-5 h-5 text-indigo-100 shrink-0" />
-                <span className="text-xs font-bold">
-                  Action Required: {transferRequests.length} Department Transfer Request{transferRequests.length > 1 ? 's' : ''} awaiting Super Admin approval.
+          {(() => {
+            const pendingTransfers = transferRequests.filter((t) => t.pendingTransfer?.status === 'PENDING');
+            if (pendingTransfers.length === 0) return null;
+            return (
+              <Link
+                to="/admin/transfers"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl p-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 transition-colors shadow-md"
+              >
+                <div className="flex items-center gap-2.5">
+                  <ArrowRightLeft className="w-5 h-5 text-indigo-100 shrink-0" />
+                  <span className="text-xs font-bold">
+                    Action Required: {pendingTransfers.length} Department Transfer Request{pendingTransfers.length > 1 ? 's' : ''} awaiting Super Admin approval.
+                  </span>
+                </div>
+                <span className="text-xs font-black underline flex items-center gap-1 shrink-0">
+                  Review &amp; Approve <ArrowRight className="w-3.5 h-3.5" />
                 </span>
-              </div>
-              <span className="text-xs font-black underline flex items-center gap-1 shrink-0">
-                Review &amp; Approve <ArrowRight className="w-3.5 h-3.5" />
-              </span>
-            </Link>
-          )}
+              </Link>
+            );
+          })()}
 
           {/* Complaints by Stage (Clicking any card goes to All Grievances filtered by that status!) */}
           <div className="gov-card p-5 space-y-3">
@@ -1486,21 +1520,21 @@ export default function AdminDashboard() {
                 Officer Email Change Authorizations
               </h1>
               <p className="text-xs text-slate-500">
-                Review officer email update requests. Approving updates the officer's login identity and automatically dispatches dual Gmail confirmations to both former and newly registered addresses.
+                Approve or reject officer email updates; approved changes notify both former and new addresses.
               </p>
             </div>
 
             <button
-              onClick={fetchDashboardData}
-              disabled={loading}
+              onClick={handleRefreshData}
+              disabled={isRefreshing || loading}
               className="gov-btn-secondary text-xs py-2 px-3 flex items-center gap-1.5 self-start sm:self-auto font-semibold"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Refresh Queue</span>
+              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing || loading ? 'animate-spin' : ''}`} />
+              <span>{isRefreshing ? `Refreshing (${refreshCountdown || 3}s)...` : 'Refresh Queue'}</span>
             </button>
           </div>
 
-          <AdminEmailRequestsTab onActionComplete={fetchDashboardData} />
+          <AdminEmailRequestsTab onActionComplete={fetchDashboardData} refreshTrigger={emailRefreshTick} />
         </div>
       )}
 
@@ -1518,6 +1552,27 @@ export default function AdminDashboard() {
         >
           <AdminHotspotMap />
         </Suspense>
+      )}
+
+      {/* ───────────────────────────────────────────────────────────────────────
+          VIEW 7: REPORTS & EXPORTS CENTER (?tab=reports)
+      ──────────────────────────────────────────────────────────────────────── */}
+      {activeTab === 'reports' && (
+        <ReportsExportCenter
+          complaints={allComplaints}
+          citizens={citizens}
+          employees={employees}
+          auditLogs={auditLogs}
+          transferRequests={transferRequests}
+          isAdminHub={true}
+          onRefresh={handleRefreshData}
+          isRefreshing={isRefreshing}
+          refreshCountdown={refreshCountdown}
+          reportTitle="National Directorate — Master Reports & Exports Hub"
+          reportSubtitle={`Super Admin: ${adminName} • JanSahayata (CPGRAMS)`}
+          filenamePrefix="jansahayata-admin"
+          showDepartmentFilter={true}
+        />
       )}
 
     </div>

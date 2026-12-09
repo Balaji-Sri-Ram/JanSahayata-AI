@@ -10,7 +10,8 @@ import {
   sendEmailChangeOldAddressNotice,
   sendEmailChangeNewAddressNotice,
   sendCitizenEmailChangeDualNotice,
-  sendComplaintStatusUpdateEmail
+  sendComplaintStatusUpdateEmail,
+  sendReportDispatchEmail
 } from '../services/emailService.js';
 
 /**
@@ -1388,6 +1389,182 @@ export const rejectTransferRequest = async (req, res) => {
   } catch (error) {
     console.error('[rejectTransferRequest Error]', error);
     return res.status(500).json({ success: false, message: 'Failed to reject transfer request.' });
+  }
+};
+
+/**
+ * POST /api/admin/employees/:id/reset-2fa
+ * Reset an official's TOTP 2FA configuration so they must re-enroll on next login
+ */
+export const resetEmployeeTwoFactor = async (req, res) => {
+  try {
+    const employee = await User.findById(req.params.id);
+    if (!employee || employee.role === 'CITIZEN') {
+      return res.status(404).json({
+        success: false,
+        message: 'Official account not found.'
+      });
+    }
+
+    employee.twoFactorEnabled = false;
+    employee.twoFactorSecret = null;
+    employee.twoFactorPendingSecret = null;
+    employee.twoFactorBackupCodes = [];
+    employee.twoFactorVerifiedAt = null;
+    employee.twoFactorResetAt = new Date();
+    employee.twoFactorFailedAttempts = 0;
+    employee.tokenVersion = (employee.tokenVersion || 0) + 1;
+    await employee.save();
+
+    await AuditLog.logAction({
+      action: 'ADMIN_RESET_2FA',
+      performedBy: req.user,
+      targetType: 'User',
+      targetId: employee._id,
+      details: `Super Admin reset TOTP 2FA for ${employee.name} (${employee.email})`,
+      ipAddress: req.ip
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Two-factor authentication reset for ${employee.name}. They will be prompted to re-enroll on next login.`
+    });
+  } catch (error) {
+    console.error('[resetEmployeeTwoFactor Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to reset two-factor authentication.' });
+  }
+};
+
+/**
+ * POST /api/admin/send-report-email (and /api/staff/send-report-email)
+ * Dispatch any generated report summary & CSV attachment via email
+ */
+export const sendReportEmail = async (req, res) => {
+  try {
+    const {
+      recipientEmail,
+      subject,
+      reportTitle,
+      periodLabel,
+      recordCount,
+      note,
+      summaryRows,
+      csvContent,
+      csvFilename,
+      attachments,
+      scheduledFor
+    } = req.body || {};
+
+    const recipientList = String(recipientEmail || '')
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (recipientList.length === 0 || recipientList.some((e) => !emailRegex.test(e))) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter one or more valid comma-separated email addresses.'
+      });
+    }
+
+    const sanitizedAttachments = Array.isArray(attachments)
+      ? attachments
+          .slice(0, 10)
+          .filter((a) => a && a.filename && typeof a.content === 'string')
+          .map((a) => ({
+            filename: String(a.filename).replace(/[^a-zA-Z0-9._-]/g, '_'),
+            content: a.content.slice(0, 2 * 1024 * 1024),
+            contentType: a.contentType || 'text/csv; charset=utf-8'
+          }))
+      : [];
+
+    const dispatchPayload = {
+      recipientEmail: recipientList.join(', '),
+      senderName: req.user?.name || 'Official',
+      senderRole: req.user?.role || 'EMPLOYEE',
+      subject: String(subject || '').slice(0, 200),
+      reportTitle: String(reportTitle || 'JanSahayata Report').slice(0, 160),
+      periodLabel: String(periodLabel || 'All Time').slice(0, 80),
+      recordCount: Number(recordCount) || 0,
+      note: String(note || '').slice(0, 2000),
+      summaryRows: Array.isArray(summaryRows) ? summaryRows.slice(0, 12) : [],
+      csvContent: typeof csvContent === 'string' ? csvContent.slice(0, 2 * 1024 * 1024) : '',
+      csvFilename: String(csvFilename || 'jansahayata-report.csv').replace(/[^a-zA-Z0-9._-]/g, '_'),
+      attachments: sanitizedAttachments
+    };
+
+    if (scheduledFor) {
+      const targetMs = new Date(scheduledFor).getTime();
+      const delayMs = targetMs - Date.now();
+      if (!Number.isFinite(targetMs) || delayMs <= 5000) {
+        return res.status(400).json({
+          success: false,
+          message: 'Scheduled date and time must be in the future.'
+        });
+      }
+      if (delayMs > 7 * 24 * 60 * 60 * 1000) {
+        return res.status(400).json({
+          success: false,
+          message: 'Scheduled dispatch cannot exceed 7 days in advance.'
+        });
+      }
+
+      const timer = setTimeout(() => {
+        sendReportDispatchEmail(dispatchPayload).catch((err) => {
+          console.error('[Scheduled Report Email Error]', err?.message || err);
+        });
+      }, delayMs);
+      if (typeof timer.unref === 'function') timer.unref();
+
+      await AuditLog.logAction({
+        action: 'REPORT_EMAIL_SCHEDULED',
+        performedBy: req.user,
+        targetType: 'Report',
+        targetId: dispatchPayload.recipientEmail,
+        details: `Scheduled "${dispatchPayload.reportTitle}" (${sanitizedAttachments.length || 1} file(s)) for ${new Date(targetMs).toLocaleString('en-IN')}`,
+        ipAddress: req.ip
+      });
+
+      return res.status(200).json({
+        success: true,
+        scheduled: true,
+        scheduledFor: new Date(targetMs).toISOString(),
+        message: `Report scheduled for automatic dispatch on ${new Date(targetMs).toLocaleString('en-IN')}.`
+      });
+    }
+
+    const result = await sendReportDispatchEmail(dispatchPayload);
+
+    if (!result.success) {
+      return res.status(500).json({
+        success: false,
+        message: result.error || 'Failed to dispatch report email.'
+      });
+    }
+
+    await AuditLog.logAction({
+      action: 'REPORT_EMAILED',
+      performedBy: req.user,
+      targetType: 'Report',
+      targetId: dispatchPayload.recipientEmail,
+      details: `Dispatched "${dispatchPayload.reportTitle}" (${sanitizedAttachments.length || 1} file(s)) to ${dispatchPayload.recipientEmail}`,
+      ipAddress: req.ip
+    });
+
+    return res.status(200).json({
+      success: true,
+      mode: result.mode,
+      message: result.mode === 'preview_mode'
+        ? `Report (${sanitizedAttachments.length || 1} file(s)) prepared for ${dispatchPayload.recipientEmail} (SMTP preview mode logged on server).`
+        : `Report (${sanitizedAttachments.length || 1} file(s)) emailed successfully to ${dispatchPayload.recipientEmail}.`
+    });
+  } catch (error) {
+    console.error('[sendReportEmail Error]', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to send report email.'
+    });
   }
 };
 

@@ -13,6 +13,7 @@ const VERSION_SPEC_H = {
   6: { size: 41, dataBytes: 60, eccPerBlock: 28, blocks: [15, 15, 15, 15] },
   7: { size: 45, dataBytes: 66, eccPerBlock: 26, blocks: [13, 13, 13, 13, 14] },
   8: { size: 49, dataBytes: 86, eccPerBlock: 26, blocks: [14, 14, 14, 14, 15, 15] },
+  9: { size: 53, dataBytes: 98, eccPerBlock: 24, blocks: [12, 12, 12, 12, 13, 13, 13, 13] },
 };
 
 const ALIGNMENT_CENTERS = {
@@ -24,6 +25,7 @@ const ALIGNMENT_CENTERS = {
   6: [34],
   7: [6, 22, 38],
   8: [6, 24, 42],
+  9: [6, 26, 46],
 };
 
 // GF(256) exp/log tables with primitive polynomial 0x11d
@@ -238,7 +240,7 @@ function drawFormatInfo(modules, size, maskId) {
   }
 }
 
-export function generateQrMatrix(text) {
+export function generateQrMatrix(text, { centerCutout = true } = {}) {
   const { version, size, codewords } = encodeDataBytes(text);
   const { modules, isFunc } = buildFunctionGrid(version, size);
 
@@ -270,12 +272,14 @@ export function generateQrMatrix(text) {
 
   drawFormatInfo(modules, size, 0);
 
-  // Clear a clean center cutout sized for the bold National Emblem
-  const half = Math.floor(size / 2);
-  const pad = Math.max(3, Math.floor(size * 0.13));
-  for (let r = half - pad; r <= half + pad; r += 1) {
-    for (let c = half - pad; c <= half + pad; c += 1) {
-      modules[r][c] = false;
+  if (centerCutout) {
+    // Clear a clean center cutout sized for the bold National Emblem
+    const half = Math.floor(size / 2);
+    const pad = Math.max(3, Math.floor(size * 0.13));
+    for (let r = half - pad; r <= half + pad; r += 1) {
+      for (let c = half - pad; c <= half + pad; c += 1) {
+        modules[r][c] = false;
+      }
     }
   }
 

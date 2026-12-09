@@ -18,7 +18,9 @@ import {
   triggerSlaSweep,
   getTransferRequests,
   approveTransferRequest,
-  rejectTransferRequest
+  rejectTransferRequest,
+  resetEmployeeTwoFactor,
+  sendReportEmail
 } from '../controllers/adminController.js';
 import { authenticateUser, requireRole } from '../middleware/auth.js';
 
@@ -32,6 +34,7 @@ router.post('/sync-data', syncPlatformData);
 router.get('/employees', getEmployees);
 router.post('/employees', createEmployee);
 router.patch('/employees/:id', updateEmployee);
+router.post('/employees/:id/reset-2fa', resetEmployeeTwoFactor);
 
 router.get('/citizens', getCitizens);
 router.patch('/citizens/:id/status', updateCitizenStatus);
@@ -42,6 +45,7 @@ router.post('/complaints/:id/escalate', adminEscalateComplaint);
 
 router.get('/audit-logs', getAuditLogs);
 router.post('/sla-sweep', triggerSlaSweep);
+router.post('/send-report-email', sendReportEmail);
 router.get('/departments', getDepartmentsDirectory);
 
 // Officer Email Change Requests

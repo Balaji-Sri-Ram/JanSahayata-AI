@@ -4,6 +4,7 @@ import { aiService } from "../../services/ai/aiService.js";
 import { getDepartmentById, getAllDepartmentsList } from "../../config/departments.js";
 import { AuditLog } from "../../models/AuditLog.js";
 import { sendComplaintConfirmationEmail, sendInfoResponseNotificationEmail } from "../../services/emailService.js";
+import { emitComplaintEvent } from "../../services/realtimeService.js";
 import {
   getFileUrl,
   buildComplaintQuery,
@@ -200,6 +201,14 @@ export const createComplaint = async (req, res) => {
     });
 
     const savedComplaint = await newComplaint.save();
+
+    emitComplaintEvent({
+      type: 'complaint_created',
+      complaint: savedComplaint,
+      title: `New Grievance ${savedComplaint.complaintId}`,
+      message: `${savedComplaint.category} reported to ${dept.name}`,
+      notifyCitizen: false
+    });
 
     await AuditLog.logAction({
       action: 'COMPLAINT_SUBMITTED',
@@ -733,6 +742,13 @@ export const respondToInfoRequest = async (req, res) => {
     });
 
     await complaint.save();
+
+    emitComplaintEvent({
+      type: 'complaint_updated',
+      complaint,
+      title: `Info Reply on ${complaint.complaintId}`,
+      message: 'Citizen replied with requested details/evidence.'
+    });
 
     sendInfoResponseNotificationEmail({
       complaintId: complaint.complaintId,

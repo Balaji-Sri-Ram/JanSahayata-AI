@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { 
   Building2, 
   ShieldCheck, 
@@ -15,8 +15,11 @@ import {
   FileCheck,
   Mail,
   MapPin,
-  Calendar
+  Calendar,
+  Download,
+  FileText
 } from 'lucide-react';
+import { exportComplaintsCsv, openMonthlyPdfReport } from '../../utils/reportExport';
 import { staffApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import StatusBadge from '../../components/StatusBadge';
@@ -24,9 +27,12 @@ import UrgencyBadge from '../../components/UrgencyBadge';
 import SlaBadge from '../../components/SlaBadge';
 import NeedsAttentionCard from '../../components/NeedsAttentionCard';
 import OfficerEmailChangeModal from '../../components/OfficerEmailChangeModal';
+import ReportsExportCenter from '../../components/ReportsExportCenter';
 
 export default function StaffDashboard() {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const activeTab = searchParams.get('tab') || 'overview';
   const [statsData, setStatsData] = useState(null);
   const [queueComplaints, setQueueComplaints] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -39,18 +45,24 @@ export default function StaffDashboard() {
     fetchStats();
   }, []);
 
-  // Real-time live polling (every 8s)
+  // Real-time SSE live updates (plus 30s safety fallback)
   useEffect(() => {
-    const timer = setInterval(() => {
+    const syncNow = () => {
       staffApi.getDashboardStats().then(res => {
         if (res.data?.success) setStatsData(res.data.data);
       }).catch(() => {});
       staffApi.getComplaints({ limit: 100 }).then(res => {
         if (res.data?.success) setQueueComplaints(res.data.data || []);
       }).catch(() => {});
-    }, 8000);
+    };
 
-    return () => clearInterval(timer);
+    const timer = setInterval(syncNow, 30000);
+    window.addEventListener('jansahayata:realtime', syncNow);
+
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('jansahayata:realtime', syncNow);
+    };
   }, []);
 
   const fetchStats = async (isManual = false) => {
@@ -137,7 +149,16 @@ export default function StaffDashboard() {
 
   return (
     <div className="space-y-6 pb-16">
-      
+      {activeTab === 'reports' ? (
+        <ReportsExportCenter
+          complaints={queueComplaints}
+          reportTitle={`${department.name || 'Department'} — Reports & Exports Center`}
+          reportSubtitle={`Officer: ${user?.name || 'Department Officer'} • JanSahayata (CPGRAMS)`}
+          filenamePrefix={`${(department.code || 'dept').toLowerCase()}-report`}
+          showDepartmentFilter={false}
+        />
+      ) : (
+        <>
       {/* Officer Department Banner */}
       <div className="gov-card p-6 bg-slate-900 text-white border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -441,6 +462,8 @@ export default function StaffDashboard() {
         isOpen={showEmailChangeModal}
         onClose={() => setShowEmailChangeModal(false)}
       />
+        </>
+      )}
     </div>
   );
 }

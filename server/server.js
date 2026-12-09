@@ -2,9 +2,12 @@ import dotenv from 'dotenv';
 import { getJwtSecret } from './config/security.js';
 import { connectDB } from './config/db.js';
 import { startSlaMonitor } from './services/slaMonitorService.js';
+import { initProcessErrorTracking } from './utils/errorTracker.js';
+import { logger } from './utils/logger.js';
 import app from './app.js';
 
 dotenv.config();
+initProcessErrorTracking();
 
 // Fail fast if JWT_SECRET is missing or < 32 chars
 getJwtSecret();
@@ -15,7 +18,9 @@ connectDB();
 const PORT = process.env.PORT || 5001;
 
 app.listen(PORT, () => {
-  console.log(`[JanSahayata Server] Platform running on http://localhost:${PORT}`);
-  console.log(`[JanSahayata Server] Client Origin: ${process.env.CLIENT_URL || 'http://localhost:5173'}`);
+  logger.info('server_started', {
+    port: PORT,
+    clientOrigin: process.env.CLIENT_URL || 'http://localhost:5173'
+  });
   startSlaMonitor();
 });

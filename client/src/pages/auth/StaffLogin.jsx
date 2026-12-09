@@ -4,11 +4,14 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import EmblemLogo from '../../components/EmblemLogo';
 import ForgotPasswordModal from '../../components/ForgotPasswordModal';
+import OtpInput from '../../components/OtpInput';
+import { generateQrMatrix } from '../../utils/qrCode';
 import {
   Building2,
   ShieldCheck,
   Lock,
   ArrowRight,
+  ArrowLeft,
   AlertCircle,
   AlertTriangle,
   Clock,
@@ -18,7 +21,10 @@ import {
   EyeOff,
   ChevronDown,
   ChevronUp,
-  Check
+  Check,
+  Smartphone,
+  Copy,
+  CheckCircle2
 } from 'lucide-react';
 
 const DEMO_ACCOUNTS = [
@@ -118,7 +124,11 @@ export default function StaffLogin() {
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
-  const { staffLogin } = useAuth();
+  const {
+    staffLogin,
+    verifyStaffTwoFactorSetup,
+    verifyStaffTwoFactor
+  } = useAuth();
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -130,6 +140,14 @@ export default function StaffLogin() {
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [successNotice, setSuccessNotice] = useState(null);
   const [showAllDemo, setShowAllDemo] = useState(false);
+
+  // Mandatory TOTP 2FA State
+  const [twoFactorStep, setTwoFactorStep] = useState(null); // null | 'setup' | 'verify'
+  const [twoFactorToken, setTwoFactorToken] = useState('');
+  const [twoFactorSetup, setTwoFactorSetup] = useState(null);
+  const [totpCode, setTotpCode] = useState('');
+  const [copiedSecret, setCopiedSecret] = useState(false);
+  const [otpShakeKey, setOtpShakeKey] = useState(0);
 
   useEffect(() => {
     if (lockSecondsLeft <= 0) return;
@@ -177,6 +195,23 @@ export default function StaffLogin() {
       setRemainingAttempts(null);
       const res = await staffLogin(cleanId, password);
       setLockSecondsLeft(0);
+
+      if (res.requiresTwoFactorSetup) {
+        setTwoFactorToken(res.twoFactorToken);
+        setTwoFactorSetup(res.setup);
+        setTotpCode('');
+        setTwoFactorStep('setup');
+        return;
+      }
+
+      if (res.requiresTwoFactor) {
+        setTwoFactorToken(res.twoFactorToken);
+        setTwoFactorSetup(null);
+        setTotpCode('');
+        setTwoFactorStep('verify');
+        return;
+      }
+
       const roleLabel = res.user?.role === 'SUPER_ADMIN' ? 'Super Administrator' : 'Official';
       toast.login(`Logged in successfully as ${roleLabel}. Welcome, ${res.user?.name}!`);
 
@@ -202,6 +237,79 @@ export default function StaffLogin() {
       }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleVerifyTwoFactor = async (e) => {
+    if (e) e.preventDefault();
+    const cleanCode = totpCode.trim();
+    if (cleanCode.length !== 6) {
+      setError('Please enter the 6-digit authenticator code.');
+      setOtpShakeKey((k) => k + 1);
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError(null);
+      setRemainingAttempts(null);
+
+      const res = twoFactorStep === 'setup'
+        ? await verifyStaffTwoFactorSetup(twoFactorToken, cleanCode)
+        : await verifyStaffTwoFactor(twoFactorToken, cleanCode);
+
+      const roleLabel = res.user?.role === 'SUPER_ADMIN' ? 'Super Administrator' : 'Official';
+      toast.login(`Logged in successfully as ${roleLabel}. Welcome, ${res.user?.name}!`);
+      if (res.user?.role === 'SUPER_ADMIN') {
+        navigate('/admin/dashboard', { replace: true });
+      } else if (res.user?.role === 'EMPLOYEE') {
+        navigate('/staff/dashboard', { replace: true });
+      } else {
+        navigate('/citizen/dashboard', { replace: true });
+      }
+    } catch (err) {
+      const data = err.response?.data;
+      setError(data?.message || err.message || 'Two-factor verification failed.');
+      setOtpShakeKey((k) => k + 1);
+      if (data?.lockedUntil) {
+        const secs = Math.max(0, Math.ceil((new Date(data.lockedUntil).getTime() - Date.now()) / 1000));
+        setLockSecondsLeft(secs);
+        setRemainingAttempts(0);
+      } else if (typeof data?.remainingAttempts === 'number') {
+        setRemainingAttempts(data.remainingAttempts);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCopyText = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSecret(true);
+      setTimeout(() => setCopiedSecret(false), 2000);
+    } catch {
+      // Ignore clipboard errors
+    }
+  };
+
+  const buildTotpQrMatrix = () => {
+    if (!twoFactorSetup?.secret) return null;
+    try {
+      const fullUrl = twoFactorSetup.otpauthUrl || '';
+      if (fullUrl.length <= 96) {
+        return generateQrMatrix(fullUrl, { centerCutout: false });
+      }
+      const shortAccount = encodeURIComponent(
+        (twoFactorSetup.accountName || 'Official').split('@')[0].slice(0, 18)
+      );
+      const compactUrl = `otpauth://totp/JanSahayata:${shortAccount}?secret=${twoFactorSetup.secret}&issuer=JanSahayata`;
+      if (compactUrl.length <= 96) {
+        return generateQrMatrix(compactUrl, { centerCutout: false });
+      }
+      return generateQrMatrix(`otpauth://totp/JNS?secret=${twoFactorSetup.secret}`, { centerCutout: false });
+    } catch {
+      return null;
     }
   };
 
@@ -285,7 +393,7 @@ export default function StaffLogin() {
                 </button>
               </div>
             </div>
-          ) : error && (
+          ) : error && !(twoFactorStep === 'setup' || twoFactorStep === 'verify') && (
             <div className="space-y-2 animate-in fade-in">
               <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -313,6 +421,134 @@ export default function StaffLogin() {
             </div>
           )}
 
+          {twoFactorStep === 'setup' || twoFactorStep === 'verify' ? (
+            <form onSubmit={handleVerifyTwoFactor} className="space-y-4 animate-in fade-in">
+              <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-900 space-y-1">
+                <div className="font-bold flex items-center gap-1.5">
+                  <Smartphone className="w-4 h-4 text-blue-700" />
+                  <span>
+                    {twoFactorStep === 'setup'
+                      ? 'Mandatory 2FA Setup (Authenticator App)'
+                      : 'Two-Factor Authentication Required'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-blue-800 leading-relaxed">
+                  {twoFactorStep === 'setup'
+                    ? 'Scan this QR code or enter the setup key in Google Authenticator, Authy, or Microsoft Authenticator, then enter the 6-digit code below.'
+                    : 'Enter the 6-digit verification code from your authenticator app.'}
+                </p>
+              </div>
+
+              {twoFactorStep === 'setup' && twoFactorSetup && (
+                <div className="space-y-3 p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                  {(() => {
+                    const matrix = buildTotpQrMatrix();
+                    if (!matrix) return null;
+                    const size = matrix.length;
+                    return (
+                      <div className="flex justify-center">
+                        <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-xs">
+                          <svg
+                            width={176}
+                            height={176}
+                            viewBox={`0 0 ${size} ${size}`}
+                            shapeRendering="crispEdges"
+                            aria-label="TOTP Authenticator QR Code"
+                          >
+                            <rect x={0} y={0} width={size} height={size} fill="#ffffff" />
+                            {matrix.map((row, rIdx) =>
+                              row.map((cell, cIdx) =>
+                                cell ? (
+                                  <rect
+                                    key={`${rIdx}-${cIdx}`}
+                                    x={cIdx}
+                                    y={rIdx}
+                                    width={1}
+                                    height={1}
+                                    fill="#0f172a"
+                                  />
+                                ) : null
+                              )
+                            )}
+                          </svg>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                  <div className="space-y-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Manual Setup Key (Base32)
+                    </div>
+                    <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+                      <code className="text-[11px] font-mono font-bold text-slate-800 break-all flex-1">
+                        {twoFactorSetup.secret}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyText(twoFactorSetup.secret)}
+                        className="text-xs font-semibold text-blue-700 hover:text-blue-900 shrink-0 cursor-pointer flex items-center gap-1"
+                      >
+                        {copiedSecret ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider text-center">
+                  6-Digit Authenticator Code
+                </label>
+                <OtpInput
+                  value={totpCode}
+                  onChange={(val) => {
+                    setTotpCode(val);
+                    if (error) setError(null);
+                  }}
+                  length={6}
+                  autoFocus
+                  disabled={loading}
+                  isError={Boolean(error)}
+                  errorMessage={error || ''}
+                  shakeKey={otpShakeKey}
+                />
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTwoFactorStep(null);
+                    setTwoFactorToken('');
+                    setTwoFactorSetup(null);
+                    setTotpCode('');
+                    setError(null);
+                  }}
+                  className="px-3 py-2.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back</span>
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="flex-1 gov-btn-primary bg-slate-900 hover:bg-slate-800 text-white py-2.5 text-xs font-semibold shadow-sm"
+                >
+                  {loading ? (
+                    <span className="flex items-center justify-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Verifying...
+                    </span>
+                  ) : (
+                    <span className="flex items-center justify-center gap-2">
+                      Verify & Sign In
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </span>
+                  )}
+                </button>
+              </div>
+            </form>
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="staffEmail" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
@@ -386,9 +622,12 @@ export default function StaffLogin() {
               )}
             </button>
           </form>
+          )}
 
-          {/* Quick Demo Credentials Panel for Capstone Evaluators */}
-          <div className="pt-4 border-t border-slate-200/80 space-y-2.5">
+          {/* Quick Demo Credentials Panel for Capstone Evaluators (hidden during 2FA verification) */}
+          {!twoFactorStep && (
+            <>
+              <div className="pt-4 border-t border-slate-200/80 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                 <KeyRound className="w-3.5 h-3.5 text-blue-700" />
@@ -408,17 +647,31 @@ export default function StaffLogin() {
                     key={acc.id}
                     type="button"
                     onClick={() => fillQuickDemo(acc.email, acc.pass)}
-                    className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${isSuperAdmin ? 'col-span-2' : ''
-                      } ${acc.cardClass
-                      } ${isSelected ? acc.ringClass : ''}`}
+                    className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
+                      isSuperAdmin ? 'col-span-2 p-2.5 shadow-xs' : ''
+                    } ${acc.cardClass} ${isSelected ? acc.ringClass : ''}`}
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <strong className="block font-bold truncate">
-                        {idx + 1}. {acc.title}
+                    <div className="flex items-center justify-between gap-1.5">
+                      <strong className="flex items-center gap-1.5 font-bold truncate">
+                        {isSuperAdmin ? (
+                          <>
+                            <ShieldCheck className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                            <span>{acc.title}</span>
+                          </>
+                        ) : (
+                          <span>{idx}. {acc.title}</span>
+                        )}
                       </strong>
-                      {isSelected && <Check className="w-3.5 h-3.5 shrink-0 opacity-80" />}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isSuperAdmin && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-200/70 text-amber-900 text-[9px] font-bold uppercase tracking-wider">
+                            Admin
+                          </span>
+                        )}
+                        {isSelected && <Check className="w-3.5 h-3.5 shrink-0 opacity-80" />}
+                      </div>
                     </div>
-                    <span className={`block text-[10px] truncate ${acc.subClass}`}>
+                    <span className={`block text-[10px] truncate ${isSuperAdmin ? 'mt-0.5 ' : ''}${acc.subClass}`}>
                       {acc.subtitle}
                     </span>
                   </button>
@@ -447,12 +700,14 @@ export default function StaffLogin() {
             )}
           </div>
 
-          <div className="pt-2 text-center text-xs text-slate-500">
-            Citizen user?{' '}
-            <Link to="/login" className="font-semibold text-blue-700 hover:underline">
-              Switch to Public Citizen Login
-            </Link>
-          </div>
+              <div className="pt-2 text-center text-xs text-slate-500">
+                Citizen user?{' '}
+                <Link to="/login" className="font-semibold text-blue-700 hover:underline">
+                  Switch to Public Citizen Login
+                </Link>
+              </div>
+            </>
+          )}
 
         </div>
       )}

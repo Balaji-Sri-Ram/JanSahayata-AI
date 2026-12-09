@@ -28,6 +28,8 @@ export default function AdminTransferRequests() {
   const [requests, setRequests] = useState([]);
   const [transferLogs, setTransferLogs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshCountdown, setRefreshCountdown] = useState(0);
   const [statusFilter, setStatusFilter] = useState('PENDING');
   const [search, setSearch] = useState('');
   const [actingId, setActingId] = useState(null);
@@ -63,6 +65,26 @@ export default function AdminTransferRequests() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  const handleRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    setRefreshCountdown(3);
+    const timer = setInterval(() => {
+      setRefreshCountdown((prev) => (prev > 1 ? prev - 1 : 1));
+    }, 1000);
+    try {
+      await Promise.all([
+        fetchData(),
+        new Promise((resolve) => setTimeout(resolve, 3000))
+      ]);
+      toast.login('Transfer queue refreshed.');
+    } finally {
+      clearInterval(timer);
+      setRefreshCountdown(0);
+      setIsRefreshing(false);
+    }
+  };
 
   const counts = useMemo(() => {
     let pending = 0;
@@ -194,12 +216,12 @@ export default function AdminTransferRequests() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={fetchData}
-            disabled={loading}
+            onClick={handleRefresh}
+            disabled={isRefreshing || loading}
             className="gov-btn-secondary text-xs py-2 px-3"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing || loading ? 'animate-spin' : ''}`} />
+            <span>{isRefreshing ? `Refreshing (${refreshCountdown || 3}s)...` : 'Refresh'}</span>
           </button>
           <button
             type="button"

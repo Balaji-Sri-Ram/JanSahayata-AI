@@ -194,7 +194,7 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
 
         {/* Modal Body */}
         <div className="p-6">
-          {error && (
+          {error && !(step === 'RESET_PASSWORD' && (error.toLowerCase().includes('otp') || error.toLowerCase().includes('code') || error.toLowerCase().includes('invalid'))) && (
             <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-start gap-2 shadow-sm">
               <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
               <span>{error}</span>
@@ -285,10 +285,14 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
                 </label>
                 <OtpInput
                   value={otp}
-                  onChange={setOtp}
+                  onChange={(val) => {
+                    setOtp(val);
+                    if (error) setError('');
+                  }}
                   length={6}
                   autoFocus
-                  isError={Boolean(error && (error.toLowerCase().includes('otp') || error.toLowerCase().includes('code')))}
+                  isError={Boolean(error && (error.toLowerCase().includes('otp') || error.toLowerCase().includes('code') || error.toLowerCase().includes('invalid')))}
+                  errorMessage={error && (error.toLowerCase().includes('otp') || error.toLowerCase().includes('code') || error.toLowerCase().includes('invalid')) ? error : ''}
                   shakeKey={otpShakeKey}
                   className="my-1"
                 />

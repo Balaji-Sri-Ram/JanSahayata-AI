@@ -1,0 +1,10 @@
+node_modules
+venv
+.env
+.DS_Store
+tests
+uploads/images/*
+uploads/videos/*
+uploads/audio/*
+uploads/tts/*
+!uploads/**/.gitkeep

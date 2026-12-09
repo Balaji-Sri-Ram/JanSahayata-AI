@@ -1,4 +1,5 @@
 import rateLimit from 'express-rate-limit';
+import jwt from 'jsonwebtoken';
 
 export const generalApiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -13,7 +14,7 @@ export const generalApiLimiter = rateLimit({
 
 export const authIpLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 30,
+  max: process.env.NODE_ENV === 'test' ? 200 : 30,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -34,6 +35,12 @@ export const authAccountLimiter = rateLimit({
     }
     if (req.user?._id) {
       return `user:${String(req.user._id)}`;
+    }
+    if (typeof req.body?.twoFactorToken === 'string' && req.body.twoFactorToken.trim()) {
+      const decoded = jwt.decode(req.body.twoFactorToken.trim());
+      if (decoded?.userId) {
+        return `2fa:${String(decoded.userId)}`;
+      }
     }
     return `ip:${req.ip || 'unknown'}`;
   },
