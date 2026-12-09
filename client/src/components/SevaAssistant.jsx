@@ -968,42 +968,37 @@ export default function SevaAssistant() {
             <MessagesSquare className="w-5 h-5 text-white transition-transform duration-200 pointer-events-none" />
           ) : (
             <svg
-              viewBox="0 0 40 40"
+              viewBox="0 0 36 36"
               className="w-8 h-8 transition-transform duration-200 group-hover:scale-105 pointer-events-none"
               aria-hidden="true"
             >
-              {/* Top center antenna */}
-              <circle cx="20" cy="6.2" r="2" fill="#ffffff" />
-              <line x1="20" y1="8" x2="20" y2="11.5" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+              {/* Cute Rounded Antenna */}
+              <line x1="18" y1="6.5" x2="18" y2="10.5" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" />
+              <circle cx="18" cy="5.5" r="2.2" fill="#fcd34d" />
 
-              {/* Small vertical ear antenna stubs */}
-              <line x1="8.2" y1="15.2" x2="8.2" y2="18.6" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" />
-              <line x1="31.8" y1="15.2" x2="31.8" y2="18.6" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" />
+              {/* Side Ear Muffins */}
+              <rect x="3.5" y="16" width="3.5" height="8.5" rx="1.75" fill="#e2e8f0" />
+              <rect x="29" y="16" width="3.5" height="8.5" rx="1.75" fill="#e2e8f0" />
 
-              {/* Side ear-cups + outer curved rim */}
-              <path d="M5.5 20.5 C4.2 22.8, 4.2 25.8, 5.5 28" stroke="#cbd5e1" strokeWidth="1.3" strokeLinecap="round" fill="none" />
-              <path d="M34.5 20.5 C35.8 22.8, 35.8 25.8, 34.5 28" stroke="#cbd5e1" strokeWidth="1.3" strokeLinecap="round" fill="none" />
-              <rect x="6" y="18.2" width="4" height="10.2" rx="2" fill="#ffffff" />
-              <rect x="30" y="18.2" width="4" height="10.2" rx="2" fill="#ffffff" />
+              {/* Chibi Rounded Bot Head */}
+              <rect x="6" y="10.5" width="24" height="19.5" rx="9" fill="#ffffff" />
 
-              {/* Rounded dome helmet */}
+              {/* Crisp Navy Visor */}
+              <rect x="9.2" y="14" width="17.6" height="12.5" rx="5.5" fill="#0b2545" />
+
+              {/* Cute Glossy Eyes */}
+              <circle cx="14.2" cy="19.2" r="2" fill="#ffffff" />
+              <circle cx="21.8" cy="19.2" r="2" fill="#ffffff" />
+
+              {/* Subtle Rosy Cheeks */}
+              <ellipse cx="11.8" cy="22.4" rx="1.5" ry="0.9" fill="#fda4af" opacity="0.75" />
+              <ellipse cx="24.2" cy="22.4" rx="1.5" ry="0.9" fill="#fda4af" opacity="0.75" />
+
+              {/* Warm Happy Smile */}
               <path
-                d="M8.5 23 C8.5 14.8, 13.5 11.2, 20 11.2 C26.5 11.2, 31.5 14.8, 31.5 23 C31.5 29.8, 28 32.5, 20 32.5 C12 32.5, 8.5 29.8, 8.5 23 Z"
-                fill="#ffffff"
-              />
-
-              {/* Inner face visor */}
-              <rect x="11.8" y="16" width="16.4" height="13.2" rx="6.2" fill="#0b2545" />
-
-              {/* Big round eyes */}
-              <circle cx="16.2" cy="22.4" r="2.2" fill="#ffffff" />
-              <circle cx="23.8" cy="22.4" r="2.2" fill="#ffffff" />
-
-              {/* Cute small smile */}
-              <path
-                d="M18.6 25.5 Q20 27 21.4 25.5"
+                d="M14.8 22.2 Q18 25.4 21.2 22.2"
                 stroke="#ffffff"
-                strokeWidth="1.5"
+                strokeWidth="1.8"
                 strokeLinecap="round"
                 fill="none"
               />
