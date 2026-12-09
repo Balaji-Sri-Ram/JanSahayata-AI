@@ -569,6 +569,19 @@ export default function StaffComplaintDetail() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [prevId, nextId, handleNavigateComplaint, showShortcutsModal, showEscalateModal, showRequestInfoModal, lightboxSrc, complaint]);
 
+  // Block background page scroll while any modal/lightbox is open
+  useEffect(() => {
+    const isAnyModalOpen = Boolean(
+      showShortcutsModal || showEscalateModal || showRequestInfoModal || lightboxSrc || pendingNav
+    );
+    if (!isAnyModalOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [showShortcutsModal, showEscalateModal, showRequestInfoModal, lightboxSrc, pendingNav]);
+
   useEffect(() => {
     if (!lightboxSrc) return undefined;
     const allImgs = [

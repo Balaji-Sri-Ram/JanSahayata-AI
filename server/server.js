@@ -1,5 +1,5 @@
 import dotenv from 'dotenv';
-import { getJwtSecret } from './config/security.js';
+import { getJwtSecret, getTurnstileConfig } from './config/security.js';
 import { connectDB } from './config/db.js';
 import { startSlaMonitor } from './services/slaMonitorService.js';
 import { initProcessErrorTracking } from './utils/errorTracker.js';
@@ -9,8 +9,9 @@ import app from './app.js';
 dotenv.config();
 initProcessErrorTracking();
 
-// Fail fast if JWT_SECRET is missing or < 32 chars
+// Fail fast if JWT_SECRET or Turnstile config is invalid
 getJwtSecret();
+getTurnstileConfig();
 
 // Connect to MongoDB
 connectDB();

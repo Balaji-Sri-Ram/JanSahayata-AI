@@ -14,4 +14,30 @@ export function getJwtSecret() {
   return secret;
 }
 
+export function getTurnstileConfig() {
+  const rawEnabled = process.env.TURNSTILE_ENABLED;
+  const enabled = rawEnabled === undefined || rawEnabled === ''
+    ? true
+    : String(rawEnabled).trim().toLowerCase() !== 'false';
+
+  if (!enabled && process.env.NODE_ENV === 'production') {
+    throw new Error(
+      '[Security Config Error] TURNSTILE_ENABLED=false is not allowed when NODE_ENV=production.'
+    );
+  }
+
+  const secretKey = typeof process.env.TURNSTILE_SECRET_KEY === 'string'
+    ? process.env.TURNSTILE_SECRET_KEY.trim()
+    : '';
+
+  if (enabled && !secretKey) {
+    throw new Error(
+      '[Security Config Error] TURNSTILE_SECRET_KEY environment variable is required when Turnstile is enabled.'
+    );
+  }
+
+  return { enabled, secretKey };
+}
+
 export const JWT_SECRET = getJwtSecret();
+getTurnstileConfig();

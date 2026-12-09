@@ -91,9 +91,12 @@ export const authApi = {
 // Citizen APIs
 // ==========================================
 export const citizenApi = {
-  createComplaint: (formData) => {
+  createComplaint: (formData, turnstileToken = '') => {
     return api.post('/complaints', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
+      headers: {
+        'Content-Type': 'multipart/form-data',
+        ...(turnstileToken ? { 'X-Turnstile-Token': turnstileToken } : {}),
+      },
     });
   },
   getMyComplaints: (citizenId = 'current') => {
