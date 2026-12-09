@@ -6,6 +6,7 @@ import Header from './components/Header';
 import Footer from './components/Footer';
 import StaffFooter from './components/StaffFooter';
 import ScrollToTop from './components/ScrollToTop';
+import SevaAssistant from './components/SevaAssistant';
 import ScrollRestoration from './components/ScrollRestoration';
 import ProtectedRoute from './components/ProtectedRoute';
 import FirstTimePasswordResetModal from './components/FirstTimePasswordResetModal';
@@ -271,6 +272,7 @@ export default function App() {
         ) : (
           <Footer key={`footer-${currentLang}`} />
         ))}
+      {!isPolicyDocPage && <SevaAssistant />}
       {!isPolicyDocPage && <ScrollToTop />}
     </div>
   );
