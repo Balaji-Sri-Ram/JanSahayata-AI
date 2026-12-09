@@ -65,13 +65,16 @@ function NotFound() {
 class AppErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, errorMessage: '' };
   }
-  static getDerivedStateFromError() {
-    return { hasError: true };
+  static getDerivedStateFromError(error) {
+    return {
+      hasError: true,
+      errorMessage: error?.message || String(error || 'Unknown render error'),
+    };
   }
-  componentDidCatch(error) {
-    console.error('[AppErrorBoundary] Uncaught render error:', error);
+  componentDidCatch(error, info) {
+    console.error('[AppErrorBoundary] Uncaught render error:', error, info?.componentStack);
     const prebootEl = document.getElementById('preboot-ashoka-loader');
     if (prebootEl && prebootEl.parentNode) {
       prebootEl.parentNode.removeChild(prebootEl);
