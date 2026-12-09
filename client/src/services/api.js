@@ -147,6 +147,9 @@ export const citizenApi = {
   previewAiAnalysis: (payload) => {
     return api.post('/ai/preview-analysis', payload);
   },
+  sevaAssist: (query) => {
+    return api.post('/ai/seva-assist', { query });
+  },
   getDepartments: () => {
     return api.get('/ai/departments');
   },

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   MessagesSquare,
+  MessageSquarePlus,
   X,
   RotateCcw,
   ChevronRight,
@@ -16,8 +17,11 @@ import {
   Info,
   CheckCircle2,
   Headset,
+  Send,
+  Loader2,
 } from 'lucide-react';
 import { SEVA_CATEGORIES, getIssuesByCategory } from '../data/sevaKnowledgeBase';
+import { citizenApi } from '../services/api';
 
 const CATEGORY_ICONS = {
   FilePlus2,
@@ -43,8 +47,11 @@ export default function SevaAssistant() {
   const [isTopBtnVisible, setIsTopBtnVisible] = useState(false);
   const [history, setHistory] = useState(INITIAL_HISTORY);
   const [activeCategoryId, setActiveCategoryId] = useState(null);
+  const [isCustomMode, setIsCustomMode] = useState(false);
+  const [customQuery, setCustomQuery] = useState('');
   const [isThinking, setIsThinking] = useState(false);
   const scrollBodyRef = useRef(null);
+  const customInputRef = useRef(null);
   const thinkingTimerRef = useRef(null);
 
   // Sync with ScrollToTop.jsx (appears when scrollTop > 160) so both circles never overlap
@@ -76,7 +83,15 @@ export default function SevaAssistant() {
         el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
       });
     }
-  }, [history, isThinking, isOpen]);
+  }, [history, isThinking, isOpen, isCustomMode]);
+
+  useEffect(() => {
+    if (isCustomMode && isOpen) {
+      const id = window.setTimeout(() => customInputRef.current?.focus(), 180);
+      return () => window.clearTimeout(id);
+    }
+    return undefined;
+  }, [isCustomMode, isOpen]);
 
   useEffect(() => {
     return () => {
@@ -100,6 +115,7 @@ export default function SevaAssistant() {
 
   const handleSelectCategory = (category) => {
     if (isThinking) return;
+    setIsCustomMode(false);
     setActiveCategoryId(category.id);
     const issues = getIssuesByCategory(category.id);
     pushWithDelay(
@@ -117,6 +133,78 @@ export default function SevaAssistant() {
         text: `Select the issue you are facing under ${category.title}:`,
       }
     );
+  };
+
+  const handleSelectOther = () => {
+    if (isThinking) return;
+    setActiveCategoryId('other');
+    setIsCustomMode(true);
+    pushWithDelay(
+      {
+        id: `user-other-${Date.now()}`,
+        sender: 'user',
+        text: 'Other / Custom Query',
+      },
+      {
+        id: `seva-other-prompt-${Date.now()}`,
+        sender: 'seva',
+        type: 'other_prompt',
+        text: 'Please type your question or describe your issue below, and I will provide a clear solution.',
+      }
+    );
+  };
+
+  const handleSubmitCustomQuery = async (e) => {
+    e?.preventDefault();
+    const trimmed = customQuery.trim();
+    if (!trimmed || isThinking) return;
+
+    setCustomQuery('');
+    setHistory((prev) => [
+      ...prev,
+      {
+        id: `user-custom-${Date.now()}`,
+        sender: 'user',
+        text: trimmed,
+      },
+    ]);
+    setIsThinking(true);
+
+    try {
+      const res = await citizenApi.sevaAssist(trimmed);
+      const data = res?.data?.data;
+      setHistory((prev) => [
+        ...prev,
+        {
+          id: `seva-ai-${Date.now()}`,
+          sender: 'seva',
+          type: 'answer',
+          isAiAnswer: true,
+          issue: {
+            summary: data?.summary || 'Here is how you can proceed:',
+            steps: Array.isArray(data?.steps) ? data.steps : [],
+            tip: data?.tip || null,
+            action: data?.action || null,
+          },
+          category: null,
+        },
+      ]);
+    } catch (err) {
+      const msg =
+        err?.response?.data?.message ||
+        'Unable to reach Seva AI right now. Please try again or pick a category.';
+      setHistory((prev) => [
+        ...prev,
+        {
+          id: `seva-ai-err-${Date.now()}`,
+          sender: 'seva',
+          type: 'other_prompt',
+          text: msg,
+        },
+      ]);
+    } finally {
+      setIsThinking(false);
+    }
   };
 
   const handleSelectIssue = (issue, category) => {
@@ -139,6 +227,7 @@ export default function SevaAssistant() {
 
   const handleShowCategories = () => {
     if (isThinking) return;
+    setIsCustomMode(false);
     setActiveCategoryId(null);
     setHistory((prev) => [
       ...prev,
@@ -172,6 +261,8 @@ export default function SevaAssistant() {
       window.clearTimeout(thinkingTimerRef.current);
     }
     setIsThinking(false);
+    setIsCustomMode(false);
+    setCustomQuery('');
     setActiveCategoryId(null);
     setHistory(INITIAL_HISTORY);
   };
@@ -206,7 +297,11 @@ export default function SevaAssistant() {
                     Seva Assistant
                   </h2>
                   <p className="text-[11px] text-slate-300 truncate leading-tight mt-0.5">
-                    {activeCategory ? activeCategory.title : 'JanSahayata Citizen Helpdesk'}
+                    {activeCategoryId === 'other'
+                      ? 'Other • Custom Query'
+                      : activeCategory
+                      ? activeCategory.title
+                      : 'JanSahayata Citizen Desk'}
                   </p>
                 </div>
               </div>
@@ -285,7 +380,49 @@ export default function SevaAssistant() {
                             </button>
                           );
                         })}
+
+                        {/* Other / Custom Query Option */}
+                        <button
+                          type="button"
+                          onClick={handleSelectOther}
+                          className="group w-full text-left bg-white hover:bg-slate-50 border border-dashed border-slate-300 hover:border-[#0b2545] rounded-lg px-3 py-2 transition-all flex items-center justify-between gap-2.5 cursor-pointer shadow-2xs"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="w-7 h-7 rounded-md bg-slate-100 group-hover:bg-[#0b2545] text-[#0b2545] group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
+                              <MessageSquarePlus className="w-3.5 h-3.5" />
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-[#0b2545] truncate">
+                                Other
+                              </div>
+                              <div className="text-[10.5px] text-slate-500 truncate">
+                                Ask any custom question or describe your issue
+                              </div>
+                            </div>
+                          </div>
+                          <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#0b2545] shrink-0 transition-transform group-hover:translate-x-0.5" />
+                        </button>
                       </div>
+                    </div>
+                  );
+                }
+
+                if (item.type === 'other_prompt') {
+                  return (
+                    <div key={item.id} className="space-y-2">
+                      <div className="bg-white border border-slate-200 rounded-xl rounded-tl-xs px-3.5 py-2.5 text-xs text-slate-700 shadow-2xs leading-relaxed">
+                        {item.text}
+                      </div>
+                      {isLatest && (
+                        <button
+                          type="button"
+                          onClick={handleShowCategories}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-[#0b2545] cursor-pointer"
+                        >
+                          <ArrowLeft className="w-3 h-3" />
+                          <span>All Categories</span>
+                        </button>
+                      )}
                     </div>
                   );
                 }
@@ -407,6 +544,37 @@ export default function SevaAssistant() {
                 </div>
               )}
             </div>
+
+            {/* Custom Query Input Bar (shown when user selects "Other") */}
+            {isCustomMode && (
+              <form
+                onSubmit={handleSubmitCustomQuery}
+                className="p-2.5 bg-white border-t border-slate-200 flex items-center gap-2 shrink-0"
+              >
+                <input
+                  ref={customInputRef}
+                  type="text"
+                  value={customQuery}
+                  onChange={(e) => setCustomQuery(e.target.value)}
+                  disabled={isThinking}
+                  maxLength={800}
+                  placeholder="Type your question or issue..."
+                  className="flex-1 text-xs bg-slate-50 border border-slate-200 focus:border-[#0b2545] focus:bg-white rounded-lg px-3 py-2 outline-none text-slate-800 placeholder:text-slate-400 disabled:opacity-60"
+                />
+                <button
+                  type="submit"
+                  disabled={isThinking || customQuery.trim().length < 3}
+                  aria-label="Send query"
+                  className="w-8 h-8 rounded-lg bg-[#0b2545] hover:bg-[#13315c] disabled:bg-slate-300 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                >
+                  {isThinking ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </form>
+            )}
           </div>
         </div>
       )}

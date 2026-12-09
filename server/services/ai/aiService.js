@@ -844,6 +844,155 @@ Return STRICTLY a JSON object with this exact schema:
     }
 
     return { translatedText: cleanText, provider: 'fallback', fallback: true };
+  },
+
+  /**
+   * Answer a custom citizen query for the Seva assistant ("Other" option) using Gemini API.
+   */
+  async answerSevaQuery(query) {
+    const cleanQuery = String(query || '').trim().slice(0, 800);
+    if (!cleanQuery) {
+      throw new Error('Query cannot be empty');
+    }
+
+    const systemPrompt = `You are "Seva", the official guided citizen support assistant for JanSahayata (an Indian public grievance redressal portal).
+A citizen typed a custom question or problem that didn't fit the preset categories.
+
+Portal features & exact routes you can recommend ONLY when relevant:
+- "/report": File a Complaint (3-step form; AI structures problem statement and auto-fills Department, Category, Priority; supports photo & voice note; works even without login for emergencies)
+- "/track": Track Complaint Status (public tracking using Tracking ID like JNS-2026-000123)
+- "/voice-helpline": 24/7 AI Voice Helpline (speak in regional languages to register a grievance)
+- "/my-complaints": My Complaints (logged-in citizen's complaint list)
+- "/citizen/dashboard": Citizen Dashboard (overview & resolution verification)
+- "/profile": Citizen Profile (edit name, phone, email, password, or delete account)
+- "/help": Citizen Guide & Policies
+
+Respond ONLY with valid JSON (no markdown fences) matching this exact schema:
+{
+  "summary": "Clear, polite 1-2 sentence direct answer to the citizen's query.",
+  "steps": ["Actionable step 1", "Actionable step 2", "Actionable step 3"],
+  "tip": "One brief helpful tip or null",
+  "suggestedRoute": "/report or /track or /voice-helpline or /my-complaints or /citizen/dashboard or /profile or /help or null",
+  "suggestedLabel": "Short button label matching suggestedRoute (e.g. 'File a Complaint') or null"
+}
+
+Keep steps concise (2 to 4 steps), accurate, and easy to follow. If the user describes a civic problem (water, electricity, roads, railways, sanitation, etc.), explain how to report it on JanSahayata and set suggestedRoute to "/report" and suggestedLabel to "File a Complaint".
+
+Citizen Query: "${cleanQuery.replace(/"/g, '\\"')}"`;
+
+    const geminiKey = process.env.GEMINI_API_KEY?.trim();
+    const allowedRoutes = new Set([
+      '/report',
+      '/track',
+      '/voice-helpline',
+      '/my-complaints',
+      '/citizen/dashboard',
+      '/profile',
+      '/help',
+    ]);
+
+    const parseJsonSafe = (rawText) => {
+      const cleaned = String(rawText || '')
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+      return cleaned ? JSON.parse(cleaned) : null;
+    };
+
+    const normalizeParsed = (parsed, provider) => {
+      const steps = Array.isArray(parsed?.steps)
+        ? parsed.steps.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 5)
+        : [];
+      const route = allowedRoutes.has(parsed?.suggestedRoute) ? parsed.suggestedRoute : null;
+      return {
+        summary: String(parsed?.summary || '').trim() || 'Here is how you can proceed on JanSahayata:',
+        steps: steps.length > 0 ? steps : ['Visit the relevant section in JanSahayata or file a grievance for departmental assistance.'],
+        tip: parsed?.tip ? String(parsed.tip).trim() : null,
+        action: route
+          ? { label: String(parsed?.suggestedLabel || 'Open Page').trim(), to: route }
+          : null,
+        provider,
+        fallback: false,
+      };
+    };
+
+    if (geminiKey) {
+      const models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
+      for (const model of models) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(12000),
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: systemPrompt }] }],
+              generationConfig: {
+                temperature: 0.25,
+                maxOutputTokens: 512,
+                responseMimeType: 'application/json',
+              },
+            }),
+          });
+          if (!response.ok) {
+            throw new Error(`Gemini HTTP ${response.status}`);
+          }
+          const data = await response.json();
+          const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          const parsed = parseJsonSafe(rawText);
+          if (parsed) {
+            return normalizeParsed(parsed, `Google Gemini (${model})`);
+          }
+        } catch (err) {
+          console.warn(`[aiService.answerSevaQuery] Gemini (${model}) failed:`, err.message);
+        }
+      }
+    }
+
+    const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
+    if (openRouterKey) {
+      const models = ['google/gemini-2.0-flash-001', 'openai/gpt-4o-mini'];
+      for (const model of models) {
+        try {
+          const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${openRouterKey}`,
+            },
+            signal: AbortSignal.timeout(12000),
+            body: JSON.stringify({
+              model,
+              temperature: 0.25,
+              max_tokens: 512,
+              messages: [{ role: 'user', content: systemPrompt }],
+            }),
+          });
+          if (!response.ok) throw new Error(`OpenRouter HTTP ${response.status}`);
+          const data = await response.json();
+          const rawText = data.choices?.[0]?.message?.content || '';
+          const parsed = parseJsonSafe(rawText);
+          if (parsed) {
+            return normalizeParsed(parsed, `OpenRouter (${model})`);
+          }
+        } catch (err) {
+          console.warn(`[aiService.answerSevaQuery] OpenRouter (${model}) failed:`, err.message);
+        }
+      }
+    }
+
+    return {
+      summary: 'I could not reach the AI service right now, but you can file or track your issue directly using JanSahayata.',
+      steps: [
+        'Use "File a Complaint" to describe your issue — our portal routes it to the appropriate department.',
+        'If you already have a Tracking ID (JNS-...), check live progress on "Track Status".',
+        'You can also call the 24/7 AI Voice Helpline for spoken assistance.',
+      ],
+      tip: 'Please try your custom query again in a moment if you need specific guidance.',
+      action: { label: 'File a Complaint', to: '/report' },
+      provider: 'fallback',
+      fallback: true,
+    };
   }
 };
 
