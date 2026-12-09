@@ -108,6 +108,48 @@ const ComplaintSchema = new mongoose.Schema({
     default: null,
     index: true
   },
+  slaWarningSent: {
+    type: Boolean,
+    default: false
+  },
+  parentComplaintId: {
+    type: String,
+    default: null,
+    index: true
+  },
+  linkedChildIds: {
+    type: [String],
+    default: []
+  },
+  pendingTransfer: {
+    status: {
+      type: String,
+      enum: ['NONE', 'PENDING', 'APPROVED', 'REJECTED'],
+      default: 'NONE'
+    },
+    fromDepartment: {
+      id: String,
+      code: String,
+      name: String
+    },
+    toDepartment: {
+      id: String,
+      code: String,
+      name: String
+    },
+    reason: { type: String, default: '' },
+    requestedBy: {
+      id: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      name: String,
+      email: String,
+      designation: String
+    },
+    requestedAt: Date,
+    reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    reviewedByName: String,
+    reviewedAt: Date,
+    adminNotes: String
+  },
   location: {
     address: { type: String, default: 'Public Premises' },
     latitude: { type: Number, default: null },

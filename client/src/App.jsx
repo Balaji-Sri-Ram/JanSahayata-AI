@@ -34,9 +34,13 @@ import StaffDashboard from './pages/staff/StaffDashboard';
 import StaffComplaints from './pages/staff/StaffComplaints';
 import StaffComplaintDetail from './pages/staff/StaffComplaintDetail';
 import StaffHotspotMap from './pages/staff/StaffHotspotMap';
+import StaffTransferRequests from './pages/staff/StaffTransferRequests';
+import StaffReopenedCases from './pages/staff/StaffReopenedCases';
 
 // Admin Pages
 import AdminDashboard from './pages/admin/AdminDashboard';
+import AdminAuditLogs from './pages/admin/AdminAuditLogs';
+import AdminTransferRequests from './pages/admin/AdminTransferRequests';
 
 // Legacy Railway Pages (backward compatibility)
 import RailwayDashboard from './pages/railway/RailwayDashboard';
@@ -239,6 +243,22 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/staff/transfers"
+            element={
+              <ProtectedRoute allowedRoles={['EMPLOYEE', 'SUPER_ADMIN']}>
+                <StaffTransferRequests />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/staff/reopened"
+            element={
+              <ProtectedRoute allowedRoles={['EMPLOYEE', 'SUPER_ADMIN']}>
+                <StaffReopenedCases />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Super Admin Routes */}
           <Route
@@ -246,6 +266,22 @@ export default function App() {
             element={
               <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
                 <AdminDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/audit-logs"
+            element={
+              <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
+                <AdminAuditLogs />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/transfers"
+            element={
+              <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
+                <AdminTransferRequests />
               </ProtectedRoute>
             }
           />

@@ -1,7 +1,7 @@
 import { Complaint } from "../../models/Complaint.js";
 import { User } from "../../models/User.js";
 import { aiService } from "../../services/ai/aiService.js";
-import { getDepartmentById } from "../../config/departments.js";
+import { getDepartmentById, getAllDepartmentsList } from "../../config/departments.js";
 import { AuditLog } from "../../models/AuditLog.js";
 import { sendComplaintConfirmationEmail, sendInfoResponseNotificationEmail } from "../../services/emailService.js";
 import {
@@ -1261,6 +1261,250 @@ export const clearNotifications = async (req, res) => {
   } catch (error) {
     console.error('[clearNotifications Error]', error);
     return res.status(500).json({ success: false, message: 'Failed to clear notifications.' });
+  }
+};
+
+/**
+ * GET /api/complaints/public/transparency
+ * Public civic accountability & department SLA scorecard (no PII returned)
+ */
+export const getPublicTransparencyStats = async (req, res) => {
+  try {
+    const docs = await Complaint.find({})
+      .select('status category department.id createdAt slaDueAt resolution.resolvedAt updatedAt')
+      .lean();
+
+    const totalComplaints = docs.length;
+    let resolvedComplaints = 0;
+    let onTimeCount = 0;
+    let slaEvaluatedCount = 0;
+    let totalResolutionHours = 0;
+    let resolvedWithDuration = 0;
+
+    const deptMap = {};
+    for (const d of getAllDepartmentsList()) {
+      deptMap[d.id] = {
+        id: d.id,
+        name: d.name,
+        total: 0,
+        resolved: 0,
+        totalHours: 0,
+        resolvedWithDuration: 0
+      };
+    }
+
+    const catMap = {};
+    const now = new Date();
+
+    for (const doc of docs) {
+      const isResolved = doc.status === 'Resolved' || doc.status === 'Closed';
+      const deptId = doc.department?.id || 'other_services';
+      if (!deptMap[deptId]) {
+        deptMap[deptId] = {
+          id: deptId,
+          name: deptId,
+          total: 0,
+          resolved: 0,
+          totalHours: 0,
+          resolvedWithDuration: 0
+        };
+      }
+      deptMap[deptId].total += 1;
+
+      if (doc.category) {
+        catMap[doc.category] = (catMap[doc.category] || 0) + 1;
+      }
+
+      if (isResolved) {
+        resolvedComplaints += 1;
+        deptMap[deptId].resolved += 1;
+        const end = doc.resolution?.resolvedAt || doc.updatedAt;
+        if (end && doc.createdAt) {
+          const hrs = Math.max(0, (new Date(end) - new Date(doc.createdAt)) / (1000 * 60 * 60));
+          totalResolutionHours += hrs;
+          resolvedWithDuration += 1;
+          deptMap[deptId].totalHours += hrs;
+          deptMap[deptId].resolvedWithDuration += 1;
+        }
+      }
+
+      if (doc.slaDueAt) {
+        slaEvaluatedCount += 1;
+        const compareTime = isResolved ? new Date(doc.resolution?.resolvedAt || doc.updatedAt) : now;
+        if (compareTime <= new Date(doc.slaDueAt)) {
+          onTimeCount += 1;
+        }
+      }
+    }
+
+    const departments = Object.values(deptMap)
+      .map((d) => ({
+        id: d.id,
+        name: d.name,
+        total: d.total,
+        resolved: d.resolved,
+        resolutionPct: d.total > 0 ? Math.round((d.resolved / d.total) * 100) : 0,
+        avgHours: d.resolvedWithDuration > 0 ? Number((d.totalHours / d.resolvedWithDuration).toFixed(1)) : 0
+      }))
+      .sort((a, b) => b.resolutionPct - a.resolutionPct || b.total - a.total);
+
+    const topCategories = Object.entries(catMap)
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        totalComplaints,
+        resolvedComplaints,
+        activeComplaints: Math.max(0, totalComplaints - resolvedComplaints),
+        overallResolutionPct: totalComplaints > 0 ? Math.round((resolvedComplaints / totalComplaints) * 100) : 0,
+        avgResolutionHours: resolvedWithDuration > 0 ? Number((totalResolutionHours / resolvedWithDuration).toFixed(1)) : 0,
+        slaCompliancePct: slaEvaluatedCount > 0 ? Math.round((onTimeCount / slaEvaluatedCount) * 100) : 100,
+        departments,
+        topCategories,
+        updatedAt: now.toISOString()
+      }
+    });
+  } catch (error) {
+    console.error('[getPublicTransparencyStats Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to load transparency metrics.' });
+  }
+};
+
+/**
+ * POST /api/complaints/:id/reopen
+ * Allow citizen to reopen/appeal a Closed (or Resolved) complaint within 7 days if the issue recurs
+ */
+export const reopenComplaint = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const reason = String(req.body?.reason || '').trim();
+
+    if (reason.length < 5) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a reason (at least 5 characters) to reopen this case.'
+      });
+    }
+
+    const query = buildComplaintQuery(id);
+    if (!query) {
+      return res.status(400).json({ success: false, message: 'Invalid complaint identifier' });
+    }
+
+    const complaint = await Complaint.findOne(query);
+    if (!complaint) {
+      return res.status(404).json({ success: false, message: 'Complaint not found' });
+    }
+
+    if (!canAccessComplaint(complaint, req.user)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: You are not authorized to reopen this complaint.'
+      });
+    }
+
+    if (!['Closed', 'Resolved'].includes(complaint.status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Only Resolved or Closed complaints can be reopened.'
+      });
+    }
+
+    const closedAt = new Date(complaint.resolution?.resolvedAt || complaint.updatedAt || complaint.createdAt);
+    const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+    if (Date.now() - closedAt.getTime() > SEVEN_DAYS_MS) {
+      return res.status(400).json({
+        success: false,
+        message: 'The 7-day reopen window has expired. Please file a new grievance.'
+      });
+    }
+
+    const reopenMedia = req.files?.disputeMedia?.map((f) => getFileUrl(req, f)) || [];
+    const now = new Date();
+
+    complaint.status = 'Disputed';
+    complaint.dispute = {
+      isDisputed: true,
+      reason: `Citizen Appeal / Reopened: ${reason}`,
+      media: reopenMedia,
+      createdAt: now
+    };
+    complaint.slaDueAt = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+    complaint.slaWarningSent = false;
+
+    complaint.progressUpdates.push({
+      status: 'Disputed',
+      message: `Case reopened by citizen within 7-day appeal window: "${reason}". Assigned to ${complaint.department?.name || 'Department'} with 48h SLA.`,
+      officer: {
+        name: req.user?.name || complaint.citizenDetails?.name || 'Citizen',
+        department: complaint.department?.name || 'Department',
+        role: 'Citizen Reopen Appeal'
+      },
+      media: reopenMedia,
+      timestamp: now
+    });
+
+    await complaint.save();
+
+    await AuditLog.logAction({
+      action: 'COMPLAINT_REOPENED',
+      performedBy: req.user || { name: 'Citizen', role: 'CITIZEN' },
+      targetType: 'Complaint',
+      targetId: complaint.complaintId,
+      details: `Citizen reopened ${complaint.complaintId}: ${reason}`,
+      ipAddress: req.ip
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Case reopened and returned to department queue.',
+      data: sanitizeComplaintForCitizen(complaint)
+    });
+  } catch (error) {
+    console.error('[reopenComplaint Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to reopen complaint.' });
+  }
+};
+
+/**
+ * GET /api/complaints/public/nearby-pins
+ * Returns anonymized open complaint pins with coordinates for the interactive report map
+ */
+export const getPublicNearbyPins = async (req, res) => {
+  try {
+    const docs = await Complaint.find({
+      status: { $nin: ['Closed', 'Resolved'] },
+      'location.latitude': { $ne: null },
+      'location.longitude': { $ne: null }
+    })
+      .select('complaintId category urgency status supportCount location.latitude location.longitude')
+      .sort({ createdAt: -1 })
+      .limit(80)
+      .lean();
+
+    const pins = docs
+      .filter((d) => Number.isFinite(Number(d.location?.latitude)) && Number.isFinite(Number(d.location?.longitude)))
+      .map((d) => ({
+        complaintId: d.complaintId,
+        category: d.category,
+        urgency: d.urgency,
+        status: d.status,
+        supportCount: d.supportCount || 0,
+        latitude: Number(d.location.latitude),
+        longitude: Number(d.location.longitude)
+      }));
+
+    return res.status(200).json({
+      success: true,
+      count: pins.length,
+      data: pins
+    });
+  } catch (error) {
+    console.error('[getPublicNearbyPins Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to load nearby map pins.' });
   }
 };
 

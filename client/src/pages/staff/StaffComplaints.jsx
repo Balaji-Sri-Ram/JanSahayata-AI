@@ -9,7 +9,8 @@ import {
   AlertCircle,
   Filter,
   Download,
-  CheckSquare
+  CheckSquare,
+  ArrowRightLeft
 } from 'lucide-react';
 import { staffApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -25,6 +26,7 @@ export default function StaffComplaints() {
   const { user } = useAuth();
   const toast = useToast();
   const [complaints, setComplaints] = useState([]);
+  const [transferredMatch, setTransferredMatch] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkUpdating, setBulkUpdating] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -126,6 +128,7 @@ export default function StaffComplaints() {
       staffApi.getComplaints(params).then(res => {
         if (res.data?.success) {
           setComplaints(res.data.data || []);
+          setTransferredMatch(res.data.transferredMatch || null);
           setTotal(res.data.total ?? (res.data.data || []).length);
           setTotalPages(res.data.totalPages || 1);
         }
@@ -159,6 +162,7 @@ export default function StaffComplaints() {
       ]);
       if (res.data?.success) {
         setComplaints(res.data.data || []);
+        setTransferredMatch(res.data.transferredMatch || null);
         setTotal(res.data.total ?? (res.data.data || []).length);
         setTotalPages(res.data.totalPages || 1);
       }
@@ -241,13 +245,13 @@ export default function StaffComplaints() {
 
           {/* Search Box */}
           <div className="relative sm:w-64">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-3 text-slate-400" />
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             <input
               type="text"
               placeholder="Search ID, category, or area..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="gov-input pl-8 py-1.5 text-xs"
+              className="gov-input pl-9 py-1.5 text-xs"
             />
           </div>
         </div>
@@ -303,10 +307,36 @@ export default function StaffComplaints() {
       {loading ? (
         <div className="gov-card p-12 text-center text-xs text-slate-400">Loading department queue...</div>
       ) : complaints.length === 0 ? (
-        <div className="gov-card p-12 text-center space-y-3">
-          <p className="text-sm font-bold text-slate-800">No grievances in this queue</p>
-          <p className="text-xs text-slate-500">New grievances routed to your department will appear here.</p>
-        </div>
+        transferredMatch ? (
+          <div className="gov-card p-8 sm:p-10 text-center space-y-3 border-indigo-200 bg-indigo-50/40">
+            <div className="w-11 h-11 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center mx-auto">
+              <ArrowRightLeft className="w-5 h-5" />
+            </div>
+            <h2 className="text-base font-bold text-slate-900">
+              You already transferred this complaint
+            </h2>
+            <p className="text-xs text-slate-700 max-w-lg mx-auto">
+              Complaint <strong className="font-mono text-slate-900">{transferredMatch.complaintId}</strong> was transferred from{' '}
+              <strong>{transferredMatch.fromDepartment}</strong> to{' '}
+              <strong className="text-indigo-700">{transferredMatch.toDepartment}</strong>
+              {transferredMatch.reviewedByName ? ` (approved by ${transferredMatch.reviewedByName})` : ''}.
+            </p>
+            <div className="pt-1">
+              <Link
+                to="/staff/transfers"
+                className="gov-btn-primary bg-indigo-600 hover:bg-indigo-700 text-xs py-2 px-4 inline-flex items-center gap-1.5"
+              >
+                <span>Check Transfer Tab</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="gov-card p-12 text-center space-y-3">
+            <p className="text-sm font-bold text-slate-800">No grievances in this queue</p>
+            <p className="text-xs text-slate-500">New grievances routed to your department will appear here.</p>
+          </div>
+        )
       ) : (
         <div className="gov-card overflow-hidden">
           {selectedIds.length > 0 && (
@@ -428,11 +458,6 @@ export default function StaffComplaints() {
                           <UrgencyBadge urgency={c.urgency} size="sm" />
                           <SlaBadge slaDueAt={c.slaDueAt} urgency={c.urgency} status={c.status} size="sm" />
                           <ChronicAlertBadge chronicAlert={c.chronicAlert} size="sm" />
-                          {c.supportCount > 0 && (
-                            <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">
-                              ▲ {c.supportCount} {c.supportCount === 1 ? 'Upvote' : 'Upvotes'}
-                            </span>
-                          )}
                         </div>
                       </td>
 

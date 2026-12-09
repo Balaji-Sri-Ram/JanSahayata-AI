@@ -329,11 +329,6 @@ export default function MyComplaints() {
                       <td className="whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
                           <UrgencyBadge urgency={c.urgency} size="sm" />
-                          {c.supportCount > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 text-[10px] font-bold">
-                              ▲ {c.supportCount}
-                            </span>
-                          )}
                         </div>
                       </td>
 

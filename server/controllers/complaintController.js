@@ -13,7 +13,10 @@ export {
   supportComplaint,
   getNotifications,
   markNotificationsRead,
-  clearNotifications
+  clearNotifications,
+  getPublicTransparencyStats,
+  reopenComplaint,
+  getPublicNearbyPins
 } from './complaints/citizenComplaintController.js';
 
 export {

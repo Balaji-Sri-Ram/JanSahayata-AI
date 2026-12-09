@@ -27,12 +27,12 @@ import {
   Copy,
   Check,
   Mail,
-  Search,
-  ThumbsUp
+  Search
 } from 'lucide-react';
 import { citizenApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import InteractiveMapPicker from '../../components/InteractiveMapPicker';
 import GrievanceQrPass from '../../components/GrievanceQrPass';
 import AudioRecorder from '../../components/AudioRecorder';
 import ImageUploadPreview from '../../components/ImageUploadPreview';
@@ -160,9 +160,8 @@ export default function ReportProblem() {
   const [longitude, setLongitude] = useState(null);
   const [locating, setLocating] = useState(false);
   const [locationSuccess, setLocationSuccess] = useState(false);
-  const [nearbyIssues, setNearbyIssues] = useState([]);
+  const [showMapPicker, setShowMapPicker] = useState(false);
   const [ownDuplicate, setOwnDuplicate] = useState(null);
-  const [supportingId, setSupportingId] = useState(null);
 
   // Citizen Contact (if guest/anonymous submission)
   const [citizenName, setCitizenName] = useState(user?.name || '');
@@ -374,7 +373,6 @@ export default function ReportProblem() {
     const cleanAddr = address.trim();
     const statement = (aiGeneratedDescription || description || '').trim();
     if ((!hasCoords && cleanAddr.length < 4) || !category || !departmentId) {
-      setNearbyIssues([]);
       setOwnDuplicate(null);
       return;
     }
@@ -392,13 +390,11 @@ export default function ReportProblem() {
         .then((res) => {
           if (!active) return;
           if (res.data?.success) {
-            setNearbyIssues(res.data.data || []);
             setOwnDuplicate(res.data.ownDuplicate || null);
           }
         })
         .catch(() => {
           if (active) {
-            setNearbyIssues([]);
             setOwnDuplicate(null);
           }
         });
@@ -409,32 +405,6 @@ export default function ReportProblem() {
       clearTimeout(timer);
     };
   }, [latitude, longitude, address, category, departmentId, aiGeneratedDescription, description]);
-
-  const handleSupportNearby = async (complaintId) => {
-    if (!user) {
-      toast.info('Please sign in to upvote an existing grievance.');
-      return;
-    }
-    try {
-      setSupportingId(complaintId);
-      const res = await citizenApi.supportComplaint(complaintId);
-      if (res.data?.success) {
-        const updatedCount = res.data.data?.supportCount;
-        setNearbyIssues((prev) =>
-          prev.map((item) =>
-            item.complaintId === complaintId
-              ? { ...item, supportCount: updatedCount ?? item.supportCount + 1, hasSupported: true }
-              : item
-          )
-        );
-        toast.success(res.data.message || 'Support recorded!');
-      }
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Unable to support this grievance.');
-    } finally {
-      setSupportingId(null);
-    }
-  };
 
   // Keep category synchronized when department changes
   useEffect(() => {
@@ -512,7 +482,7 @@ export default function ReportProblem() {
   // Handle Geolocation with High Accuracy and Automatic Address Translation
   const handleGetLocation = () => {
     if (!navigator.geolocation) {
-      toast.warning('Geolocation is not supported by your browser.', { title: 'GPS Unavailable' });
+      toast.warning('Geolocation is not supported by your browser. You can use the map to pin your location.', { title: 'GPS Unavailable' });
       return;
     }
 
@@ -1099,22 +1069,49 @@ export default function ReportProblem() {
             </div>
           </div>
 
-          {/* Location Details & GPS Button */}
+          {/* Location Details & Optional GPS Button */}
           <div className="space-y-3 pt-2 border-t border-slate-100">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label htmlFor="address" className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
                 Location / Station / Street Address <span className="text-red-500">*</span>
               </label>
 
-              <button
-                type="button"
-                onClick={handleGetLocation}
-                disabled={locating}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors"
-              >
-                {locating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Navigation className="w-3.5 h-3.5" />}
-                <span>{locationSuccess ? 'GPS Coordinates Attached' : 'Auto-Detect GPS Location'}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleGetLocation}
+                  disabled={locating}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer"
+                >
+                  {locating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Navigation className="w-3.5 h-3.5" />}
+                  <span>{locationSuccess ? 'GPS Location Filled' : 'Click GPS Location'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowMapPicker((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
+                    showMapPicker
+                      ? 'bg-slate-800 text-white border-slate-800 hover:bg-slate-700'
+                      : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200'
+                  }`}
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>{showMapPicker ? 'Hide Map' : 'Use Map to Pin'}</span>
+                </button>
+                {locationSuccess && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLatitude(null);
+                      setLongitude(null);
+                      setLocationSuccess(false);
+                    }}
+                    className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-colors cursor-pointer"
+                  >
+                    Clear GPS
+                  </button>
+                )}
+              </div>
             </div>
 
             <input
@@ -1127,6 +1124,21 @@ export default function ReportProblem() {
               placeholder="E.g., Platform 2 North Section near Coach S4, Secunderabad Station / Ward 12 Main Road..."
               className="gov-input text-xs"
             />
+
+            {/* Interactive OSM Map Picker (opened on clicking GPS Location) */}
+            {showMapPicker && (
+              <div className="pt-1">
+                <InteractiveMapPicker
+                  latitude={latitude}
+                  longitude={longitude}
+                  onSelectLocation={(lat, lng) => {
+                    setLatitude(lat);
+                    setLongitude(lng);
+                    setLocationSuccess(true);
+                  }}
+                />
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -1199,66 +1211,6 @@ export default function ReportProblem() {
                   <span>Track Status</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
-              </div>
-            )}
-
-            {nearbyIssues.length > 0 && (
-              <div className="mt-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
-                    <AlertCircle className="w-4 h-4 text-amber-700" />
-                    Similar Open Grievances Reported Here ({nearbyIssues.length})
-                  </span>
-                  <span className="text-[10px] text-amber-800 font-medium">
-                    Upvote an existing issue to prioritize faster action
-                  </span>
-                </div>
-                <div className="space-y-2">
-                  {nearbyIssues.map((item) => (
-                    <div
-                      key={item.complaintId}
-                      className="bg-white rounded-lg border border-amber-200 p-2.5 flex flex-wrap items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Link
-                            to={`/complaint/${item.complaintId}`}
-                            className="font-mono text-xs font-bold text-blue-900 hover:underline"
-                          >
-                            {item.complaintId}
-                          </Link>
-                          {item.distanceMeters != null && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-medium">
-                              {item.distanceMeters}m away
-                            </span>
-                          )}
-                          <span className="text-[10px] text-slate-500">{item.status}</span>
-                        </div>
-                        {item.title && (
-                          <p className="text-xs text-slate-700 mt-0.5 line-clamp-1">{item.title}</p>
-                        )}
-                        {item.address && (
-                          <p className="text-[10px] text-slate-500 line-clamp-1">{item.address}</p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        disabled={item.hasSupported || supportingId === item.complaintId}
-                        onClick={() => handleSupportNearby(item.complaintId)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
-                          item.hasSupported
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 cursor-default'
-                            : 'bg-blue-50 hover:bg-blue-100 text-blue-800 border-blue-200 cursor-pointer'
-                        }`}
-                      >
-                        <ThumbsUp className="w-3 h-3" />
-                        <span>
-                          {item.hasSupported ? 'Supported' : 'Me Too'} ({item.supportCount || 0})
-                        </span>
-                      </button>
-                    </div>
-                  ))}
-                </div>
               </div>
             )}
           </div>

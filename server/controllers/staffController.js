@@ -1,9 +1,10 @@
 import { Complaint } from '../models/Complaint.js';
+import { DepartmentTemplate } from '../models/DepartmentTemplate.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { User } from '../models/User.js';
 import { EmailChangeRequest } from '../models/EmailChangeRequest.js';
 import { getDepartmentById } from '../config/departments.js';
-import { sendInfoRequestEmail } from '../services/emailService.js';
+import { sendInfoRequestEmail, sendComplaintStatusUpdateEmail } from '../services/emailService.js';
 import { aiService } from '../services/ai/aiService.js';
 
 const haversineMeters = (lat1, lng1, lat2, lng2) => {
@@ -257,6 +258,35 @@ export const getStaffComplaints = async (req, res) => {
       }));
     }
 
+    let transferredMatch = null;
+    if (
+      enrichedComplaints.length === 0 &&
+      req.user.role === 'EMPLOYEE' &&
+      req.user.department?.id &&
+      req.query.search &&
+      String(req.query.search).trim()
+    ) {
+      const q = String(req.query.search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(q, 'i');
+      const moved = await Complaint.findOne({
+        'pendingTransfer.status': 'APPROVED',
+        'pendingTransfer.fromDepartment.id': req.user.department.id,
+        $or: [{ complaintId: regex }, { category: regex }, { 'location.address': regex }]
+      })
+        .select('complaintId pendingTransfer')
+        .lean();
+
+      if (moved?.pendingTransfer) {
+        transferredMatch = {
+          complaintId: moved.complaintId,
+          fromDepartment: moved.pendingTransfer.fromDepartment?.name || 'Your Department',
+          toDepartment: moved.pendingTransfer.toDepartment?.name || 'Target Department',
+          reviewedByName: moved.pendingTransfer.reviewedByName || 'Super Admin',
+          reviewedAt: moved.pendingTransfer.reviewedAt || null
+        };
+      }
+    }
+
     return res.status(200).json({
       success: true,
       count: enrichedComplaints.length,
@@ -264,7 +294,8 @@ export const getStaffComplaints = async (req, res) => {
       page,
       limit,
       totalPages,
-      data: enrichedComplaints
+      data: enrichedComplaints,
+      transferredMatch
     });
   } catch (error) {
     console.error('[getStaffComplaints Error]', error);
@@ -290,6 +321,26 @@ export const getStaffComplaintById = async (req, res) => {
 
     // Verify employee department matches complaint department (unless Super Admin)
     if (req.user.role === 'EMPLOYEE' && complaint.department?.id !== req.user.department?.id) {
+      const pt = complaint.pendingTransfer;
+      const wasTransferredFromMyDept =
+        pt?.status === 'APPROVED' && pt?.fromDepartment?.id === req.user.department?.id;
+
+      if (wasTransferredFromMyDept) {
+        return res.status(403).json({
+          success: false,
+          transferApproved: true,
+          transferInfo: {
+            complaintId: complaint.complaintId,
+            fromDepartment: pt.fromDepartment?.name || 'Previous Department',
+            toDepartment: pt.toDepartment?.name || complaint.department?.name || 'New Department',
+            reviewedByName: pt.reviewedByName || 'Super Admin',
+            reviewedAt: pt.reviewedAt || complaint.updatedAt,
+            reason: pt.reason || ''
+          },
+          message: `Transfer Approved by ${pt.reviewedByName || 'Super Admin'}: Moved from ${pt.fromDepartment?.name || 'your department'} to ${pt.toDepartment?.name || complaint.department?.name}.`
+        });
+      }
+
       return res.status(403).json({
         success: false,
         message: `Forbidden: Grievance belongs to ${complaint.department?.name || 'another department'}.`
@@ -389,6 +440,18 @@ export const updateStaffStatus = async (req, res) => {
     });
 
     await complaint.save();
+
+    if (complaint.citizenDetails?.email) {
+      sendComplaintStatusUpdateEmail({
+        recipientEmail: complaint.citizenDetails.email,
+        recipientName: complaint.citizenDetails?.name || 'Citizen',
+        complaintId: complaint.complaintId,
+        category: complaint.category,
+        departmentName: officerDept,
+        status,
+        summaryMessage: message || `Status updated from "${prevStatus}" to "${status}" by ${officerName}.`
+      }).catch(() => {});
+    }
 
     await AuditLog.logAction({
       action: 'STATUS_UPDATED',
@@ -671,6 +734,41 @@ export const resolveStaffComplaint = async (req, res) => {
 
     await complaint.save();
 
+    // Auto-resolve any linked duplicate child complaints
+    if (Array.isArray(complaint.linkedChildIds) && complaint.linkedChildIds.length > 0) {
+      const childComplaints = await Complaint.find({
+        complaintId: { $in: complaint.linkedChildIds },
+        status: { $nin: ['Resolved', 'Closed'] }
+      });
+      for (const child of childComplaints) {
+        child.status = 'Resolved';
+        child.resolution = {
+          description: `${resolutionDescription.trim()} (Resolved via linked primary case ${complaint.complaintId})`,
+          resolvedBy: {
+            id: req.user._id,
+            name: officerName,
+            department: officerDept,
+            role: officerRole
+          },
+          resolvedAt: now,
+          media: resolutionMedia,
+          verification: complaint.resolution?.verification
+        };
+        child.progressUpdates.push({
+          status: 'Resolved',
+          message: `Resolved automatically along with primary linked case ${complaint.complaintId}: "${resolutionDescription.trim()}"`,
+          officer: {
+            name: officerName,
+            department: officerDept,
+            role: officerRole
+          },
+          media: resolutionMedia,
+          timestamp: now
+        });
+        await child.save();
+      }
+    }
+
     await AuditLog.logAction({
       action: 'COMPLAINT_RESOLVED',
       performedBy: req.user,
@@ -679,6 +777,18 @@ export const resolveStaffComplaint = async (req, res) => {
       details: `Officer marked ${complaint.complaintId} as Resolved ${geoAuditNote}: "${resolutionDescription.trim().substring(0, 100)}"`,
       ipAddress: req.ip
     });
+
+    if (complaint.citizenDetails?.email) {
+      sendComplaintStatusUpdateEmail({
+        recipientEmail: complaint.citizenDetails.email,
+        recipientName: complaint.citizenDetails?.name || 'Citizen',
+        complaintId: complaint.complaintId,
+        category: complaint.category,
+        departmentName: officerDept,
+        status: 'Resolved',
+        summaryMessage: resolutionDescription.trim()
+      }).catch(() => {});
+    }
 
     return res.status(200).json({
       success: true,
@@ -1252,12 +1362,94 @@ export const transferComplaint = async (req, res) => {
     }
 
     const prevDeptName = complaint.department?.name || 'Previous Department';
+
+    // Staff officers submit a transfer request for Super Admin approval; Super Admin executes immediately.
+    if (req.user.role !== 'SUPER_ADMIN') {
+      if (complaint.pendingTransfer?.status === 'PENDING') {
+        return res.status(400).json({
+          success: false,
+          message: `A transfer request to ${complaint.pendingTransfer.toDepartment?.name || 'another department'} is already pending Super Admin approval.`
+        });
+      }
+
+      const now = new Date();
+      complaint.pendingTransfer = {
+        status: 'PENDING',
+        fromDepartment: {
+          id: complaint.department?.id || '',
+          code: complaint.department?.code || '',
+          name: prevDeptName
+        },
+        toDepartment: {
+          id: targetDept.id,
+          code: targetDept.code,
+          name: targetDept.name
+        },
+        reason: String(reason).trim(),
+        requestedBy: {
+          id: req.user._id,
+          name: req.user.name,
+          email: req.user.email,
+          designation: req.user.designation || 'Officer'
+        },
+        requestedAt: now
+      };
+
+      complaint.progressUpdates.push({
+        status: complaint.status,
+        message: `Department transfer to ${targetDept.name} requested (pending Super Admin approval). Reason: ${String(reason).trim()}`,
+        visibility: 'internal',
+        officer: {
+          id: req.user._id,
+          name: req.user.name,
+          department: prevDeptName,
+          role: req.user.designation || 'Officer'
+        },
+        timestamp: now
+      });
+
+      const saved = await complaint.save();
+
+      await AuditLog.logAction({
+        action: 'COMPLAINT_TRANSFER_REQUESTED',
+        performedBy: req.user,
+        targetType: 'Complaint',
+        targetId: saved.complaintId,
+        details: `Officer requested transfer of ${saved.complaintId} from ${prevDeptName} to ${targetDept.name}. Reason: ${String(reason).trim()}`,
+        ipAddress: req.ip
+      });
+
+      return res.status(200).json({
+        success: true,
+        pendingApproval: true,
+        message: `Transfer request to ${targetDept.name} sent for Super Admin approval.`,
+        data: saved
+      });
+    }
+
     complaint.department = {
       id: targetDept.id,
       code: targetDept.code,
       name: targetDept.name
     };
     complaint.assignedOfficer = undefined;
+    complaint.pendingTransfer = {
+      status: 'APPROVED',
+      fromDepartment: {
+        id: complaint.department?.id || '',
+        code: complaint.department?.code || '',
+        name: prevDeptName
+      },
+      toDepartment: {
+        id: targetDept.id,
+        code: targetDept.code,
+        name: targetDept.name
+      },
+      reason: String(reason).trim(),
+      reviewedBy: req.user._id,
+      reviewedByName: req.user.name || 'Super Administrator',
+      reviewedAt: new Date()
+    };
     complaint.progressUpdates.push({
       status: complaint.status,
       message: `Transferred from ${prevDeptName} to ${targetDept.name}. Reason: ${String(reason).trim()}`,
@@ -1289,6 +1481,277 @@ export const transferComplaint = async (req, res) => {
   } catch (error) {
     console.error('[transferComplaint Error]', error);
     return res.status(500).json({ success: false, message: 'Failed to transfer complaint.' });
+  }
+};
+
+/**
+ * POST /api/staff/complaints/:id/link-duplicate
+ * Link a duplicate child complaint to this parent complaint
+ */
+export const linkDuplicateComplaint = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { childComplaintId } = req.body;
+    const cleanChildId = String(childComplaintId || '').trim().toUpperCase();
+
+    if (!cleanChildId) {
+      return res.status(400).json({ success: false, message: 'Duplicate complaint ID is required.' });
+    }
+
+    const parent = await Complaint.findOne({ complaintId: id });
+    if (!parent) {
+      return res.status(404).json({ success: false, message: 'Primary complaint not found.' });
+    }
+    if (req.user.role !== 'SUPER_ADMIN' && parent.department?.id !== req.user.department?.id) {
+      return res.status(403).json({ success: false, message: 'Forbidden: outside your department.' });
+    }
+    if (parent.complaintId === cleanChildId) {
+      return res.status(400).json({ success: false, message: 'Cannot link a complaint to itself.' });
+    }
+
+    const child = await Complaint.findOne({ complaintId: cleanChildId });
+    if (!child) {
+      return res.status(404).json({ success: false, message: `Complaint ${cleanChildId} not found.` });
+    }
+    if (req.user.role !== 'SUPER_ADMIN' && child.department?.id !== req.user.department?.id) {
+      return res.status(403).json({ success: false, message: `Complaint ${cleanChildId} belongs to another department.` });
+    }
+    if (['Resolved', 'Closed'].includes(child.status)) {
+      return res.status(400).json({ success: false, message: `Complaint ${cleanChildId} is already ${child.status}.` });
+    }
+    if (child.parentComplaintId && child.parentComplaintId !== parent.complaintId) {
+      return res.status(400).json({ success: false, message: `${cleanChildId} is already linked to ${child.parentComplaintId}.` });
+    }
+
+    const now = new Date();
+    const officerInfo = {
+      id: req.user._id,
+      name: req.user.name,
+      department: req.user.department?.name || 'Department',
+      role: req.user.designation || 'Officer'
+    };
+
+    if (!Array.isArray(parent.linkedChildIds)) parent.linkedChildIds = [];
+    if (!parent.linkedChildIds.includes(child.complaintId)) {
+      parent.linkedChildIds.push(child.complaintId);
+      parent.progressUpdates.push({
+        status: parent.status,
+        message: `Linked duplicate case ${child.complaintId} under this primary grievance.`,
+        officer: officerInfo,
+        timestamp: now
+      });
+    }
+
+    child.parentComplaintId = parent.complaintId;
+    child.progressUpdates.push({
+      status: child.status,
+      message: `Linked as a duplicate of primary grievance ${parent.complaintId}. Updates and resolution will sync automatically.`,
+      officer: officerInfo,
+      timestamp: now
+    });
+
+    await Promise.all([parent.save(), child.save()]);
+
+    await AuditLog.logAction({
+      action: 'COMPLAINT_LINKED_DUPLICATE',
+      performedBy: req.user,
+      targetType: 'Complaint',
+      targetId: parent.complaintId,
+      details: `Linked duplicate ${child.complaintId} to primary case ${parent.complaintId}`,
+      ipAddress: req.ip
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Linked ${child.complaintId} as a duplicate of ${parent.complaintId}.`,
+      data: parent
+    });
+  } catch (error) {
+    console.error('[linkDuplicateComplaint Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to link duplicate complaint.' });
+  }
+};
+
+/**
+ * POST /api/staff/complaints/:id/unlink-duplicate
+ * Unlink a previously linked duplicate child complaint from this parent complaint
+ */
+export const unlinkDuplicateComplaint = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { childComplaintId } = req.body;
+    const cleanChildId = String(childComplaintId || '').trim().toUpperCase();
+
+    if (!cleanChildId) {
+      return res.status(400).json({ success: false, message: 'Duplicate complaint ID is required.' });
+    }
+
+    const parent = await Complaint.findOne({ complaintId: id.toUpperCase() });
+    if (!parent) {
+      return res.status(404).json({ success: false, message: 'Primary complaint not found.' });
+    }
+    if (req.user.role !== 'SUPER_ADMIN' && parent.department?.id !== req.user.department?.id) {
+      return res.status(403).json({ success: false, message: 'Forbidden: outside your department.' });
+    }
+
+    parent.linkedChildIds = (parent.linkedChildIds || []).filter((cid) => cid !== cleanChildId);
+
+    const now = new Date();
+    const officerInfo = {
+      id: req.user._id,
+      name: req.user.name,
+      department: req.user.department?.name || 'Department',
+      role: req.user.designation || 'Officer'
+    };
+
+    parent.progressUpdates.push({
+      status: parent.status,
+      message: `Unlinked duplicate case ${cleanChildId} from this primary grievance.`,
+      visibility: 'internal',
+      officer: officerInfo,
+      timestamp: now
+    });
+
+    const child = await Complaint.findOne({ complaintId: cleanChildId });
+    if (child && child.parentComplaintId === parent.complaintId) {
+      child.parentComplaintId = null;
+      child.progressUpdates.push({
+        status: child.status,
+        message: `Unlinked from primary grievance ${parent.complaintId}.`,
+        visibility: 'internal',
+        officer: officerInfo,
+        timestamp: now
+      });
+      await child.save();
+    }
+
+    await parent.save();
+
+    await AuditLog.logAction({
+      action: 'COMPLAINT_UNLINKED_DUPLICATE',
+      performedBy: req.user,
+      targetType: 'Complaint',
+      targetId: parent.complaintId,
+      details: `Unlinked duplicate ${cleanChildId} from primary case ${parent.complaintId}`,
+      ipAddress: req.ip
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Unlinked ${cleanChildId} from ${parent.complaintId}.`,
+      data: parent
+    });
+  } catch (error) {
+    console.error('[unlinkDuplicateComplaint Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to unlink duplicate complaint.' });
+  }
+};
+
+/**
+ * GET /api/staff/transfer-requests
+ * List department transfer requests (outgoing or incoming) for the officer's department
+ */
+export const getStaffTransferRequests = async (req, res) => {
+  try {
+    const status = String(req.query.status || 'ALL').toUpperCase();
+    const filter = {
+      'pendingTransfer.status':
+        status === 'ALL' ? { $in: ['PENDING', 'APPROVED', 'REJECTED'] } : status
+    };
+
+    if (req.user.role === 'EMPLOYEE' && req.user.department?.id) {
+      filter.$or = [
+        { 'pendingTransfer.fromDepartment.id': req.user.department.id },
+        { 'pendingTransfer.toDepartment.id': req.user.department.id }
+      ];
+    }
+
+    const complaints = await Complaint.find(filter)
+      .select('complaintId category urgency status department pendingTransfer createdAt')
+      .sort({ 'pendingTransfer.requestedAt': -1, updatedAt: -1 })
+      .limit(100)
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      count: complaints.length,
+      data: complaints
+    });
+  } catch (error) {
+    console.error('[getStaffTransferRequests Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to fetch transfer requests.' });
+  }
+};
+
+/**
+ * GET /api/staff/templates
+ * Get saved response templates for the officer's department
+ */
+export const getDepartmentTemplates = async (req, res) => {
+  try {
+    const deptId = req.query.departmentId || req.user.department?.id || 'general';
+    const templates = await DepartmentTemplate.find({ departmentId: deptId })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean();
+    return res.status(200).json({ success: true, data: templates });
+  } catch (error) {
+    console.error('[getDepartmentTemplates Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to load templates.' });
+  }
+};
+
+/**
+ * POST /api/staff/templates
+ * Save a new reusable response template for the officer's department
+ */
+export const createDepartmentTemplate = async (req, res) => {
+  try {
+    const deptId = req.user.department?.id || req.body?.departmentId || 'general';
+    const title = String(req.body?.title || '').trim();
+    const body = String(req.body?.body || '').trim();
+    const tabType = ['update', 'resolve', 'internal'].includes(req.body?.tabType)
+      ? req.body.tabType
+      : 'update';
+
+    if (!title || !body) {
+      return res.status(400).json({ success: false, message: 'Template title and body are required.' });
+    }
+
+    const created = await DepartmentTemplate.create({
+      departmentId: deptId,
+      title,
+      body,
+      tabType,
+      createdBy: req.user._id,
+      createdByName: req.user.name || 'Officer'
+    });
+
+    return res.status(201).json({ success: true, message: 'Template saved.', data: created });
+  } catch (error) {
+    console.error('[createDepartmentTemplate Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to save template.' });
+  }
+};
+
+/**
+ * DELETE /api/staff/templates/:templateId
+ */
+export const deleteDepartmentTemplate = async (req, res) => {
+  try {
+    const { templateId } = req.params;
+    const tpl = await DepartmentTemplate.findById(templateId);
+    if (!tpl) {
+      return res.status(404).json({ success: false, message: 'Template not found.' });
+    }
+    if (req.user.role !== 'SUPER_ADMIN' && tpl.departmentId !== req.user.department?.id) {
+      return res.status(403).json({ success: false, message: 'Forbidden: outside your department.' });
+    }
+    await tpl.deleteOne();
+    return res.status(200).json({ success: true, message: 'Template deleted.' });
+  } catch (error) {
+    console.error('[deleteDepartmentTemplate Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete template.' });
   }
 };
 

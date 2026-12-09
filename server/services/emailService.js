@@ -1937,5 +1937,71 @@ export const sendInfoResponseNotificationEmail = async ({
   }
 };
 
+/**
+ * Send Real-Time Status Update Email to Citizen when complaint progresses, transfers, or resolves
+ */
+export const sendComplaintStatusUpdateEmail = async ({
+  recipientEmail,
+  recipientName = 'Citizen',
+  complaintId,
+  category = 'Civic Grievance',
+  departmentName = 'Public Department',
+  status,
+  summaryMessage = '',
+  trackUrl
+}) => {
+  try {
+    if (!recipientEmail) return { success: true, mode: 'skipped_no_email' };
+
+    const clientBase = process.env.CLIENT_URL || 'http://localhost:5173';
+    const link = trackUrl || `${clientBase}/complaint/${complaintId}`;
+    const transporter = createTransporter();
+    const sender = getSenderAddress();
+
+    const htmlContent = `
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>Grievance Status Update - ${complaintId}</title></head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background:#f1f5f9; padding:20px; color:#0f172a;">
+  <div style="max-width:580px; margin:0 auto; background:#fff; border:1px solid #cbd5e1; border-radius:12px; overflow:hidden;">
+    <div style="height:4px; background:linear-gradient(90deg,#ff671f 0%,#ffffff 50%,#046a38 100%);"></div>
+    <div style="background:#0b2545; color:#fff; padding:20px 24px;">
+      <div style="font-size:11px; color:#f59e0b; font-weight:700; text-transform:uppercase;">JanSahayata • Grievance Status Alert</div>
+      <h1 style="margin:6px 0 0; font-size:19px;">${complaintId} — ${status}</h1>
+    </div>
+    <div style="padding:24px; line-height:1.6; font-size:13px; color:#334155;">
+      <p style="margin-top:0;">Dear <strong>${recipientName}</strong>,</p>
+      <p>Your grievance (<strong>${category}</strong>) handled by <strong>${departmentName}</strong> has been updated to <strong>${status}</strong>.</p>
+      ${summaryMessage ? `<div style="background:#f8fafc; border-left:3px solid #1d4ed8; padding:12px 14px; border-radius:0 6px 6px 0; margin:16px 0; color:#1e293b;">${summaryMessage}</div>` : ''}
+      ${status === 'Resolved' ? `<p style="color:#065f46; font-weight:600;">Please review the resolution proof and confirm or dispute it on the portal.</p>` : ''}
+      <div style="text-align:center; margin:24px 0;">
+        <a href="${link}" style="display:inline-block; background:#0b2545; color:#fff; text-decoration:none; padding:11px 26px; border-radius:6px; font-weight:700; font-size:13px;">Track Grievance Live</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`.trim();
+
+    const mailOptions = {
+      from: sender,
+      to: recipientEmail,
+      subject: `[JanSahayata] ${complaintId} is now ${status}`,
+      text: `Dear ${recipientName},\n\nYour grievance ${complaintId} (${category}) with ${departmentName} is now "${status}".\n${summaryMessage ? `\nUpdate: ${summaryMessage}\n` : ''}\nTrack online: ${link}`,
+      html: htmlContent
+    };
+
+    const hasGmailConfig = Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
+    if (hasGmailConfig) {
+      const info = await transporter.sendMail(mailOptions);
+      return { success: true, mode: 'live_gmail', messageId: info.messageId };
+    }
+    console.log(`[EmailService - DEV PREVIEW (STATUS)] To: ${recipientEmail} | ${complaintId} -> ${status}`);
+    return { success: true, mode: 'preview_mode' };
+  } catch (error) {
+    console.error('[sendComplaintStatusUpdateEmail Error]', error.message);
+    return { success: false, error: error.message };
+  }
+};
+
 
 

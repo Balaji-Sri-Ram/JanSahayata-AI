@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import StatusBadge from '../StatusBadge';
 import UrgencyBadge from '../UrgencyBadge';
-import SlaClock from './SlaClock';
 
 const LEFT_ACCENT_BY_STATUS = {
   Submitted: 'border-l-amber-500',
@@ -112,9 +111,9 @@ export default function CaseHeader({
     <div
       className="sticky top-0 z-40 rounded-xl bg-white/95 backdrop-blur border border-slate-200 shadow-gov-card"
     >
-      <div className="px-3.5 py-2.5 flex flex-wrap md:flex-nowrap items-center justify-between gap-2">
-        {/* Row 1 / Left: Back to Queue, ID + Copy, Status, Urgency, SLA */}
-        <div className="flex items-center gap-1.5 min-w-0 flex-wrap md:flex-nowrap">
+      <div className="px-3.5 py-2.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2">
+        {/* Row 1 / Left: Back to Queue, ID + Copy, Status, Urgency */}
+        <div className="flex items-center gap-1.5 min-w-0 flex-wrap lg:flex-nowrap">
           <Link
             to="/staff/complaints"
             className="inline-flex items-center gap-1 text-xs font-semibold text-navy-700 hover:text-navy-900 min-h-[36px] md:min-h-[32px] px-1 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-gov-600 shrink-0"
@@ -145,9 +144,6 @@ export default function CaseHeader({
           </div>
           <div className="shrink-0">
             <UrgencyBadge urgency={complaint.urgency} size="sm" />
-          </div>
-          <div className="shrink-0">
-            <SlaClock slaDueAt={complaint.slaDueAt} status={status} />
           </div>
         </div>
 

@@ -186,14 +186,16 @@ export default function Header() {
     { name: 'Registered Citizens', path: '/admin/dashboard?tab=citizens' },
     { name: t('adminNavEmployees'), path: '/admin/dashboard?tab=employees' },
     { name: t('adminNavEmailRequests'), path: '/admin/dashboard?tab=email-requests' },
-    { name: t('adminNavAudit'), path: '/admin/dashboard?tab=activity' },
+    { name: 'Transfers', path: '/admin/transfers' },
+    { name: t('adminNavAudit'), path: '/admin/audit-logs' },
   ];
 
   const staffNavLinks = [
     { name: t('staffNavWorkspace'), path: '/staff/dashboard' },
     { name: t('staffNavDeptComplaints'), path: '/staff/complaints' },
     { name: 'Hotspot Map', path: '/staff/hotspots' },
-    { name: t('staffNavEscalated'), path: '/staff/complaints?status=Escalated' },
+    { name: 'Transfers', path: '/staff/transfers' },
+    { name: 'Reopened Cases', path: '/staff/reopened' },
   ];
 
   const citizenNavLinks = [
@@ -402,7 +404,7 @@ export default function Header() {
             {/* Authenticated User Menu OR Citizen Login */}
             {isAuthenticated ? (
               <div className="flex items-center gap-2">
-                <NotificationBell />
+                {!isSuperAdmin && <NotificationBell />}
                 <div className="relative" ref={userDropdownRef}>
                 <button
                   type="button"
