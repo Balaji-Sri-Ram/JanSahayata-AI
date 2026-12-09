@@ -308,8 +308,8 @@ export default function App() {
         ) : (
           <Footer key={`footer-${currentLang}`} />
         ))}
-      {!isPolicyDocPage && <SevaAssistant />}
-      {!isPolicyDocPage && <ScrollToTop />}
+      {!isPolicyDocPage && !showInitialLoader && <SevaAssistant />}
+      {!isPolicyDocPage && !showInitialLoader && <ScrollToTop />}
     </div>
   );
 }
