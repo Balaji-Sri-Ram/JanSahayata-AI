@@ -32,7 +32,8 @@ export const AuthProvider = ({ children }) => {
 
     try {
       const response = await axios.get(`${API_BASE_URL}/auth/me`, {
-        headers: { Authorization: `Bearer ${storedToken}` }
+        headers: { Authorization: `Bearer ${storedToken}` },
+        timeout: 5000,
       });
       if (response.data?.success && response.data.user) {
         const userData = response.data.user;

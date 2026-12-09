@@ -44,6 +44,8 @@ const INITIAL_HISTORY = [
 const BTN_SIZE = 56;
 const EDGE_PAD = 16;
 const SIDE_MARGIN = 24;
+const PEEK_INTERVAL_MS = 20 * 1000;
+const PEEK_DURATION_MS = 7500;
 const POS_STORAGE_KEY = 'seva_assistant_pos_v1';
 
 function clampPosition(x, y, vw, vh) {
@@ -91,6 +93,7 @@ export default function SevaAssistant() {
     typeof window !== 'undefined' ? loadSavedPosition() : null
   );
   const [isDragging, setIsDragging] = useState(false);
+  const [showBoyPeek, setShowBoyPeek] = useState(false);
   const [history, setHistory] = useState(INITIAL_HISTORY);
   const [activeCategoryId, setActiveCategoryId] = useState(null);
   const [isCustomMode, setIsCustomMode] = useState(false);
@@ -160,6 +163,28 @@ export default function SevaAssistant() {
       }
     };
   }, []);
+
+  // Every 20 seconds, if chat is closed, have the 3D boy peek from behind the circle
+  useEffect(() => {
+    if (isOpen || isDragging) {
+      setShowBoyPeek(false);
+      return undefined;
+    }
+
+    let hideId = null;
+    const intervalId = window.setInterval(() => {
+      setShowBoyPeek(true);
+      if (hideId) window.clearTimeout(hideId);
+      hideId = window.setTimeout(() => {
+        setShowBoyPeek(false);
+      }, PEEK_DURATION_MS);
+    }, PEEK_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(intervalId);
+      if (hideId) window.clearTimeout(hideId);
+    };
+  }, [isOpen, isDragging]);
 
   const pushWithDelay = (userEntry, sevaEntry) => {
     if (thinkingTimerRef.current) {
@@ -747,6 +772,167 @@ export default function SevaAssistant() {
           isDragging ? '' : 'transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]'
         }`}
       >
+        {/* 3D Boy Character peeking from behind the chat circle every 3 minutes */}
+        {(() => {
+          const peekBelow = effectiveBtnY < 86;
+          return (
+            <div
+              className={`absolute left-1/2 -translate-x-1/2 z-0 transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+                peekBelow ? 'top-full -mt-3' : 'bottom-full -mb-3'
+              } ${
+                showBoyPeek && !isOpen && !isDragging
+                  ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
+                  : peekBelow
+                  ? 'opacity-0 -translate-y-7 scale-75 pointer-events-none'
+                  : 'opacity-0 translate-y-7 scale-75 pointer-events-none'
+              }`}
+            >
+              <div className="relative flex items-center">
+                {/* Interactive Speech Bubble */}
+                <div
+                  onClick={() => {
+                    setShowBoyPeek(false);
+                    setIsOpen(true);
+                  }}
+                  role="button"
+                  tabIndex={showBoyPeek ? 0 : -1}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      setShowBoyPeek(false);
+                      setIsOpen(true);
+                    }
+                  }}
+                  className={`absolute ${
+                    isOnLeftHalf ? 'left-full ml-2.5' : 'right-full mr-2.5'
+                  } top-1 bg-white text-[#0b2545] border border-slate-200 rounded-xl px-3 py-2 shadow-xl whitespace-nowrap flex items-center gap-2 cursor-pointer hover:bg-slate-50 transition-colors`}
+                >
+                  <span className="w-2 h-2 rounded-full bg-[#046a38] animate-pulse shrink-0" />
+                  <span className="text-xs font-semibold">I&apos;m here to help you!</span>
+                  <button
+                    type="button"
+                    aria-label="Dismiss helper message"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowBoyPeek(false);
+                    }}
+                    className="ml-0.5 p-0.5 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                  {/* Speech bubble pointer tail */}
+                  <span
+                    aria-hidden="true"
+                    className={`absolute top-3 w-2.5 h-2.5 bg-white border-slate-200 rotate-45 ${
+                      isOnLeftHalf
+                        ? '-left-1.5 border-l border-b'
+                        : '-right-1.5 border-r border-t'
+                    }`}
+                  />
+                </div>
+
+                {/* 3D-Shaded Cute Robot SVG emerging from backside of circle */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowBoyPeek(false);
+                    setIsOpen(true);
+                  }}
+                  aria-label="Ask Seva for help"
+                  className="w-14 h-14 flex items-end justify-center focus:outline-none cursor-pointer group"
+                >
+                  <svg
+                    viewBox="0 0 64 64"
+                    className="w-14 h-14 drop-shadow-md transition-transform duration-200 group-hover:-translate-y-0.5"
+                    aria-hidden="true"
+                  >
+                    <defs>
+                      <radialGradient id="sevaRoboShell" cx="38%" cy="30%" r="70%">
+                        <stop offset="0%" stopColor="#ffffff" />
+                        <stop offset="65%" stopColor="#e2e8f0" />
+                        <stop offset="100%" stopColor="#94a3b8" />
+                      </radialGradient>
+                      <linearGradient id="sevaRoboBody" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stopColor="#1e3a6d" />
+                        <stop offset="100%" stopColor="#0b2545" />
+                      </linearGradient>
+                      <linearGradient id="sevaRoboVisor" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#0f172a" />
+                        <stop offset="100%" stopColor="#020617" />
+                      </linearGradient>
+                      <radialGradient id="sevaRoboBulb" cx="40%" cy="35%" r="65%">
+                        <stop offset="0%" stopColor="#fde68a" />
+                        <stop offset="65%" stopColor="#f59e0b" />
+                        <stop offset="100%" stopColor="#d97706" />
+                      </radialGradient>
+                    </defs>
+
+                    {/* Robot Torso peeking from behind circle */}
+                    <path
+                      d="M16 64 C16 50, 22 46, 32 46 C42 46, 48 50, 48 64 Z"
+                      fill="url(#sevaRoboBody)"
+                    />
+                    {/* Chest Badge Accent */}
+                    <rect x="27" y="50" width="10" height="5" rx="2.5" fill="#38bdf8" opacity="0.9" />
+
+                    {/* Cute Waving Robot Arm */}
+                    <g className="seva-boy-wave">
+                      <path
+                        d="M46 50 C51 45, 55 40, 56 35"
+                        stroke="#cbd5e1"
+                        strokeWidth="4.5"
+                        strokeLinecap="round"
+                        fill="none"
+                      />
+                      <circle cx="56" cy="34" r="3.8" fill="#0b2545" stroke="#e2e8f0" strokeWidth="1.5" />
+                    </g>
+
+                    {/* Neck Joint */}
+                    <rect x="28" y="42" width="8" height="5" rx="2" fill="#64748b" />
+
+                    {/* Antenna */}
+                    <line x1="32" y1="14" x2="32" y2="7" stroke="#64748b" strokeWidth="2.4" strokeLinecap="round" />
+                    <circle cx="32" cy="6.5" r="3.2" fill="url(#sevaRoboBulb)" />
+
+                    {/* Side Ear Pods */}
+                    <rect x="11.5" y="23" width="5" height="12" rx="2.5" fill="#0b2545" />
+                    <rect x="47.5" y="23" width="5" height="12" rx="2.5" fill="#0b2545" />
+
+                    {/* 3D Rounded Robot Head */}
+                    <rect
+                      x="15"
+                      y="14"
+                      width="34"
+                      height="29"
+                      rx="12"
+                      fill="url(#sevaRoboShell)"
+                      stroke="#cbd5e1"
+                      strokeWidth="1"
+                    />
+
+                    {/* Dark Glossy Face Visor */}
+                    <rect x="19" y="19" width="26" height="19" rx="7.5" fill="url(#sevaRoboVisor)" />
+
+                    {/* Cute Expressive Eyes */}
+                    <circle cx="26.5" cy="27.5" r="2.8" fill="#38bdf8" />
+                    <circle cx="25.6" cy="26.5" r="1" fill="#ffffff" />
+                    <circle cx="37.5" cy="27.5" r="2.8" fill="#38bdf8" />
+                    <circle cx="36.6" cy="26.5" r="1" fill="#ffffff" />
+
+                    {/* Cute Happy Smile */}
+                    <path
+                      d="M28.5 33 Q32 36 35.5 33"
+                      stroke="#38bdf8"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      fill="none"
+                    />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
         <button
           type="button"
           onPointerDown={handlePointerDown}
@@ -757,7 +943,7 @@ export default function SevaAssistant() {
           aria-label={isOpen ? 'Close Seva Assistant' : 'Open Seva Assistant (drag to move)'}
           aria-expanded={isOpen}
           title="Seva (Drag to move)"
-          className={`group relative flex items-center justify-center w-14 h-14 rounded-full bg-[#0b2545] hover:bg-[#13315c] text-white shadow-xl border border-white/15 focus:outline-none touch-none select-none ${
+          className={`group relative z-10 flex items-center justify-center w-14 h-14 rounded-full bg-[#0b2545] hover:bg-[#13315c] text-white shadow-xl border border-white/15 focus:outline-none touch-none select-none ${
             isDragging
               ? 'cursor-grabbing scale-105'
               : 'cursor-grab hover:scale-105 active:scale-95 transition-transform duration-300'
@@ -770,7 +956,7 @@ export default function SevaAssistant() {
           )}
 
           {/* Desktop Hover Tooltip (flips side automatically based on screen half) */}
-          {!isOpen && !isDragging && (
+          {!isOpen && !isDragging && !showBoyPeek && (
             <span
               className={`absolute ${
                 isOnLeftHalf ? 'left-full ml-3.5' : 'right-full mr-3.5'
