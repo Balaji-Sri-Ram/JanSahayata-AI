@@ -820,8 +820,7 @@ export default function SevaAssistant() {
                     isOnLeftHalf ? 'left-full ml-2.5' : 'right-full mr-2.5'
                   } top-1 bg-white text-[#0b2545] border border-slate-200 rounded-xl px-3 py-2 shadow-xl whitespace-nowrap flex items-center gap-2 cursor-pointer hover:bg-slate-50 transition-colors`}
                 >
-                  <span className="w-2 h-2 rounded-full bg-[#046a38] animate-pulse shrink-0" />
-                  <span className="text-xs font-semibold">I&apos;m here to help you!</span>
+                  <span className="text-xs font-semibold">I&apos;m Seva. I&apos;m here to help with your queries</span>
                   <button
                     type="button"
                     aria-label="Dismiss helper message"
