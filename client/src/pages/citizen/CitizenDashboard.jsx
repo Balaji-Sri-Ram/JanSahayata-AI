@@ -35,6 +35,9 @@ export default function CitizenDashboard() {
 
   useEffect(() => {
     fetchCitizenData();
+    const onRealtime = () => fetchCitizenData();
+    window.addEventListener('jansahayata:realtime', onRealtime);
+    return () => window.removeEventListener('jansahayata:realtime', onRealtime);
   }, [user]);
 
   const fetchCitizenData = async () => {

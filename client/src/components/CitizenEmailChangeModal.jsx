@@ -40,6 +40,7 @@ export default function CitizenEmailChangeModal({ isOpen, onClose }) {
   const [newEmail, setNewEmail] = useState('');
   const [confirmNewEmail, setConfirmNewEmail] = useState('');
   const [newEmailOtp, setNewEmailOtp] = useState('');
+  const [otpShakeKey, setOtpShakeKey] = useState(0);
 
   // Lost Access Form Fields
   const [lostNewEmail, setLostNewEmail] = useState('');
@@ -151,9 +152,11 @@ export default function CitizenEmailChangeModal({ isOpen, onClose }) {
         setSuccessMsg('Current email verified successfully. Now enter your new email address.');
       } else {
         setError(res.data?.message || 'Invalid or expired OTP.');
+        setOtpShakeKey((k) => k + 1);
       }
     } catch (err) {
       setError(err.response?.data?.message || 'OTP verification failed.');
+      setOtpShakeKey((k) => k + 1);
     } finally {
       setLoading(false);
     }
@@ -220,9 +223,11 @@ export default function CitizenEmailChangeModal({ isOpen, onClose }) {
         }, 3000);
       } else {
         setError(res.data?.message || 'Failed to confirm new email.');
+        setOtpShakeKey((k) => k + 1);
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Verification failed. Code may have expired.');
+      setOtpShakeKey((k) => k + 1);
     } finally {
       setLoading(false);
     }
@@ -296,9 +301,11 @@ export default function CitizenEmailChangeModal({ isOpen, onClose }) {
         checkExistingAdminRequest();
       } else {
         setError(res.data?.message || 'Failed to submit request.');
+        setOtpShakeKey((k) => k + 1);
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Submission failed. Please check the OTP or try again.');
+      setOtpShakeKey((k) => k + 1);
     } finally {
       setLoading(false);
     }
@@ -378,7 +385,7 @@ export default function CitizenEmailChangeModal({ isOpen, onClose }) {
             </div>
           )}
 
-          {error && (
+          {error && !(((activeTab === 'DUAL_OTP' && (dualStep === 1 || dualStep === 3)) || activeTab === 'LOST_ACCESS') && (error.toLowerCase().includes('otp') || error.toLowerCase().includes('code') || error.toLowerCase().includes('invalid'))) && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
@@ -439,10 +446,15 @@ export default function CitizenEmailChangeModal({ isOpen, onClose }) {
                     </label>
                     <OtpInput
                       value={currentOtp}
-                      onChange={setCurrentOtp}
+                      onChange={(val) => {
+                        setCurrentOtp(val);
+                        if (error) setError('');
+                      }}
                       length={6}
                       autoFocus
-                      isError={Boolean(error && error.toLowerCase().includes('otp'))}
+                      isError={Boolean(error && (error.toLowerCase().includes('otp') || error.toLowerCase().includes('code') || error.toLowerCase().includes('invalid')))}
+                      errorMessage={error && (error.toLowerCase().includes('otp') || error.toLowerCase().includes('code') || error.toLowerCase().includes('invalid')) ? error : ''}
+                      shakeKey={otpShakeKey}
                       className="my-2"
                     />
                   </div>
@@ -552,10 +564,15 @@ export default function CitizenEmailChangeModal({ isOpen, onClose }) {
                     </label>
                     <OtpInput
                       value={newEmailOtp}
-                      onChange={setNewEmailOtp}
+                      onChange={(val) => {
+                        setNewEmailOtp(val);
+                        if (error) setError('');
+                      }}
                       length={6}
                       autoFocus
-                      isError={Boolean(error && error.toLowerCase().includes('otp'))}
+                      isError={Boolean(error && (error.toLowerCase().includes('otp') || error.toLowerCase().includes('code') || error.toLowerCase().includes('invalid')))}
+                      errorMessage={error && (error.toLowerCase().includes('otp') || error.toLowerCase().includes('code') || error.toLowerCase().includes('invalid')) ? error : ''}
+                      shakeKey={otpShakeKey}
                       className="my-2"
                     />
                   </div>
@@ -687,10 +704,15 @@ export default function CitizenEmailChangeModal({ isOpen, onClose }) {
                     </label>
                     <OtpInput
                       value={lostNewEmailOtp}
-                      onChange={setLostNewEmailOtp}
+                      onChange={(val) => {
+                        setLostNewEmailOtp(val);
+                        if (error) setError('');
+                      }}
                       length={6}
                       autoFocus
-                      isError={Boolean(error && error.toLowerCase().includes('otp'))}
+                      isError={Boolean(error && (error.toLowerCase().includes('otp') || error.toLowerCase().includes('code') || error.toLowerCase().includes('invalid')))}
+                      errorMessage={error && (error.toLowerCase().includes('otp') || error.toLowerCase().includes('code') || error.toLowerCase().includes('invalid')) ? error : ''}
+                      shakeKey={otpShakeKey}
                       className="my-2"
                     />
                   </div>

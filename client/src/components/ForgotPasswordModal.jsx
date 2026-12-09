@@ -37,6 +37,7 @@ export default function ForgotPasswordModal({
   const [identifier, setIdentifier] = useState('');
   const [destinationLabel, setDestinationLabel] = useState('');
   const [otp, setOtp] = useState('');
+  const [otpShakeKey, setOtpShakeKey] = useState(0);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -162,9 +163,11 @@ export default function ForgotPasswordModal({
         setStep('SET_PASSWORD');
       } else {
         setError(res.data?.message || 'Verification failed. Please check the OTP code.');
+        setOtpShakeKey((k) => k + 1);
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Invalid or expired OTP code. Please try again.');
+      setOtpShakeKey((k) => k + 1);
     } finally {
       setLoading(false);
     }
@@ -359,8 +362,8 @@ export default function ForgotPasswordModal({
         </div>
       )}
 
-      {/* Error Alert */}
-      {error && (
+      {/* Error Alert (hidden when OTP box displays inline error) */}
+      {error && !(step === 'VERIFY_OTP' && (error.toLowerCase().includes('otp') || error.toLowerCase().includes('code') || error.toLowerCase().includes('invalid'))) && (
         <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-start gap-2 animate-in fade-in duration-200">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
           <span className="leading-snug">{error}</span>
@@ -372,13 +375,6 @@ export default function ForgotPasswordModal({
       {/* ========================================================= */}
       {step === 'IDENTIFIER' && (
         <form onSubmit={handleSendOtp} className="space-y-4">
-          {defaultIdentifier && defaultIdentifier.trim() === identifier.trim() && (
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50/70 border border-blue-200 text-[11px] text-[#0b2545]">
-              <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-              <span>Pre-filled with identifier from your login form.</span>
-            </div>
-          )}
-
           <div>
             <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
               {portalType === 'staff' ? 'Official Email or Employee ID' : 'Email Address or Mobile Number'} <span className="text-red-500">*</span>
@@ -461,10 +457,15 @@ export default function ForgotPasswordModal({
             </p>
             <OtpInput
               value={otp}
-              onChange={setOtp}
+              onChange={(val) => {
+                setOtp(val);
+                if (error) setError('');
+              }}
               length={6}
               autoFocus
-              isError={Boolean(error && (error.toLowerCase().includes('otp') || error.toLowerCase().includes('code')))}
+              isError={Boolean(error && (error.toLowerCase().includes('otp') || error.toLowerCase().includes('code') || error.toLowerCase().includes('invalid')))}
+              errorMessage={error && (error.toLowerCase().includes('otp') || error.toLowerCase().includes('code') || error.toLowerCase().includes('invalid')) ? error : ''}
+              shakeKey={otpShakeKey}
               className="my-3"
             />
           </div>

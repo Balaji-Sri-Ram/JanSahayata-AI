@@ -42,6 +42,7 @@ export default function CitizenRegister() {
 
   // Step 2 OTP State
   const [otp, setOtp] = useState('');
+  const [otpShakeKey, setOtpShakeKey] = useState(0);
   const [resendCooldown, setResendCooldown] = useState(60);
   const [resending, setResending] = useState(false);
 
@@ -184,9 +185,11 @@ export default function CitizenRegister() {
         navigate('/citizen/dashboard', { replace: true });
       } else {
         setError(res.data?.message || 'Verification failed. Please try again.');
+        setOtpShakeKey((k) => k + 1);
       }
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Verification failed. Invalid or expired OTP.');
+      setOtpShakeKey((k) => k + 1);
     } finally {
       setLoading(false);
     }
@@ -275,8 +278,8 @@ export default function CitizenRegister() {
           </div>
         )}
 
-        {/* Error Banner */}
-        {error && (
+        {/* Error Banner (hidden on step 2 where OTP box displays inline error) */}
+        {error && step !== 2 && (
           <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{error}</span>
@@ -465,10 +468,15 @@ export default function CitizenRegister() {
               </label>
               <OtpInput
                 value={otp}
-                onChange={setOtp}
+                onChange={(val) => {
+                  setOtp(val);
+                  if (error) setError(null);
+                }}
                 length={6}
                 autoFocus
-                isError={Boolean(error && error.toLowerCase().includes('otp'))}
+                isError={Boolean(error)}
+                errorMessage={error || ''}
+                shakeKey={otpShakeKey}
                 className="my-2"
               />
             </div>

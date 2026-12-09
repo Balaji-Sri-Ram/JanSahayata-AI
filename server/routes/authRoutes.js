@@ -20,7 +20,9 @@ import {
   requestCitizenAdminEmailChange,
   getCitizenEmailChangeStatus,
   updateCitizenProfile,
-  deleteCitizenAccount
+  deleteCitizenAccount,
+  verifyStaffTwoFactorSetup,
+  verifyStaffTwoFactor
 } from '../controllers/authController.js';
 import { authenticateUser } from '../middleware/auth.js';
 import { authIpLimiter, authAccountLimiter } from '../middleware/rateLimiters.js';
@@ -40,7 +42,8 @@ import {
   confirmNewEmailSchema,
   requestAdminEmailChangeSchema,
   updateProfileSchema,
-  deleteAccountSchema
+  deleteAccountSchema,
+  twoFactorVerifySchema
 } from '../middleware/validate.js';
 
 const router = express.Router();
@@ -50,6 +53,8 @@ router.post('/register-send-otp', authIpLimiter, authAccountLimiter, validateBod
 router.post('/register-verify-otp', authIpLimiter, authAccountLimiter, validateBody(registerVerifyOtpSchema), registerVerifyOtp);
 router.post('/login', authIpLimiter, authAccountLimiter, validateBody(loginSchema), loginCitizen);
 router.post('/staff-login', authIpLimiter, authAccountLimiter, validateBody(loginSchema), loginStaff);
+router.post('/staff-2fa/setup-verify', authIpLimiter, authAccountLimiter, validateBody(twoFactorVerifySchema), verifyStaffTwoFactorSetup);
+router.post('/staff-2fa/verify', authIpLimiter, authAccountLimiter, validateBody(twoFactorVerifySchema), verifyStaffTwoFactor);
 router.get('/me', authenticateUser, getCurrentUser);
 router.post('/logout', authenticateUser, logoutUser);
 

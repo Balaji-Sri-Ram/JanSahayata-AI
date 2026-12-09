@@ -136,6 +136,35 @@ const UserSchema = new mongoose.Schema({
   notificationsClearedAt: {
     type: Date,
     default: null
+  },
+  // Mandatory TOTP Two-Factor Authentication (Staff & Super Admin)
+  twoFactorEnabled: {
+    type: Boolean,
+    default: false
+  },
+  twoFactorSecret: {
+    type: String,
+    default: null
+  },
+  twoFactorPendingSecret: {
+    type: String,
+    default: null
+  },
+  twoFactorBackupCodes: {
+    type: [String],
+    default: []
+  },
+  twoFactorVerifiedAt: {
+    type: Date,
+    default: null
+  },
+  twoFactorResetAt: {
+    type: Date,
+    default: null
+  },
+  twoFactorFailedAttempts: {
+    type: Number,
+    default: 0
   }
 }, {
   timestamps: true

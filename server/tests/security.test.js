@@ -22,6 +22,7 @@ const { AuditLog } = await import('../models/AuditLog.js');
 const { generateToken } = await import('../services/authService.js');
 const { Complaint } = await import('../models/Complaint.js');
 const { Counter } = await import('../models/Counter.js');
+const { generateHotp } = await import('../utils/totp.js');
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -734,5 +735,143 @@ describe('JanSahayata Security Test Suite', () => {
       .set('Authorization', `Bearer ${officerToken}`)
       .send({ escalationReason: 'Urgent', expectedUpdatedAt: staleTime });
     expect(escalate409.status).toBe(409);
+  });
+
+  it('14. Mandatory TOTP 2FA protects SUPER_ADMIN logins (not officers) and supports 6h trusted session', async () => {
+    const prevEnforce = process.env.ENFORCE_STAFF_2FA;
+    process.env.ENFORCE_STAFF_2FA = 'true';
+
+    try {
+      const officerHash = await User.hashPassword('OfficerPass@2026!');
+      const officer = await User.create({
+        name: 'No-2FA Officer',
+        email: 'no2fa.officer@jansahayata.gov.in',
+        passwordHash: officerHash,
+        role: 'EMPLOYEE',
+        employeeId: 'WTR-NO2FA-01',
+        department: { id: 'water_supply', code: 'WTR', name: 'Water Supply & Sewerage Board' },
+        status: 'Active'
+      });
+
+      // Officers log in directly without 2FA
+      const officerLogin = await request(app)
+        .post('/api/auth/staff-login')
+        .send({ email: officer.email, password: 'OfficerPass@2026!' });
+      expect(officerLogin.status).toBe(200);
+      expect(officerLogin.body.token).toBeTruthy();
+      expect(officerLogin.body.requiresTwoFactorSetup).toBeUndefined();
+
+      const adminHash = await User.hashPassword('AdminPass@2026!');
+      const admin = await User.create({
+        name: '2FA Super Admin',
+        email: 'twofa.admin@jansahayata.gov.in',
+        passwordHash: adminHash,
+        role: 'SUPER_ADMIN',
+        status: 'Active'
+      });
+
+      // Step 1: Super Admin login prompts for mandatory 2FA setup (no full token issued)
+      const loginRes = await request(app)
+        .post('/api/auth/staff-login')
+        .send({ email: admin.email, password: 'AdminPass@2026!' });
+
+      expect(loginRes.status).toBe(200);
+      expect(loginRes.body.requiresTwoFactorSetup).toBe(true);
+      expect(loginRes.body.token).toBeUndefined();
+      expect(loginRes.body.twoFactorToken).toBeTruthy();
+      expect(loginRes.body.setup?.secret).toBeTruthy();
+      expect(loginRes.body.setup?.otpauthUrl).toContain('otpauth://totp/');
+
+      // Scoped 2FA token must NOT work on protected API routes
+      const bypassRes = await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', `Bearer ${loginRes.body.twoFactorToken}`);
+      expect(bypassRes.status).toBe(401);
+
+      // Step 2: Invalid TOTP code is rejected
+      const badSetupRes = await request(app)
+        .post('/api/auth/staff-2fa/setup-verify')
+        .send({ twoFactorToken: loginRes.body.twoFactorToken, code: '000000' });
+      expect(badSetupRes.status).toBe(401);
+
+      // Step 3: Valid TOTP code completes enrollment and returns session token + 6h trust token
+      const stepCounter = Math.floor(Date.now() / 1000 / 30);
+      const validTotp = generateHotp(loginRes.body.setup.secret, stepCounter, 6);
+
+      const setupOkRes = await request(app)
+        .post('/api/auth/staff-2fa/setup-verify')
+        .send({ twoFactorToken: loginRes.body.twoFactorToken, code: validTotp });
+
+      expect(setupOkRes.status).toBe(200);
+      expect(setupOkRes.body.token).toBeTruthy();
+      expect(setupOkRes.body.twoFactorTrustToken).toBeTruthy();
+      expect(setupOkRes.body.user.twoFactorEnabled).toBe(true);
+      expect(setupOkRes.body.user.twoFactorSecret).toBeUndefined();
+
+      // Step 4: Logout, then re-login WITH 6-hour trust token -> skips 2FA prompt
+      await request(app)
+        .post('/api/auth/logout')
+        .set('Authorization', `Bearer ${setupOkRes.body.token}`);
+
+      const trustedReloginRes = await request(app)
+        .post('/api/auth/staff-login')
+        .send({
+          email: admin.email,
+          password: 'AdminPass@2026!',
+          twoFactorTrustTokens: [setupOkRes.body.twoFactorTrustToken]
+        });
+      expect(trustedReloginRes.status).toBe(200);
+      expect(trustedReloginRes.body.token).toBeTruthy();
+      expect(trustedReloginRes.body.requiresTwoFactor).toBeUndefined();
+
+      // Step 5: Login WITHOUT trust token requires 2FA verify
+      const secondLoginRes = await request(app)
+        .post('/api/auth/staff-login')
+        .send({ email: admin.email, password: 'AdminPass@2026!' });
+
+      expect(secondLoginRes.status).toBe(200);
+      expect(secondLoginRes.body.requiresTwoFactor).toBe(true);
+      expect(secondLoginRes.body.twoFactorToken).toBeTruthy();
+
+      // Step 6: Verify using valid 6-digit TOTP code
+      const verifyTotp = generateHotp(loginRes.body.setup.secret, Math.floor(Date.now() / 1000 / 30), 6);
+      const totpVerifyRes = await request(app)
+        .post('/api/auth/staff-2fa/verify')
+        .send({ twoFactorToken: secondLoginRes.body.twoFactorToken, code: verifyTotp });
+
+      expect(totpVerifyRes.status).toBe(200);
+      expect(totpVerifyRes.body.token).toBeTruthy();
+      expect(totpVerifyRes.body.twoFactorTrustToken).toBeTruthy();
+
+      // Step 7: Super Admin can reset 2FA
+      const resetRes = await request(app)
+        .post(`/api/admin/employees/${admin._id}/reset-2fa`)
+        .set('Authorization', `Bearer ${totpVerifyRes.body.token}`);
+      expect(resetRes.status).toBe(200);
+
+      const postResetLogin = await request(app)
+        .post('/api/auth/staff-login')
+        .send({ email: admin.email, password: 'AdminPass@2026!' });
+      expect(postResetLogin.status).toBe(200);
+      expect(postResetLogin.body.requiresTwoFactorSetup).toBe(true);
+    } finally {
+      process.env.ENFORCE_STAFF_2FA = prevEnforce;
+    }
+  });
+
+  it('15. /health and /api/health report MongoDB, AI/Whisper, SMTP, and request-id observability', async () => {
+    const healthRes = await request(app).get('/health');
+    expect(healthRes.status).toBe(200);
+    expect(healthRes.headers['x-request-id']).toBeTruthy();
+    expect(['healthy', 'degraded']).toContain(healthRes.body.status);
+    expect(healthRes.body.checks?.mongodb?.status).toBe('up');
+    expect(healthRes.body.checks?.aiService).toBeDefined();
+    expect(healthRes.body.checks?.aiService?.whisper).toBeDefined();
+    expect(healthRes.body.checks?.smtp).toBeDefined();
+    expect(healthRes.body.observability?.structuredLogging).toBe(true);
+
+    const apiHealthRes = await request(app).get('/api/health');
+    expect(apiHealthRes.status).toBe(200);
+    expect(apiHealthRes.body.checks?.mongodb?.status).toBe('up');
   });
 });

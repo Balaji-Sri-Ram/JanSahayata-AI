@@ -6,6 +6,7 @@ import { EmailChangeRequest } from '../models/EmailChangeRequest.js';
 import { getDepartmentById } from '../config/departments.js';
 import { sendInfoRequestEmail, sendComplaintStatusUpdateEmail } from '../services/emailService.js';
 import { aiService } from '../services/ai/aiService.js';
+import { emitComplaintEvent } from '../services/realtimeService.js';
 
 const haversineMeters = (lat1, lng1, lat2, lng2) => {
   const toRad = (deg) => (deg * Math.PI) / 180;
@@ -441,6 +442,13 @@ export const updateStaffStatus = async (req, res) => {
 
     await complaint.save();
 
+    emitComplaintEvent({
+      type: 'complaint_updated',
+      complaint,
+      title: `Status Updated: ${complaint.complaintId}`,
+      message: `Status changed to ${status} by ${officerName}.`
+    });
+
     if (complaint.citizenDetails?.email) {
       sendComplaintStatusUpdateEmail({
         recipientEmail: complaint.citizenDetails.email,
@@ -734,6 +742,13 @@ export const resolveStaffComplaint = async (req, res) => {
 
     await complaint.save();
 
+    emitComplaintEvent({
+      type: 'complaint_updated',
+      complaint,
+      title: `Case Resolved: ${complaint.complaintId}`,
+      message: `${officerDept} marked this grievance as Resolved. Please verify.`
+    });
+
     // Auto-resolve any linked duplicate child complaints
     if (Array.isArray(complaint.linkedChildIds) && complaint.linkedChildIds.length > 0) {
       const childComplaints = await Complaint.find({
@@ -950,6 +965,13 @@ export const requestMoreInfo = async (req, res) => {
     });
 
     await complaint.save();
+
+    emitComplaintEvent({
+      type: 'complaint_updated',
+      complaint,
+      title: `Information Requested: ${complaint.complaintId}`,
+      message: `${officerDept} requested additional details: ${trimmedMsg.slice(0, 90)}`
+    });
 
     if (complaint.citizenDetails?.email) {
       sendInfoRequestEmail({

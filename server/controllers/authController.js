@@ -30,3 +30,8 @@ export {
   updateCitizenProfile,
   deleteCitizenAccount
 } from './auth/profileController.js';
+
+export {
+  verifyStaffTwoFactorSetup,
+  verifyStaffTwoFactor
+} from './auth/twoFactorController.js';

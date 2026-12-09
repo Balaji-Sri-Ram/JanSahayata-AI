@@ -11,6 +11,7 @@ export default function OtpInput({
   autoFocus = false,
   disabled = false,
   isError = false,
+  errorMessage = '',
   shakeKey = 0,
   onComplete,
   className = ''
@@ -145,42 +146,49 @@ export default function OtpInput({
   };
 
   return (
-    <div
-      ref={containerRef}
-      onAnimationEnd={() => containerRef.current?.classList.remove('animate-otp-shake')}
-      className={`flex items-center justify-center gap-2 sm:gap-3 ${className}`}
-    >
-      {Array.from({ length }).map((_, index) => {
-        const val = digits[index] || '';
-        const isFilled = Boolean(val);
+    <div className="w-full">
+      <div
+        ref={containerRef}
+        onAnimationEnd={() => containerRef.current?.classList.remove('animate-otp-shake')}
+        className={`flex items-center justify-center gap-2 sm:gap-3 ${className}`}
+      >
+        {Array.from({ length }).map((_, index) => {
+          const val = digits[index] || '';
+          const isFilled = Boolean(val);
 
-        return (
-          <input
-            key={index}
-            ref={(el) => (inputRefs.current[index] = el)}
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            maxLength={1}
-            value={val}
-            disabled={disabled}
-            onChange={(e) => handleChange(index, e)}
-            onKeyDown={(e) => handleKeyDown(index, e)}
-            onPaste={handlePaste}
-            onFocus={(e) => e.target.select()}
-            className={`w-10 h-12 sm:w-12 sm:h-13 text-center text-xl sm:text-2xl font-semibold rounded-lg border transition-colors outline-none select-all ${
-              disabled
-                ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                : isError
-                ? 'bg-rose-50/60 border-red-500 text-red-700 focus:border-red-600 focus:ring-2 focus:ring-red-200'
-                : isFilled
-                ? 'bg-white border-[#0b2545] text-[#0b2545] shadow-xs'
-                : 'bg-white border-slate-300 text-slate-900 hover:border-slate-400 focus:border-[#0b2545] focus:ring-2 focus:ring-[#0b2545]/20'
-            }`}
-            aria-label={`Digit ${index + 1} of verification code`}
-          />
-        );
-      })}
+          return (
+            <input
+              key={index}
+              ref={(el) => (inputRefs.current[index] = el)}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={1}
+              value={val}
+              disabled={disabled}
+              onChange={(e) => handleChange(index, e)}
+              onKeyDown={(e) => handleKeyDown(index, e)}
+              onPaste={handlePaste}
+              onFocus={(e) => e.target.select()}
+              className={`w-10 h-12 sm:w-12 sm:h-13 text-center text-xl sm:text-2xl font-semibold rounded-lg border transition-colors outline-none select-all ${
+                disabled
+                  ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                  : isError
+                  ? 'bg-rose-50/60 border-red-500 text-red-700 focus:border-red-600 focus:ring-2 focus:ring-red-200'
+                  : isFilled
+                  ? 'bg-white border-[#0b2545] text-[#0b2545] shadow-xs'
+                  : 'bg-white border-slate-300 text-slate-900 hover:border-slate-400 focus:border-[#0b2545] focus:ring-2 focus:ring-[#0b2545]/20'
+              }`}
+              aria-label={`Digit ${index + 1} of verification code`}
+            />
+          );
+        })}
+      </div>
+      {isError && errorMessage && (
+        <p className="mt-2 text-center text-xs font-semibold text-red-600" role="alert">
+          {errorMessage}
+        </p>
+      )}
     </div>
   );
 }

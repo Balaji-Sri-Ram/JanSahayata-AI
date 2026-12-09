@@ -17,6 +17,10 @@ import aiRoutes from './routes/aiRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import staffRoutes from './routes/staffRoutes.js';
+import healthRoutes from './routes/healthRoutes.js';
+import realtimeRoutes from './routes/realtimeRoutes.js';
+import { requestLoggerMiddleware } from './utils/logger.js';
+import { captureException } from './utils/errorTracker.js';
 
 dotenv.config();
 
@@ -67,6 +71,7 @@ app.use(cors({
 if (process.env.NODE_ENV !== 'test') {
   app.use(morgan('dev'));
 }
+app.use(requestLoggerMiddleware);
 
 // Body parsers with strict 1MB limit
 app.use(express.json({ limit: '1mb' }));
@@ -74,6 +79,10 @@ app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // Prevent NoSQL operator injection ($gt, $ne, etc.)
 app.use(mongoSanitize());
+
+// Health readiness endpoints (before /api rate-limiters for /health probes)
+app.use('/health', healthRoutes);
+app.use('/api/realtime', realtimeRoutes);
 
 // General rate limit on /api
 app.use('/api', generalApiLimiter);
@@ -166,15 +175,8 @@ app.use('/api/complaints', complaintRoutes);
 app.use('/api/railway', railwayRoutes);
 app.use('/api/ai', aiRoutes);
 
-// Health check
-app.get('/api/health', (req, res) => {
-  res.status(200).json({
-    status: 'online',
-    service: 'JanSahayata Grievance Intelligence Platform Backend',
-    version: '2.0.0',
-    timestamp: new Date().toISOString()
-  });
-});
+// Health check (readiness)
+app.use('/api/health', healthRoutes);
 
 // 404 handler
 app.use((req, res) => {
@@ -183,8 +185,6 @@ app.use((req, res) => {
 
 // Central error handling middleware
 app.use((err, req, res, next) => {
-  console.error('[Server Error]', err);
-
   if (err.name === 'MulterError') {
     return res.status(400).json({
       success: false,
@@ -204,6 +204,10 @@ app.use((err, req, res, next) => {
   const statusCode = err.statusCode && err.statusCode >= 400 && err.statusCode < 500
     ? err.statusCode
     : 500;
+
+  if (statusCode >= 500) {
+    captureException(err, { req });
+  }
 
   return res.status(statusCode).json({
     success: false,

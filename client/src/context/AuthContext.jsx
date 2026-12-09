@@ -96,24 +96,98 @@ export const AuthProvider = ({ children }) => {
   };
 
   // Staff / Official Login (Employees & Super Admins)
-  const staffLogin = async (email, password) => {
-    const res = await axios.post(`${API_BASE_URL}/auth/staff-login`, { email, password });
-    if (res.data?.success) {
-      const userData = res.data.user;
-      if (userData?.role === 'SUPER_ADMIN') {
-        if (!userData.name || userData.name === 'Dr. Alok Verma, IAS') {
-          userData.name = 'Phaniswar';
-        }
-        if (!userData.employeeId) {
-          userData.employeeId = 'DIR-ADM-0001';
-        }
+  const applyAuthenticatedSession = (data) => {
+    const userData = data.user;
+    if (userData?.role === 'SUPER_ADMIN') {
+      if (!userData.name || userData.name === 'Dr. Alok Verma, IAS') {
+        userData.name = 'Phaniswar';
       }
-      setToken(res.data.token);
-      setUser(userData);
-      localStorage.setItem('jansahayata_token', res.data.token);
-      return res.data;
+      if (!userData.employeeId) {
+        userData.employeeId = 'DIR-ADM-0001';
+      }
+    }
+    setToken(data.token);
+    setUser(userData);
+    localStorage.setItem('jansahayata_token', data.token);
+    return data;
+  };
+
+  const TRUST_STORAGE_KEY = 'jansahayata_2fa_trust_tokens';
+
+  const getStoredTwoFactorTrustTokens = () => {
+    try {
+      const raw = localStorage.getItem(TRUST_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((t) => typeof t === 'string' && t.trim()) : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const saveTwoFactorTrustToken = (trustToken, userId) => {
+    if (!trustToken) return;
+    try {
+      const existing = getStoredTwoFactorTrustTokens();
+      const filtered = existing.filter((t) => {
+        if (t === trustToken) return false;
+        try {
+          const payload = JSON.parse(atob(t.split('.')[1]));
+          if (payload?.exp && payload.exp * 1000 < Date.now()) return false;
+          if (userId && payload?.userId && String(payload.userId) === String(userId)) return false;
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      const updated = [trustToken, ...filtered].slice(0, 10);
+      localStorage.setItem(TRUST_STORAGE_KEY, JSON.stringify(updated));
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const staffLogin = async (email, password) => {
+    const twoFactorTrustTokens = getStoredTwoFactorTrustTokens();
+    const res = await axios.post(`${API_BASE_URL}/auth/staff-login`, {
+      email,
+      password,
+      ...(twoFactorTrustTokens.length > 0 ? { twoFactorTrustTokens } : {})
+    });
+    if (res.data?.success) {
+      if (res.data.requiresTwoFactorSetup || res.data.requiresTwoFactor) {
+        return res.data;
+      }
+      return applyAuthenticatedSession(res.data);
     }
     throw new Error(res.data?.message || 'Staff authentication failed');
+  };
+
+  const verifyStaffTwoFactorSetup = async (twoFactorToken, code) => {
+    const res = await axios.post(`${API_BASE_URL}/auth/staff-2fa/setup-verify`, {
+      twoFactorToken,
+      code
+    });
+    if (res.data?.success && res.data.token) {
+      if (res.data.twoFactorTrustToken) {
+        saveTwoFactorTrustToken(res.data.twoFactorTrustToken, res.data.user?._id);
+      }
+      return applyAuthenticatedSession(res.data);
+    }
+    throw new Error(res.data?.message || 'Two-factor setup verification failed');
+  };
+
+  const verifyStaffTwoFactor = async (twoFactorToken, code) => {
+    const res = await axios.post(`${API_BASE_URL}/auth/staff-2fa/verify`, {
+      twoFactorToken,
+      code
+    });
+    if (res.data?.success && res.data.token) {
+      if (res.data.twoFactorTrustToken) {
+        saveTwoFactorTrustToken(res.data.twoFactorTrustToken, res.data.user?._id);
+      }
+      return applyAuthenticatedSession(res.data);
+    }
+    throw new Error(res.data?.message || 'Two-factor verification failed');
   };
 
   // Citizen Registration
@@ -186,6 +260,8 @@ export const AuthProvider = ({ children }) => {
     isCitizen,
     login,
     staffLogin,
+    verifyStaffTwoFactorSetup,
+    verifyStaffTwoFactor,
     register,
     logout,
     updateUser,

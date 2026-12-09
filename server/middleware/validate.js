@@ -95,7 +95,14 @@ export const registerVerifyOtpSchema = z.object({
 
 export const loginSchema = z.object({
   email: z.string().trim().min(1, 'Email or phone is required.').max(254),
-  password: z.string().min(1, 'Password is required.').max(200)
+  password: z.string().min(1, 'Password is required.').max(200),
+  twoFactorTrustToken: z.string().max(2048).optional(),
+  twoFactorTrustTokens: z.array(z.string().max(2048)).max(10).optional()
+});
+
+export const twoFactorVerifySchema = z.object({
+  twoFactorToken: z.string().trim().min(10, 'Two-factor session token is required.').max(2048),
+  code: z.string().trim().regex(OTP_REGEX, 'Authenticator code must be a 6-digit number.')
 });
 
 export const firstTimeResetSchema = z.object({

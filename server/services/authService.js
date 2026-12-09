@@ -44,6 +44,10 @@ export const sanitizeUserObj = (userDoc) => {
   delete userObj.newEmailOtp;
   delete userObj.newEmailOtpExpires;
   delete userObj.newEmailOtpAttempts;
+  delete userObj.twoFactorSecret;
+  delete userObj.twoFactorPendingSecret;
+  delete userObj.twoFactorBackupCodes;
+  delete userObj.twoFactorFailedAttempts;
   return userObj;
 };
 
@@ -58,5 +62,30 @@ export const generateToken = (user) => {
     },
     JWT_SECRET,
     { expiresIn: JWT_EXPIRES_IN }
+  );
+};
+
+export const generateTwoFactorToken = (user, purpose = '2fa_verify') => {
+  return jwt.sign(
+    {
+      userId: user._id,
+      role: user.role,
+      purpose,
+      tokenVersion: user.tokenVersion ?? 0
+    },
+    JWT_SECRET,
+    { expiresIn: purpose === '2fa_setup' ? '10m' : '5m' }
+  );
+};
+
+export const generateTwoFactorTrustToken = (user) => {
+  return jwt.sign(
+    {
+      userId: String(user._id),
+      role: user.role,
+      purpose: '2fa_trusted_device'
+    },
+    JWT_SECRET,
+    { expiresIn: '6h' }
   );
 };

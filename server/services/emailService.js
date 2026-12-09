@@ -2003,5 +2003,117 @@ export const sendComplaintStatusUpdateEmail = async ({
   }
 };
 
+/**
+ * Send Official Report Dispatch Email with single or multiple file attachments
+ */
+export const sendReportDispatchEmail = async ({
+  recipientEmail,
+  senderName = 'Official',
+  senderRole = 'ADMIN',
+  subject = '',
+  reportTitle = 'JanSahayata Report',
+  periodLabel = 'All Time',
+  recordCount = 0,
+  note = '',
+  summaryRows = [],
+  csvContent = '',
+  csvFilename = 'jansahayata-report.csv',
+  attachments = []
+}) => {
+  try {
+    const transporter = createTransporter();
+    const sender = getSenderAddress();
+
+    const esc = (v) =>
+      String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    const finalAttachments = Array.isArray(attachments) && attachments.length > 0
+      ? attachments
+          .filter((a) => a && a.filename && typeof a.content === 'string')
+          .map((a) => ({
+            filename: String(a.filename).replace(/[^a-zA-Z0-9._-]/g, '_'),
+            content: a.content,
+            contentType: a.contentType || 'text/csv; charset=utf-8'
+          }))
+      : csvContent
+      ? [{ filename: csvFilename, content: csvContent, contentType: 'text/csv; charset=utf-8' }]
+      : [];
+
+    const timestampLabel = new Date().toLocaleString('en-IN', {
+      dateStyle: 'medium',
+      timeStyle: 'short'
+    });
+
+    const finalSubject = subject && subject.trim()
+      ? subject.trim()
+      : `[JanSahayata Report] ${reportTitle} (${periodLabel}) — ${timestampLabel}`;
+
+    const summaryHtml = Array.isArray(summaryRows) && summaryRows.length > 0
+      ? `<table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:12px;">
+          ${summaryRows.map((r) => `
+            <tr>
+              <td style="padding:7px 10px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-weight:700;">${esc(r.label)}</td>
+              <td style="padding:7px 10px;border:1px solid #e2e8f0;color:#0b2545;font-weight:800;">${esc(r.value)}</td>
+            </tr>`).join('')}
+        </table>`
+      : '';
+
+    const filesListHtml = finalAttachments.length > 0
+      ? `<div style="margin-top:14px;padding:10px 14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;font-size:12px;color:#065f46;">
+          <strong>Attached Files (${finalAttachments.length}):</strong>
+          <ul style="margin:6px 0 0;padding-left:18px;">
+            ${finalAttachments.map((a) => `<li><code>${esc(a.filename)}</code></li>`).join('')}
+          </ul>
+        </div>`
+      : '';
+
+    const htmlContent = `
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>${esc(finalSubject)}</title></head>
+<body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background:#f1f5f9;padding:20px;color:#0f172a;">
+  <div style="max-width:600px;margin:0 auto;background:#fff;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;">
+    <div style="height:4px;background:linear-gradient(90deg,#ff671f 0%,#ffffff 50%,#046a38 100%);"></div>
+    <div style="background:#0b2545;color:#fff;padding:20px 24px;">
+      <div style="font-size:11px;color:#f59e0b;font-weight:700;text-transform:uppercase;">JanSahayata • Official Report Dispatch</div>
+      <h1 style="margin:6px 0 0;font-size:18px;">${esc(reportTitle)}</h1>
+      <div style="font-size:11px;color:#cbd5e1;margin-top:4px;">Period: ${esc(periodLabel)} • Records: ${esc(recordCount)} • Dispatched: ${esc(timestampLabel)}</div>
+    </div>
+    <div style="padding:24px;line-height:1.6;font-size:13px;color:#334155;">
+      <p style="margin-top:0;">Dispatched by <strong>${esc(senderName)}</strong> (${esc(senderRole)}).</p>
+      ${note ? `<div style="background:#f8fafc;border-left:3px solid #0b2545;padding:10px 14px;border-radius:0 6px 6px 0;margin:14px 0;color:#1e293b;white-space:pre-line;">${esc(note)}</div>` : ''}
+      ${summaryHtml}
+      ${filesListHtml}
+    </div>
+  </div>
+</body>
+</html>`.trim();
+
+    const mailOptions = {
+      from: sender,
+      to: recipientEmail,
+      subject: finalSubject,
+      text: `${reportTitle}\nPeriod: ${periodLabel}\nDispatched: ${timestampLabel}\nRecords: ${recordCount}\nDispatched by: ${senderName}\n${note ? `\nMessage:\n${note}\n` : ''}`,
+      html: htmlContent,
+      ...(finalAttachments.length > 0 ? { attachments: finalAttachments } : {})
+    };
+
+    const hasGmailConfig = Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
+    if (hasGmailConfig) {
+      const info = await transporter.sendMail(mailOptions);
+      return { success: true, mode: 'live_gmail', messageId: info.messageId };
+    }
+
+    console.log(`[EmailService - DEV PREVIEW (REPORT)] To: ${recipientEmail} | Subject: ${finalSubject} | Attachments: ${finalAttachments.length}`);
+    return { success: true, mode: 'preview_mode' };
+  } catch (error) {
+    console.error('[sendReportDispatchEmail Error]', error.message);
+    return { success: false, error: error.message };
+  }
+};
+
 
 
