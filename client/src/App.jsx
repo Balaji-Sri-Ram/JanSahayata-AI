@@ -62,6 +62,45 @@ function NotFound() {
   );
 }
 
+class AppErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(error) {
+    console.error('[AppErrorBoundary] Uncaught render error:', error);
+    const prebootEl = document.getElementById('preboot-ashoka-loader');
+    if (prebootEl && prebootEl.parentNode) {
+      prebootEl.parentNode.removeChild(prebootEl);
+    }
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-slate-100 p-6 text-center">
+          <div className="bg-white border border-slate-200 rounded-xl shadow-md p-6 max-w-md space-y-3">
+            <h2 className="text-lg font-bold text-[#0b2545]">Something went wrong</h2>
+            <p className="text-xs text-slate-600">
+              An unexpected display error occurred. Please reload the page to continue.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="px-4 py-2 rounded-lg bg-[#0b2545] text-white text-xs font-semibold cursor-pointer"
+            >
+              Reload Portal
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   const { user, loading, isSuperAdmin, isEmployee, isCitizen } = useAuth();
   const { currentLang, reapplyTranslation } = useLanguage();
@@ -115,7 +154,21 @@ export default function App() {
     const timerId = window.setTimeout(() => {
       setMinAnimationDone(true);
     }, remaining);
-    return () => window.clearTimeout(timerId);
+
+    // Hard fail-safe: never allow the boot loader to remain stuck past 5s
+    const failsafeId = window.setTimeout(() => {
+      const prebootEl = document.getElementById('preboot-ashoka-loader');
+      if (prebootEl && prebootEl.parentNode) {
+        prebootEl.parentNode.removeChild(prebootEl);
+      }
+      setMinAnimationDone(true);
+      setShowInitialLoader(false);
+    }, 5000);
+
+    return () => {
+      window.clearTimeout(timerId);
+      window.clearTimeout(failsafeId);
+    };
   }, []);
 
   useEffect(() => {
@@ -141,7 +194,8 @@ export default function App() {
   }
 
   return (
-    <div key={`app-${currentLang}`} className={`min-h-screen flex flex-col font-sans ${isPolicyDocPage ? 'bg-slate-900 text-white overflow-hidden' : 'bg-slate-100 text-slate-900'}`}>
+    <AppErrorBoundary>
+      <div key={`app-${currentLang}`} className={`min-h-screen flex flex-col font-sans ${isPolicyDocPage ? 'bg-slate-900 text-white overflow-hidden' : 'bg-slate-100 text-slate-900'}`}>
       <ScrollRestoration />
       {user?.mustResetPassword && <FirstTimePasswordResetModal />}
       {!isPolicyDocPage && <Header key={`header-${currentLang}`} />}
@@ -310,6 +364,7 @@ export default function App() {
         ))}
       {!isPolicyDocPage && !showInitialLoader && <SevaAssistant />}
       {!isPolicyDocPage && !showInitialLoader && <ScrollToTop />}
-    </div>
+      </div>
+    </AppErrorBoundary>
   );
 }
