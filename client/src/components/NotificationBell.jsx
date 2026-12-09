@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -33,42 +33,17 @@ const TYPE_STYLE = {
 };
 
 export default function NotificationBell() {
-  const { user, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [readIds, setReadIds] = useState(() => new Set());
-  const [legacySeenAt, setLegacySeenAt] = useState(0);
-  const [clearedAt, setClearedAt] = useState(0);
 
   const wrapRef = useRef(null);
   const listContainerRef = useRef(null);
   const rowRefs = useRef(new Map());
   const pendingReadTimersRef = useRef(new Map());
-
-  const userKey = user?._id || user?.id || user?.email || 'user';
-  const legacySeenKey = `jansahayata_notif_seen_${userKey}`;
-  const readIdsKey = `jansahayata_notif_read_ids_${userKey}`;
-  const clearedAtKey = `jansahayata_notif_cleared_${userKey}`;
-
-  useEffect(() => {
-    try {
-      const savedSeen = Number(localStorage.getItem(legacySeenKey) || '0');
-      setLegacySeenAt(Number.isFinite(savedSeen) ? savedSeen : 0);
-
-      const savedCleared = Number(localStorage.getItem(clearedAtKey) || '0');
-      setClearedAt(Number.isFinite(savedCleared) ? savedCleared : 0);
-
-      const rawIds = localStorage.getItem(readIdsKey);
-      const parsedIds = rawIds ? JSON.parse(rawIds) : [];
-      setReadIds(new Set(Array.isArray(parsedIds) ? parsedIds : []));
-    } catch {
-      setLegacySeenAt(0);
-      setClearedAt(0);
-      setReadIds(new Set());
-    }
-  }, [legacySeenKey, readIdsKey, clearedAtKey]);
+  const syncedReadIdsRef = useRef(new Set());
 
   const fetchNotifications = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -76,7 +51,13 @@ export default function NotificationBell() {
       setLoading(true);
       const res = await citizenApi.getNotifications();
       if (res.data?.success) {
-        setItems(res.data.data || []);
+        const incoming = Array.isArray(res.data.data) ? res.data.data : [];
+        setItems(
+          incoming.map((n) => ({
+            ...n,
+            isRead: Boolean(n.isRead || syncedReadIdsRef.current.has(n.id))
+          }))
+        );
       }
     } catch {
       // Silent fallback
@@ -88,11 +69,17 @@ export default function NotificationBell() {
   useEffect(() => {
     if (!isAuthenticated) {
       setItems([]);
+      syncedReadIdsRef.current.clear();
       return undefined;
     }
     fetchNotifications();
-    const id = setInterval(fetchNotifications, 60000);
-    return () => clearInterval(id);
+    const id = setInterval(fetchNotifications, 15000);
+    const onFocus = () => fetchNotifications();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('focus', onFocus);
+    };
   }, [isAuthenticated, fetchNotifications]);
 
   useEffect(() => {
@@ -111,111 +98,116 @@ export default function NotificationBell() {
     };
   }, [open]);
 
-  const visibleItems = useMemo(
-    () => items.filter((n) => new Date(n.timestamp).getTime() > clearedAt),
-    [items, clearedAt]
-  );
+  const markIdsAsRead = useCallback((idsToMark) => {
+    const freshIds = (idsToMark || []).filter(
+      (id) => id && !syncedReadIdsRef.current.has(id)
+    );
+    if (freshIds.length === 0) return;
 
-  const isNotificationRead = useCallback(
-    (n) => {
-      if (!n) return true;
-      if (readIds.has(n.id)) return true;
-      const ts = new Date(n.timestamp).getTime();
-      return legacySeenAt > 0 && ts <= legacySeenAt;
-    },
-    [readIds, legacySeenAt]
-  );
+    freshIds.forEach((id) => syncedReadIdsRef.current.add(id));
 
-  const markIdsAsRead = useCallback(
-    (idsToMark) => {
-      if (!idsToMark || idsToMark.length === 0) return;
-      setReadIds((prev) => {
-        let changed = false;
-        const next = new Set(prev);
-        idsToMark.forEach((id) => {
-          if (id && !next.has(id)) {
-            next.add(id);
-            changed = true;
-          }
-        });
-        if (!changed) return prev;
-        try {
-          // Keep latest 300 IDs bounded in localStorage
-          const arr = Array.from(next).slice(-300);
-          localStorage.setItem(readIdsKey, JSON.stringify(arr));
-        } catch {}
-        return next;
-      });
+    setItems((prev) =>
+      prev.map((item) =>
+        freshIds.includes(item.id) ? { ...item, isRead: true } : item
+      )
+    );
+
+    citizenApi.markNotificationsRead(freshIds).catch(() => {
+      // Keep optimistic state; next sync will retry if needed
+    });
+  }, []);
+
+  const scheduleRead = useCallback(
+    (notifId) => {
+      const timersMap = pendingReadTimersRef.current;
+      if (!notifId || syncedReadIdsRef.current.has(notifId) || timersMap.has(notifId)) {
+        return;
+      }
+      const tid = window.setTimeout(() => {
+        timersMap.delete(notifId);
+        markIdsAsRead([notifId]);
+      }, 320);
+      timersMap.set(notifId, tid);
     },
-    [readIdsKey]
+    [markIdsAsRead]
   );
 
   // Automatically mark visible notifications as read on open and as the user scrolls down
   useEffect(() => {
     const timersMap = pendingReadTimersRef.current;
-    if (!open || !listContainerRef.current || visibleItems.length === 0) {
+    const container = listContainerRef.current;
+    if (!open || !container || items.length === 0) {
       return undefined;
     }
 
-    if (typeof IntersectionObserver === 'undefined') {
-      markIdsAsRead(visibleItems.map((n) => n.id));
-      return undefined;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          const notifId = entry.target.getAttribute('data-notif-id');
-          if (!notifId) return;
-
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
-            if (!timersMap.has(notifId)) {
-              const tid = window.setTimeout(() => {
-                timersMap.delete(notifId);
-                markIdsAsRead([notifId]);
-              }, 350);
-              timersMap.set(notifId, tid);
-            }
-          } else if (timersMap.has(notifId)) {
-            window.clearTimeout(timersMap.get(notifId));
-            timersMap.delete(notifId);
-          }
-        });
-      },
-      {
-        root: listContainerRef.current,
-        threshold: 0.5
-      }
-    );
-
-    visibleItems.forEach((n) => {
-      if (!isNotificationRead(n)) {
+    const checkVisibleBounds = () => {
+      const cRect = container.getBoundingClientRect();
+      items.forEach((n) => {
+        if (n.isRead || syncedReadIdsRef.current.has(n.id)) return;
         const el = rowRefs.current.get(n.id);
-        if (el) observer.observe(el);
-      }
-    });
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        const visibleHeight = Math.min(r.bottom, cRect.bottom) - Math.max(r.top, cRect.top);
+        if (visibleHeight >= Math.min(r.height * 0.5, 24)) {
+          scheduleRead(n.id);
+        } else if (timersMap.has(n.id)) {
+          window.clearTimeout(timersMap.get(n.id));
+          timersMap.delete(n.id);
+        }
+      });
+    };
+
+    let observer = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            const notifId = entry.target.getAttribute('data-notif-id');
+            if (!notifId) return;
+            if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
+              scheduleRead(notifId);
+            } else if (timersMap.has(notifId)) {
+              window.clearTimeout(timersMap.get(notifId));
+              timersMap.delete(notifId);
+            }
+          });
+        },
+        { root: container, threshold: 0.5 }
+      );
+
+      items.forEach((n) => {
+        if (!n.isRead && !syncedReadIdsRef.current.has(n.id)) {
+          const el = rowRefs.current.get(n.id);
+          if (el) observer.observe(el);
+        }
+      });
+    }
+
+    // Immediate bounds check + scroll listener ensures fast/slow scrolling always marks visible rows
+    const rafId = window.requestAnimationFrame(checkVisibleBounds);
+    container.addEventListener('scroll', checkVisibleBounds, { passive: true });
 
     return () => {
-      observer.disconnect();
+      window.cancelAnimationFrame(rafId);
+      container.removeEventListener('scroll', checkVisibleBounds);
+      if (observer) observer.disconnect();
       timersMap.forEach((tid) => window.clearTimeout(tid));
       timersMap.clear();
     };
-  }, [open, visibleItems, isNotificationRead, markIdsAsRead]);
+  }, [open, items, scheduleRead]);
 
   if (!isAuthenticated) return null;
 
-  const unreadCount = visibleItems.filter((n) => !isNotificationRead(n)).length;
+  const unreadCount = items.filter((n) => !n.isRead).length;
 
-  const handleClearAll = () => {
-    const maxItemTs = visibleItems.reduce(
-      (max, n) => Math.max(max, new Date(n.timestamp).getTime() || 0),
-      0
-    );
-    const nextClearedAt = Math.max(Date.now(), maxItemTs);
-    setClearedAt(nextClearedAt);
+  const handleClearAll = async () => {
+    setItems([]);
+    syncedReadIdsRef.current.clear();
     try {
-      localStorage.setItem(clearedAtKey, String(nextClearedAt));
-    } catch {}
+      await citizenApi.clearNotifications();
+    } catch {
+      fetchNotifications();
+    }
   };
 
   return (
@@ -254,7 +246,7 @@ export default function NotificationBell() {
                 </span>
               )}
             </div>
-            {visibleItems.length > 0 && (
+            {items.length > 0 && (
               <button
                 type="button"
                 onClick={handleClearAll}
@@ -270,15 +262,15 @@ export default function NotificationBell() {
             ref={listContainerRef}
             className="max-h-80 overflow-y-auto divide-y divide-slate-100"
           >
-            {loading && visibleItems.length === 0 ? (
+            {loading && items.length === 0 ? (
               <div className="py-8 text-center text-xs text-slate-500">Loading alerts...</div>
-            ) : visibleItems.length === 0 ? (
+            ) : items.length === 0 ? (
               <div className="py-8 text-center text-xs text-slate-500">
                 You&apos;re all caught up. No recent alerts.
               </div>
             ) : (
-              visibleItems.map((n) => {
-                const isUnread = !isNotificationRead(n);
+              items.map((n) => {
+                const isUnread = !n.isRead;
                 const style = TYPE_STYLE[n.type] || TYPE_STYLE.update;
                 const Icon = style.Icon;
                 return (

@@ -1,4 +1,5 @@
 import { Complaint } from "../../models/Complaint.js";
+import { User } from "../../models/User.js";
 import { aiService } from "../../services/ai/aiService.js";
 import { getDepartmentById } from "../../config/departments.js";
 import { AuditLog } from "../../models/AuditLog.js";
@@ -1175,15 +1176,91 @@ export const getNotifications = async (req, res) => {
       }
     }
 
+    const userRecord = await User.findById(user._id)
+      .select('readNotificationIds notificationsClearedAt')
+      .lean();
+    const readSet = new Set(userRecord?.readNotificationIds || []);
+    const clearedAtMs = userRecord?.notificationsClearedAt
+      ? new Date(userRecord.notificationsClearedAt).getTime()
+      : 0;
+
     notifications.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+    const finalNotifications = notifications
+      .filter((n) => !clearedAtMs || new Date(n.timestamp).getTime() > clearedAtMs)
+      .slice(0, 15)
+      .map((n) => ({
+        ...n,
+        isRead: readSet.has(n.id)
+      }));
+
+    const unreadCount = finalNotifications.filter((n) => !n.isRead).length;
 
     return res.status(200).json({
       success: true,
-      data: notifications.slice(0, 15)
+      data: finalNotifications,
+      unreadCount
     });
   } catch (error) {
     console.error('[getNotifications Error]', error);
     return res.status(500).json({ success: false, message: 'Something went wrong. Please try again.' });
+  }
+};
+
+// POST /api/complaints/notifications/read
+export const markNotificationsRead = async (req, res) => {
+  try {
+    const user = req.user;
+    if (!user) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
+
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const cleanIds = rawIds
+      .filter((id) => typeof id === 'string' && id.trim().length > 0 && id.length <= 200)
+      .map((id) => id.trim())
+      .slice(0, 50);
+
+    if (cleanIds.length === 0) {
+      return res.status(200).json({ success: true });
+    }
+
+    const updated = await User.findByIdAndUpdate(
+      user._id,
+      { $addToSet: { readNotificationIds: { $each: cleanIds } } },
+      { new: true, select: 'readNotificationIds' }
+    );
+
+    if (updated && updated.readNotificationIds.length > 300) {
+      updated.readNotificationIds = updated.readNotificationIds.slice(-300);
+      await updated.save();
+    }
+
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    console.error('[markNotificationsRead Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to mark notifications as read.' });
+  }
+};
+
+// POST /api/complaints/notifications/clear
+export const clearNotifications = async (req, res) => {
+  try {
+    const user = req.user;
+    if (!user) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
+
+    const clearedAt = new Date();
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { notificationsClearedAt: clearedAt } }
+    );
+
+    return res.status(200).json({ success: true, clearedAt });
+  } catch (error) {
+    console.error('[clearNotifications Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to clear notifications.' });
   }
 };
 

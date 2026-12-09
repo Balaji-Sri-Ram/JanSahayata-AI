@@ -102,6 +102,12 @@ export const citizenApi = {
   getNotifications: () => {
     return api.get('/complaints/notifications');
   },
+  markNotificationsRead: (ids) => {
+    return api.post('/complaints/notifications/read', { ids });
+  },
+  clearNotifications: () => {
+    return api.post('/complaints/notifications/clear');
+  },
   getComplaintDetails: (id) => {
     return api.get(`/complaints/${id}`);
   },

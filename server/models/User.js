@@ -127,6 +127,15 @@ const UserSchema = new mongoose.Schema({
   newEmailOtpAttempts: {
     type: Number,
     default: 0
+  },
+  // Production In-App Notification Read & Clear State
+  readNotificationIds: {
+    type: [String],
+    default: []
+  },
+  notificationsClearedAt: {
+    type: Date,
+    default: null
   }
 }, {
   timestamps: true

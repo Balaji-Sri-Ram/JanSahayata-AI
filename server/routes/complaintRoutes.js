@@ -13,7 +13,9 @@ import {
   escalateComplaintByCitizen,
   getNearbyComplaints,
   supportComplaint,
-  getNotifications
+  getNotifications,
+  markNotificationsRead,
+  clearNotifications
 } from '../controllers/complaintController.js';
 import { complaintUpload, validateUploadedFiles } from '../middleware/upload.js';
 import { authenticateUser, optionalAuth } from '../middleware/auth.js';
@@ -37,6 +39,8 @@ const router = express.Router();
 router.get('/track/:id', validateParams(complaintIdParamSchema), trackComplaintPublic);
 router.get('/nearby', optionalAuth, getNearbyComplaints);
 router.get('/notifications', authenticateUser, getNotifications);
+router.post('/notifications/read', authenticateUser, markNotificationsRead);
+router.post('/notifications/clear', authenticateUser, clearNotifications);
 
 // Public emergency complaint filing (optionalAuth; ignores spoofed citizenId)
 router.post('/', optionalAuth, complaintCreateLimiter, complaintUpload, validateUploadedFiles, validateBody(createComplaintSchema), createComplaint);

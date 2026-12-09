@@ -11,7 +11,9 @@ export {
   escalateComplaintByCitizen,
   getNearbyComplaints,
   supportComplaint,
-  getNotifications
+  getNotifications,
+  markNotificationsRead,
+  clearNotifications
 } from './complaints/citizenComplaintController.js';
 
 export {
