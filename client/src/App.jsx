@@ -131,6 +131,9 @@ export default function App() {
   const searchParams = new URLSearchParams(location.search);
   const tabParam = searchParams.get('tab');
   const isPolicyDocPage = location.pathname === '/help' && Boolean(tabParam) && tabParam !== 'help';
+  const isStaffLoginPage =
+    location.pathname === '/staff/login' || location.pathname === '/staff-login';
+  const hideSevaAssistant = isPolicyDocPage || isEmployee || isSuperAdmin || isStaffLoginPage;
   const hideFooterRoutes = [
     '/login',
     '/register',
@@ -367,7 +370,7 @@ export default function App() {
         ) : (
           <Footer key={`footer-${currentLang}`} />
         ))}
-      {!isPolicyDocPage && !showInitialLoader && <SevaAssistant />}
+      {!hideSevaAssistant && !showInitialLoader && <SevaAssistant />}
       {!isPolicyDocPage && !showInitialLoader && <ScrollToTop />}
       </div>
     </AppErrorBoundary>

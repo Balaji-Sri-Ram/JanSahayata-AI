@@ -44,7 +44,7 @@ const INITIAL_HISTORY = [
 const BTN_SIZE = 56;
 const EDGE_PAD = 16;
 const SIDE_MARGIN = 24;
-const PEEK_INTERVAL_MS = 20 * 1000;
+const PEEK_DELAYS_MS = [10 * 1000, 20 * 1000, 40 * 1000, 20 * 1000];
 const PEEK_DURATION_MS = 7500;
 const POS_STORAGE_KEY = 'seva_assistant_pos_v1';
 
@@ -104,6 +104,7 @@ export default function SevaAssistant() {
   const thinkingTimerRef = useRef(null);
   const dragStateRef = useRef(null);
   const suppressClickRef = useRef(false);
+  const peekStepRef = useRef(0);
 
   // Track viewport resize to keep dragged button & smart panel inside screen
   useEffect(() => {
@@ -164,24 +165,37 @@ export default function SevaAssistant() {
     };
   }, []);
 
-  // Every 20 seconds, if chat is closed, have the 3D boy peek from behind the circle
+  // Dynamic robot peek cycle: 10s -> 20s -> 40s -> 20s -> 10s (repeats) while chat is closed
   useEffect(() => {
     if (isOpen || isDragging) {
       setShowBoyPeek(false);
       return undefined;
     }
 
+    let showId = null;
     let hideId = null;
-    const intervalId = window.setInterval(() => {
-      setShowBoyPeek(true);
-      if (hideId) window.clearTimeout(hideId);
-      hideId = window.setTimeout(() => {
-        setShowBoyPeek(false);
-      }, PEEK_DURATION_MS);
-    }, PEEK_INTERVAL_MS);
+    let cancelled = false;
+
+    const scheduleNextPeek = () => {
+      if (cancelled) return;
+      const delay = PEEK_DELAYS_MS[peekStepRef.current % PEEK_DELAYS_MS.length];
+      showId = window.setTimeout(() => {
+        if (cancelled) return;
+        peekStepRef.current = (peekStepRef.current + 1) % PEEK_DELAYS_MS.length;
+        setShowBoyPeek(true);
+        hideId = window.setTimeout(() => {
+          if (cancelled) return;
+          setShowBoyPeek(false);
+          scheduleNextPeek();
+        }, PEEK_DURATION_MS);
+      }, delay);
+    };
+
+    scheduleNextPeek();
 
     return () => {
-      window.clearInterval(intervalId);
+      cancelled = true;
+      if (showId) window.clearTimeout(showId);
       if (hideId) window.clearTimeout(hideId);
     };
   }, [isOpen, isDragging]);
@@ -806,8 +820,7 @@ export default function SevaAssistant() {
                     isOnLeftHalf ? 'left-full ml-2.5' : 'right-full mr-2.5'
                   } top-1 bg-white text-[#0b2545] border border-slate-200 rounded-xl px-3 py-2 shadow-xl whitespace-nowrap flex items-center gap-2 cursor-pointer hover:bg-slate-50 transition-colors`}
                 >
-                  <span className="w-2 h-2 rounded-full bg-[#046a38] animate-pulse shrink-0" />
-                  <span className="text-xs font-semibold">I&apos;m here to help you!</span>
+                  <span className="text-xs font-semibold">I&apos;m Seva. I&apos;m here to help with your queries</span>
                   <button
                     type="button"
                     aria-label="Dismiss helper message"
@@ -950,21 +963,42 @@ export default function SevaAssistant() {
           }`}
         >
           {isOpen ? (
-            <X className="w-5 h-5 text-white pointer-events-none" />
+            <X className="w-5 h-5 text-white pointer-events-none transition-transform duration-200" />
+          ) : showBoyPeek ? (
+            <MessagesSquare className="w-5 h-5 text-white transition-transform duration-200 pointer-events-none" />
           ) : (
-            <MessagesSquare className="w-5 h-5 text-white transition-transform duration-200 group-hover:scale-105 pointer-events-none" />
-          )}
-
-          {/* Desktop Hover Tooltip (flips side automatically based on screen half) */}
-          {!isOpen && !isDragging && !showBoyPeek && (
-            <span
-              className={`absolute ${
-                isOnLeftHalf ? 'left-full ml-3.5' : 'right-full mr-3.5'
-              } px-2.5 py-1 bg-[#0b2545] text-white text-xs font-semibold rounded-md whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none shadow-xl border border-slate-800 hidden sm:flex items-center gap-1.5`}
+            <svg
+              viewBox="0 0 36 36"
+              className="w-8 h-8 transition-transform duration-200 group-hover:scale-105 pointer-events-none"
+              aria-hidden="true"
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-[#ff671f]" />
-              <span>Seva</span>
-            </span>
+              {/* Antenna */}
+              <line x1="18" y1="6.5" x2="18" y2="10.5" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+              <circle cx="18" cy="5.5" r="2" fill="#ffffff" />
+
+              {/* Side Ear-Pods */}
+              <rect x="3.5" y="16" width="3.5" height="8.5" rx="1.75" fill="#ffffff" />
+              <rect x="29" y="16" width="3.5" height="8.5" rx="1.75" fill="#ffffff" />
+
+              {/* Rounded Bot Head */}
+              <rect x="6" y="10.5" width="24" height="19.5" rx="9" fill="#ffffff" />
+
+              {/* Navy Visor */}
+              <rect x="9.2" y="14" width="17.6" height="12.5" rx="5.5" fill="#0b2545" />
+
+              {/* Eyes */}
+              <circle cx="14.2" cy="19.3" r="1.9" fill="#ffffff" />
+              <circle cx="21.8" cy="19.3" r="1.9" fill="#ffffff" />
+
+              {/* Subtle Little Smile */}
+              <path
+                d="M16 23.2 Q18 24.5 20 23.2"
+                stroke="#ffffff"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                fill="none"
+              />
+            </svg>
           )}
         </button>
       </div>
