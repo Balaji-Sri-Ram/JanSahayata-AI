@@ -43,6 +43,7 @@ const INITIAL_HISTORY = [
 
 const BTN_SIZE = 56;
 const EDGE_PAD = 16;
+const SIDE_MARGIN = 24;
 const POS_STORAGE_KEY = 'seva_assistant_pos_v1';
 
 function clampPosition(x, y, vw, vh) {
@@ -54,13 +55,23 @@ function clampPosition(x, y, vw, vh) {
   };
 }
 
+function snapToNearestEdge(x, y, vw, vh) {
+  const clamped = clampPosition(x, y, vw, vh);
+  const centerX = clamped.x + BTN_SIZE / 2;
+  const snappedX =
+    centerX < vw / 2
+      ? Math.min(SIDE_MARGIN, Math.max(EDGE_PAD, vw - BTN_SIZE - EDGE_PAD))
+      : Math.max(EDGE_PAD, vw - SIDE_MARGIN - BTN_SIZE);
+  return { x: snappedX, y: clamped.y };
+}
+
 function loadSavedPosition() {
   try {
     const raw = window.localStorage.getItem(POS_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (typeof parsed?.x === 'number' && typeof parsed?.y === 'number') {
-      return clampPosition(parsed.x, parsed.y, window.innerWidth, window.innerHeight);
+      return snapToNearestEdge(parsed.x, parsed.y, window.innerWidth, window.innerHeight);
     }
   } catch {
     // ignore storage errors
@@ -97,7 +108,7 @@ export default function SevaAssistant() {
       const w = window.innerWidth;
       const h = window.innerHeight;
       setViewport({ w, h });
-      setCustomPos((prev) => (prev ? clampPosition(prev.x, prev.y, w, h) : null));
+      setCustomPos((prev) => (prev ? snapToNearestEdge(prev.x, prev.y, w, h) : null));
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
@@ -397,9 +408,11 @@ export default function SevaAssistant() {
     }
     if (drag.moved) {
       suppressClickRef.current = true;
+      const snappedPos = snapToNearestEdge(drag.lastPos.x, drag.lastPos.y, viewport.w, viewport.h);
       setIsDragging(false);
+      setCustomPos(snappedPos);
       try {
-        window.localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(drag.lastPos));
+        window.localStorage.setItem(POS_STORAGE_KEY, JSON.stringify(snappedPos));
       } catch {
         // ignore storage errors
       }
