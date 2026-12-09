@@ -830,7 +830,7 @@ export default function SevaAssistant() {
                   />
                 </div>
 
-                {/* 3D-Shaded Friendly Boy SVG emerging from backside of circle */}
+                {/* 3D-Shaded Cute Robot SVG emerging from backside of circle */}
                 <button
                   type="button"
                   onClick={() => {
@@ -846,79 +846,82 @@ export default function SevaAssistant() {
                     aria-hidden="true"
                   >
                     <defs>
-                      <radialGradient id="sevaBoySkin" cx="42%" cy="35%" r="65%">
-                        <stop offset="0%" stopColor="#ffe0c4" />
-                        <stop offset="65%" stopColor="#f5bd93" />
-                        <stop offset="100%" stopColor="#d99668" />
+                      <radialGradient id="sevaRoboShell" cx="38%" cy="30%" r="70%">
+                        <stop offset="0%" stopColor="#ffffff" />
+                        <stop offset="65%" stopColor="#e2e8f0" />
+                        <stop offset="100%" stopColor="#94a3b8" />
                       </radialGradient>
-                      <linearGradient id="sevaBoyHair" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#3b2f2f" />
-                        <stop offset="55%" stopColor="#1f1818" />
-                        <stop offset="100%" stopColor="#0f0c0c" />
-                      </linearGradient>
-                      <linearGradient id="sevaBoyShirt" x1="0%" y1="0%" x2="0%" y2="100%">
-                        <stop offset="0%" stopColor="#1e4078" />
+                      <linearGradient id="sevaRoboBody" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stopColor="#1e3a6d" />
                         <stop offset="100%" stopColor="#0b2545" />
                       </linearGradient>
+                      <linearGradient id="sevaRoboVisor" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#0f172a" />
+                        <stop offset="100%" stopColor="#020617" />
+                      </linearGradient>
+                      <radialGradient id="sevaRoboBulb" cx="40%" cy="35%" r="65%">
+                        <stop offset="0%" stopColor="#fde68a" />
+                        <stop offset="65%" stopColor="#f59e0b" />
+                        <stop offset="100%" stopColor="#d97706" />
+                      </radialGradient>
                     </defs>
 
-                    {/* Shoulders & Shirt peeking from behind circle */}
+                    {/* Robot Torso peeking from behind circle */}
                     <path
-                      d="M14 64 C14 50, 22 46, 32 46 C42 46, 50 50, 50 64 Z"
-                      fill="url(#sevaBoyShirt)"
+                      d="M16 64 C16 50, 22 46, 32 46 C42 46, 48 50, 48 64 Z"
+                      fill="url(#sevaRoboBody)"
                     />
-                    {/* Crisp White Collar */}
-                    <path d="M25 46 L32 53 L39 46 L35 44 L32 48 L29 44 Z" fill="#ffffff" />
+                    {/* Chest Badge Accent */}
+                    <rect x="27" y="50" width="10" height="5" rx="2.5" fill="#38bdf8" opacity="0.9" />
 
-                    {/* Waving Hand */}
+                    {/* Cute Waving Robot Arm */}
                     <g className="seva-boy-wave">
                       <path
                         d="M46 50 C51 45, 55 40, 56 35"
-                        stroke="#f5bd93"
-                        strokeWidth="5"
+                        stroke="#cbd5e1"
+                        strokeWidth="4.5"
                         strokeLinecap="round"
                         fill="none"
                       />
-                      <circle cx="56" cy="34" r="3.6" fill="url(#sevaBoySkin)" />
+                      <circle cx="56" cy="34" r="3.8" fill="#0b2545" stroke="#e2e8f0" strokeWidth="1.5" />
                     </g>
 
-                    {/* Neck */}
-                    <rect x="28.5" y="40" width="7" height="7" rx="3" fill="#e5a67a" />
+                    {/* Neck Joint */}
+                    <rect x="28" y="42" width="8" height="5" rx="2" fill="#64748b" />
 
-                    {/* Ears */}
-                    <circle cx="16.5" cy="29" r="3.6" fill="#eba97e" />
-                    <circle cx="47.5" cy="29" r="3.6" fill="#eba97e" />
+                    {/* Antenna */}
+                    <line x1="32" y1="14" x2="32" y2="7" stroke="#64748b" strokeWidth="2.4" strokeLinecap="round" />
+                    <circle cx="32" cy="6.5" r="3.2" fill="url(#sevaRoboBulb)" />
 
-                    {/* 3D Head */}
-                    <ellipse cx="32" cy="28" rx="15.5" ry="15" fill="url(#sevaBoySkin)" />
+                    {/* Side Ear Pods */}
+                    <rect x="11.5" y="23" width="5" height="12" rx="2.5" fill="#0b2545" />
+                    <rect x="47.5" y="23" width="5" height="12" rx="2.5" fill="#0b2545" />
 
-                    {/* 3D Hair */}
-                    <path
-                      d="M16.5 27 C15.5 16, 23 10, 32 10 C42 10, 48.5 16, 47.5 27 C45 20, 40 18, 35 19 C29 20, 22 18, 16.5 27 Z"
-                      fill="url(#sevaBoyHair)"
+                    {/* 3D Rounded Robot Head */}
+                    <rect
+                      x="15"
+                      y="14"
+                      width="34"
+                      height="29"
+                      rx="12"
+                      fill="url(#sevaRoboShell)"
+                      stroke="#cbd5e1"
+                      strokeWidth="1"
                     />
+
+                    {/* Dark Glossy Face Visor */}
+                    <rect x="19" y="19" width="26" height="19" rx="7.5" fill="url(#sevaRoboVisor)" />
+
+                    {/* Cute Expressive Eyes */}
+                    <circle cx="26.5" cy="27.5" r="2.8" fill="#38bdf8" />
+                    <circle cx="25.6" cy="26.5" r="1" fill="#ffffff" />
+                    <circle cx="37.5" cy="27.5" r="2.8" fill="#38bdf8" />
+                    <circle cx="36.6" cy="26.5" r="1" fill="#ffffff" />
+
+                    {/* Cute Happy Smile */}
                     <path
-                      d="M23 13.5 C27 11.5, 34 11.5, 39 14"
-                      stroke="#594949"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                      fill="none"
-                    />
-
-                    {/* Eyes with glossy 3D highlight */}
-                    <ellipse cx="26.5" cy="28" rx="2.1" ry="2.5" fill="#111827" />
-                    <circle cx="25.8" cy="27.1" r="0.8" fill="#ffffff" />
-                    <ellipse cx="37.5" cy="28" rx="2.1" ry="2.5" fill="#111827" />
-                    <circle cx="36.8" cy="27.1" r="0.8" fill="#ffffff" />
-
-                    {/* Rosy 3D Cheeks */}
-                    <ellipse cx="22.5" cy="32.5" rx="2.6" ry="1.4" fill="#f48c8c" opacity="0.55" />
-                    <ellipse cx="41.5" cy="32.5" rx="2.6" ry="1.4" fill="#f48c8c" opacity="0.55" />
-
-                    {/* Friendly Smile */}
-                    <path
-                      d="M27.5 34.5 Q32 38.5 36.5 34.5"
-                      stroke="#8c4a32"
+                      d="M28.5 33 Q32 36 35.5 33"
+                      stroke="#38bdf8"
                       strokeWidth="1.8"
                       strokeLinecap="round"
                       fill="none"
