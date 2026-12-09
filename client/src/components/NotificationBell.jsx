@@ -238,14 +238,7 @@ export default function NotificationBell() {
           className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden z-[90]"
         >
           <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-[#0b2545]">Notifications</span>
-              {unreadCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-bold">
-                  {unreadCount} new
-                </span>
-              )}
-            </div>
+            <span className="text-xs font-bold text-[#0b2545]">Notifications</span>
             {items.length > 0 && (
               <button
                 type="button"
