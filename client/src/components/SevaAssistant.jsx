@@ -964,9 +964,29 @@ export default function SevaAssistant() {
           }`}
         >
           {isOpen ? (
-            <X className="w-5 h-5 text-white pointer-events-none" />
+            <X className="w-5 h-5 text-white pointer-events-none transition-transform duration-200" />
+          ) : showBoyPeek ? (
+            <span
+              className="text-[22px] leading-none select-none pointer-events-none inline-block seva-boy-wave"
+              style={{ transformOrigin: '70% 70%' }}
+              aria-hidden="true"
+            >
+              👋
+            </span>
           ) : (
-            <MessagesSquare className="w-5 h-5 text-white transition-transform duration-200 group-hover:scale-105 pointer-events-none" />
+            <svg
+              viewBox="0 0 32 32"
+              className="w-7 h-7 text-white transition-transform duration-200 group-hover:scale-105 pointer-events-none"
+              aria-hidden="true"
+            >
+              <circle cx="16" cy="5.2" r="2" fill="currentColor" />
+              <path d="M16 7 L16 10" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+              <rect x="3.2" y="14.5" width="3.2" height="7" rx="1.6" fill="currentColor" />
+              <rect x="25.6" y="14.5" width="3.2" height="7" rx="1.6" fill="currentColor" />
+              <rect x="6" y="10" width="20" height="16" rx="7" fill="none" stroke="currentColor" strokeWidth="3.2" />
+              <rect x="11.5" y="15.8" width="2.4" height="4.2" rx="1.2" fill="currentColor" />
+              <rect x="18.1" y="15.8" width="2.4" height="4.2" rx="1.2" fill="currentColor" />
+            </svg>
           )}
 
           {/* Desktop Hover Tooltip (flips side automatically based on screen half) */}
