@@ -14,7 +14,11 @@ import {
   getDepartmentsDirectory,
   getEmailChangeRequests,
   approveEmailChangeRequest,
-  rejectEmailChangeRequest
+  rejectEmailChangeRequest,
+  triggerSlaSweep,
+  getTransferRequests,
+  approveTransferRequest,
+  rejectTransferRequest
 } from '../controllers/adminController.js';
 import { authenticateUser, requireRole } from '../middleware/auth.js';
 
@@ -37,11 +41,17 @@ router.patch('/complaints/:id/reassign', reassignComplaintDepartment);
 router.post('/complaints/:id/escalate', adminEscalateComplaint);
 
 router.get('/audit-logs', getAuditLogs);
+router.post('/sla-sweep', triggerSlaSweep);
 router.get('/departments', getDepartmentsDirectory);
 
 // Officer Email Change Requests
 router.get('/email-change-requests', getEmailChangeRequests);
 router.patch('/email-change-requests/:id/approve', approveEmailChangeRequest);
 router.patch('/email-change-requests/:id/reject', rejectEmailChangeRequest);
+
+// Department Transfer Approval Queue
+router.get('/transfer-requests', getTransferRequests);
+router.patch('/transfer-requests/:id/approve', approveTransferRequest);
+router.patch('/transfer-requests/:id/reject', rejectTransferRequest);
 
 export default router;

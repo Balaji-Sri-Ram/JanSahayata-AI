@@ -4,11 +4,13 @@ import { Complaint } from '../models/Complaint.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { EmailChangeRequest } from '../models/EmailChangeRequest.js';
 import { DEPARTMENTS, getDepartmentById, getAllDepartmentsList } from '../config/departments.js';
+import { runSlaSweep } from '../services/slaMonitorService.js';
 import { 
   sendOfficerWelcomeEmail,
   sendEmailChangeOldAddressNotice,
   sendEmailChangeNewAddressNotice,
-  sendCitizenEmailChangeDualNotice
+  sendCitizenEmailChangeDualNotice,
+  sendComplaintStatusUpdateEmail
 } from '../services/emailService.js';
 
 /**
@@ -901,14 +903,36 @@ export const adminEscalateComplaint = async (req, res) => {
  */
 export const getAuditLogs = async (req, res) => {
   try {
-    const { limit = 100, action, targetType } = req.query;
+    const { limit = 100, action, targetType, search, from, to } = req.query;
     const filter = {};
     if (action && action !== 'All') filter.action = action;
     if (targetType && targetType !== 'All') filter.targetType = targetType;
 
+    if (from || to) {
+      filter.createdAt = {};
+      if (from) filter.createdAt.$gte = new Date(from);
+      if (to) {
+        const end = new Date(to);
+        end.setHours(23, 59, 59, 999);
+        filter.createdAt.$lte = end;
+      }
+    }
+
+    if (search && String(search).trim()) {
+      const q = String(search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(q, 'i');
+      filter.$or = [
+        { targetId: regex },
+        { details: regex },
+        { action: regex },
+        { 'performedBy.name': regex },
+        { 'performedBy.email': regex }
+      ];
+    }
+
     const logs = await AuditLog.find(filter)
       .sort({ createdAt: -1 })
-      .limit(parseInt(limit, 10) || 100);
+      .limit(Math.min(parseInt(limit, 10) || 100, 500));
 
     return res.status(200).json({
       success: true,
@@ -1175,6 +1199,195 @@ export const rejectEmailChangeRequest = async (req, res) => {
       success: false,
       message: 'Something went wrong. Please try again.'
     });
+  }
+};
+
+/**
+ * POST /api/admin/sla-sweep
+ * Manually trigger an SLA warning & auto-escalation sweep
+ */
+export const triggerSlaSweep = async (req, res) => {
+  try {
+    const result = await runSlaSweep();
+    return res.status(200).json({
+      success: true,
+      message: `SLA sweep completed: ${result.warned} warned, ${result.escalated} auto-escalated.`,
+      data: result
+    });
+  } catch (error) {
+    console.error('[triggerSlaSweep Error]', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to run SLA sweep.'
+    });
+  }
+};
+
+/**
+ * GET /api/admin/transfer-requests
+ * List department transfer requests awaiting Super Admin approval
+ */
+export const getTransferRequests = async (req, res) => {
+  try {
+    const status = String(req.query.status || 'PENDING').toUpperCase();
+    const filter =
+      status === 'ALL'
+        ? { 'pendingTransfer.status': { $in: ['PENDING', 'APPROVED', 'REJECTED'] } }
+        : { 'pendingTransfer.status': status };
+
+    const complaints = await Complaint.find(filter)
+      .select('complaintId category urgency status department pendingTransfer createdAt')
+      .sort({ 'pendingTransfer.requestedAt': -1, updatedAt: -1 })
+      .limit(100)
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      count: complaints.length,
+      data: complaints
+    });
+  } catch (error) {
+    console.error('[getTransferRequests Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to fetch transfer requests.' });
+  }
+};
+
+/**
+ * PATCH /api/admin/transfer-requests/:id/approve
+ * Approve an officer's department transfer request
+ */
+export const approveTransferRequest = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const complaint = await Complaint.findOne({ complaintId: id.toUpperCase() });
+    if (!complaint) {
+      return res.status(404).json({ success: false, message: 'Complaint not found.' });
+    }
+    if (complaint.pendingTransfer?.status !== 'PENDING') {
+      return res.status(400).json({ success: false, message: 'No pending transfer request on this complaint.' });
+    }
+
+    const toDept = complaint.pendingTransfer.toDepartment;
+    const fromName = complaint.pendingTransfer.fromDepartment?.name || complaint.department?.name || 'Previous Department';
+    const now = new Date();
+
+    complaint.department = {
+      id: toDept.id,
+      code: toDept.code,
+      name: toDept.name
+    };
+    complaint.assignedOfficer = undefined;
+    complaint.pendingTransfer.status = 'APPROVED';
+    complaint.pendingTransfer.reviewedBy = req.user._id;
+    complaint.pendingTransfer.reviewedByName = req.user.name || 'Super Administrator';
+    complaint.pendingTransfer.reviewedAt = now;
+    if (req.body?.adminNotes) {
+      complaint.pendingTransfer.adminNotes = String(req.body.adminNotes).trim();
+    }
+
+    complaint.progressUpdates.push({
+      status: complaint.status,
+      message: `Department transfer approved by Super Admin: moved from ${fromName} to ${toDept.name}.`,
+      visibility: 'public',
+      officer: {
+        id: req.user._id,
+        name: req.user.name || 'Super Administrator',
+        department: toDept.name,
+        role: 'Super Admin'
+      },
+      timestamp: now
+    });
+
+    await complaint.save();
+
+    await AuditLog.logAction({
+      action: 'COMPLAINT_TRANSFER_APPROVED',
+      performedBy: req.user,
+      targetType: 'Complaint',
+      targetId: complaint.complaintId,
+      details: `Super Admin approved transfer of ${complaint.complaintId} from ${fromName} to ${toDept.name}`,
+      ipAddress: req.ip
+    });
+
+    if (complaint.citizenDetails?.email) {
+      sendComplaintStatusUpdateEmail({
+        recipientEmail: complaint.citizenDetails.email,
+        recipientName: complaint.citizenDetails?.name || 'Citizen',
+        complaintId: complaint.complaintId,
+        category: complaint.category,
+        departmentName: toDept.name,
+        status: complaint.status,
+        summaryMessage: `Your grievance was transferred from ${fromName} to ${toDept.name} for specialized resolution.`
+      }).catch(() => {});
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Transfer approved: ${complaint.complaintId} moved to ${toDept.name}.`,
+      data: complaint
+    });
+  } catch (error) {
+    console.error('[approveTransferRequest Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to approve transfer request.' });
+  }
+};
+
+/**
+ * PATCH /api/admin/transfer-requests/:id/reject
+ * Reject an officer's department transfer request
+ */
+export const rejectTransferRequest = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const reason = String(req.body?.reason || req.body?.adminNotes || '').trim();
+    const complaint = await Complaint.findOne({ complaintId: id.toUpperCase() });
+    if (!complaint) {
+      return res.status(404).json({ success: false, message: 'Complaint not found.' });
+    }
+    if (complaint.pendingTransfer?.status !== 'PENDING') {
+      return res.status(400).json({ success: false, message: 'No pending transfer request on this complaint.' });
+    }
+
+    const toName = complaint.pendingTransfer.toDepartment?.name || 'target department';
+    const now = new Date();
+    complaint.pendingTransfer.status = 'REJECTED';
+    complaint.pendingTransfer.reviewedBy = req.user._id;
+    complaint.pendingTransfer.reviewedByName = req.user.name || 'Super Administrator';
+    complaint.pendingTransfer.reviewedAt = now;
+    complaint.pendingTransfer.adminNotes = reason || 'Rejected by Super Admin';
+
+    complaint.progressUpdates.push({
+      status: complaint.status,
+      message: `Department transfer request to ${toName} was rejected by Super Admin.${reason ? ` Note: ${reason}` : ''}`,
+      visibility: 'internal',
+      officer: {
+        id: req.user._id,
+        name: req.user.name || 'Super Administrator',
+        department: complaint.department?.name || 'Department',
+        role: 'Super Admin'
+      },
+      timestamp: now
+    });
+
+    await complaint.save();
+
+    await AuditLog.logAction({
+      action: 'COMPLAINT_TRANSFER_REJECTED',
+      performedBy: req.user,
+      targetType: 'Complaint',
+      targetId: complaint.complaintId,
+      details: `Super Admin rejected transfer of ${complaint.complaintId} to ${toName}${reason ? ` (${reason})` : ''}`,
+      ipAddress: req.ip
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Transfer request for ${complaint.complaintId} rejected.`,
+      data: complaint
+    });
+  } catch (error) {
+    console.error('[rejectTransferRequest Error]', error);
+    return res.status(500).json({ success: false, message: 'Failed to reject transfer request.' });
   }
 };
 

@@ -410,11 +410,6 @@ export default function StaffDashboard() {
                     <StatusBadge status={c.status} size="sm" />
                     <UrgencyBadge urgency={c.urgency} size="sm" />
                     <SlaBadge slaDueAt={c.slaDueAt} urgency={c.urgency} status={c.status} size="sm" />
-                    {c.supportCount > 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">
-                        ▲ {c.supportCount} {c.supportCount === 1 ? 'Upvote' : 'Upvotes'}
-                      </span>
-                    )}
                   </div>
                   <p className="text-xs font-semibold text-slate-900 truncate max-w-md">
                     {c.category} — <span className="font-normal text-slate-600">{c.generatedProblemStatement || c.description}</span>

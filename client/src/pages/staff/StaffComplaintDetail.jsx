@@ -25,9 +25,11 @@ import {
   Keyboard,
   CheckCircle2,
   Circle,
-  ArrowRightLeft
+  ArrowRightLeft,
+  Link2
 } from 'lucide-react';
 import { staffApi } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import useBodyScrollLock from '../../hooks/useBodyScrollLock';
 import StatusBadge from '../../components/StatusBadge';
@@ -39,6 +41,7 @@ import {
 } from '../../components/AuthenticatedMedia';
 import RequestInfoModal from '../../components/RequestInfoModal';
 import CaseHeader from '../../components/case/CaseHeader';
+import SlaClock from '../../components/case/SlaClock';
 import CaseJourney from '../../components/case/CaseJourney';
 import ActionPanel from '../../components/case/ActionPanel';
 import ActivityLog from '../../components/case/ActivityLog';
@@ -75,6 +78,8 @@ function getEntryKey(u) {
 export default function StaffComplaintDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
   const toast = useToast();
 
   const [complaint, setComplaint] = useState(null);
@@ -82,6 +87,7 @@ export default function StaffComplaintDetail() {
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [navDirection, setNavDirection] = useState(null);
   const [error, setError] = useState(null);
+  const [transferNotice, setTransferNotice] = useState(null);
   const [copiedId, setCopiedId] = useState(false);
   const [copiedQuote, setCopiedQuote] = useState(null);
   const [showShortcutsModal, setShowShortcutsModal] = useState(false);
@@ -160,6 +166,8 @@ export default function StaffComplaintDetail() {
   const [transferDeptId, setTransferDeptId] = useState('');
   const [transferReason, setTransferReason] = useState('');
   const [transferring, setTransferring] = useState(false);
+  const [linkDuplicateId, setLinkDuplicateId] = useState('');
+  const [linkingDuplicate, setLinkingDuplicate] = useState(false);
 
   useBodyScrollLock(showEscalateModal || showRequestInfoModal || showTransferModal || Boolean(pendingNav) || Boolean(lightboxSrc) || mobileSheetOpen);
 
@@ -295,6 +303,7 @@ export default function StaffComplaintDetail() {
 
     try {
       setError(null);
+      setTransferNotice(null);
       const res = await staffApi.getComplaintDetails(id);
       if (reqId !== activeRequestIdRef.current) return;
 
@@ -314,7 +323,36 @@ export default function StaffComplaintDetail() {
       }
     } catch (err) {
       if (reqId !== activeRequestIdRef.current) return;
-      if (isManualSync) {
+      if (err.response?.status === 403 && err.response?.data?.transferApproved) {
+        complaintCacheRef.current.delete(id);
+        setComplaint(null);
+        // Remove transferred complaint from local queue so it never appears in Prev/Next navigation
+        let nextValidId = null;
+        try {
+          const raw = sessionStorage.getItem(QUEUE_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              const curIdx = parsed.indexOf(id);
+              const cleaned = parsed.filter((qid) => qid !== id);
+              sessionStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(cleaned));
+              setQueueIds(cleaned);
+              if (curIdx !== -1 && cleaned.length > 0) {
+                nextValidId = cleaned[Math.min(curIdx, cleaned.length - 1)];
+              }
+            }
+          }
+        } catch {
+          // ignore storage errors
+        }
+        const info = err.response.data.transferInfo || {};
+        toast.info(
+          err.response?.data?.message ||
+            `${id} was transferred to ${info.toDepartment || 'another department'}.`
+        );
+        navigate(nextValidId ? `/staff/complaints/${nextValidId}` : '/staff/complaints', { replace: true });
+        return;
+      } else if (isManualSync) {
         setSyncStatus('error');
         toast.error('Sync failed. Click Retry.');
       } else if (!complaintCacheRef.current.get(id)) {
@@ -834,6 +872,51 @@ export default function StaffComplaintDetail() {
     }
   };
 
+  const linkDuplicateById = async (rawId) => {
+    const targetId = String(rawId || '').trim().toUpperCase();
+    if (!targetId) {
+      toast.warning('Enter a duplicate complaint ID (e.g., JNS-2026-000012).');
+      return;
+    }
+    try {
+      setLinkingDuplicate(true);
+      selfMutatedRef.current = true;
+      const res = await staffApi.linkDuplicateComplaint(id, targetId);
+      if (res.data?.success) {
+        setStaleConflictBanner(null);
+        applyComplaintData(res.data.data);
+        setLinkDuplicateId('');
+        toast.success(res.data.message || `Linked ${targetId} to this case.`);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to link duplicate complaint.');
+    } finally {
+      setLinkingDuplicate(false);
+    }
+  };
+
+  const handleLinkDuplicate = async (e) => {
+    e.preventDefault();
+    await linkDuplicateById(linkDuplicateId);
+  };
+
+  const handleUnlinkDuplicate = async (childId) => {
+    try {
+      setLinkingDuplicate(true);
+      selfMutatedRef.current = true;
+      const res = await staffApi.unlinkDuplicateComplaint(id, childId);
+      if (res.data?.success) {
+        setStaleConflictBanner(null);
+        applyComplaintData(res.data.data);
+        toast.success(res.data.message || `Unlinked ${childId}.`);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to unlink duplicate complaint.');
+    } finally {
+      setLinkingDuplicate(false);
+    }
+  };
+
   if (initialLoading && !complaint) {
     return (
       <div className="bg-slate-100 min-h-screen">
@@ -860,16 +943,67 @@ export default function StaffComplaintDetail() {
   }
 
   if (error || !complaint) {
-    return (
-      <div className="max-w-2xl mx-auto my-12 p-8 bg-white rounded-lg border border-slate-200 text-center space-y-4">
-        <div className="w-12 h-12 bg-red-50 text-red-700 rounded-full flex items-center justify-center mx-auto">
-          <AlertCircle className="w-6 h-6" />
+    if (transferNotice) {
+      return (
+        <div className="max-w-2xl mx-auto my-12 p-8 bg-white rounded-xl border border-emerald-200 shadow-gov-card text-center space-y-4">
+          <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-6 h-6" />
+          </div>
+          <div className="space-y-1">
+            <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+              Transfer Confirmed
+            </span>
+            <h2 className="text-lg font-bold text-slate-900">
+              Department Transfer Approved by Super Admin
+            </h2>
+          </div>
+          <p className="text-sm text-slate-700">
+            Grievance <strong className="font-mono text-slate-900">{transferNotice.complaintId || id}</strong> has been moved from{' '}
+            <strong>{transferNotice.fromDepartment}</strong> to{' '}
+            <strong className="text-indigo-700">{transferNotice.toDepartment}</strong>.
+          </p>
+          <p className="text-xs text-slate-500">
+            Approved by <strong>{transferNotice.reviewedByName || 'Super Admin'}</strong>
+            {transferNotice.reviewedAt
+              ? ` on ${new Date(transferNotice.reviewedAt).toLocaleString('en-IN')}`
+              : ''}
+            . It is now in the {transferNotice.toDepartment} queue.
+          </p>
+          <div className="pt-2">
+            <Link to="/staff/complaints" className="gov-btn-primary text-xs inline-flex">
+              Return to Department Inbox
+            </Link>
+          </div>
         </div>
-        <h2 className="text-lg font-bold text-slate-900">Access Restricted / Not Found</h2>
-        <p className="text-sm text-slate-600">{error}</p>
-        <Link to="/staff/complaints" className="gov-btn-primary text-xs">
-          Return to Department Inbox
-        </Link>
+      );
+    }
+
+    const isDeptForbidden = String(error || '').toLowerCase().includes('forbidden');
+    return (
+      <div className="max-w-2xl mx-auto my-12 p-8 bg-white rounded-xl border border-slate-200 shadow-gov-card text-center space-y-4">
+        <div
+          className={`w-12 h-12 rounded-full flex items-center justify-center mx-auto ${
+            isDeptForbidden ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-700'
+          }`}
+        >
+          {isDeptForbidden ? <Building2 className="w-6 h-6" /> : <AlertCircle className="w-6 h-6" />}
+        </div>
+        <h2 className="text-lg font-bold text-slate-900">
+          {isDeptForbidden ? 'Grievance Outside Your Department' : 'Access Restricted / Not Found'}
+        </h2>
+        <p className="text-sm text-slate-600">
+          {String(error || '').replace(/^Forbidden:\s*/i, '')}
+        </p>
+        {isDeptForbidden && (
+          <p className="text-xs text-slate-500">
+            This case is managed by the assigned department&apos;s officers or a Super Admin (for example, after an approved department transfer).
+          </p>
+        )}
+        <div className="pt-1">
+          <Link to="/staff/complaints" className="gov-btn-primary text-xs inline-flex">
+            Return to Department Inbox
+          </Link>
+        </div>
       </div>
     );
   }
@@ -944,6 +1078,10 @@ export default function StaffComplaintDetail() {
         onOpenResolve={() => setActionTab('resolve')}
         onOpenRequestInfo={() => setShowRequestInfoModal(true)}
         onOpenTransfer={() => {
+          if (complaint.pendingTransfer?.status === 'PENDING') {
+            toast.info(`Transfer to ${complaint.pendingTransfer.toDepartment?.name || 'another department'} is already awaiting Super Admin approval.`);
+            return;
+          }
           setTransferDeptId('');
           setTransferReason('');
           setShowTransferModal(true);
@@ -1079,6 +1217,28 @@ export default function StaffComplaintDetail() {
           </div>
         )}
 
+        {/* Pending Transfer Approval Banner */}
+        {complaint.pendingTransfer?.status === 'PENDING' && (
+          <div className="bg-amber-50 rounded-xl border border-amber-200 shadow-gov-card px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+            <div className="flex items-start gap-2">
+              <ArrowRightLeft className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <div>
+                <span className="font-semibold">
+                  Transfer to {complaint.pendingTransfer.toDepartment?.name} awaiting Super Admin approval
+                </span>
+                {complaint.pendingTransfer.reason && (
+                  <span className="block text-amber-900 mt-0.5">
+                    Reason: {complaint.pendingTransfer.reason}
+                  </span>
+                )}
+              </div>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[10px] font-bold uppercase tracking-wider text-amber-900">
+              Pending Approval
+            </span>
+          </div>
+        )}
+
         {/* Z-order: page content 0 < ActionPanel z-30 < CaseHeader z-40 < modals / bottom sheet / lightbox z-50 */}
         {/* Two-Column Workbench (24px gap, 380px right column) */}
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start">
@@ -1111,6 +1271,11 @@ export default function StaffComplaintDetail() {
                   );
                 })}
               </dl>
+
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-[11px] font-medium text-slate-500">SLA Deadline</span>
+                <SlaClock slaDueAt={complaint.slaDueAt} status={complaint.status} />
+              </div>
 
               {/* Lead with Citizen's Own Words (16px quote) + Side-by-Side English Translation */}
               <div
@@ -1363,38 +1528,178 @@ export default function StaffComplaintDetail() {
               </div>
             </section>
 
-            {/* 4. Repeat Issues: slim status row when empty; compact list when populated */}
+            {/* 4. Repeat Issues: slim status row when empty; clean card with 1-click Link when populated */}
             {relatedComplaints.length === 0 ? (
               <div className="rounded-xl border border-slate-200/80 bg-white/80 px-4 py-2.5 flex items-center gap-2 text-xs text-slate-600">
                 <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 <span>No repeat complaints within 500 m · 90 days</span>
               </div>
             ) : (
-              <div className="px-1 space-y-1.5">
-                <h2 className="text-xs font-semibold text-slate-600">
-                  Repeat issues ({relatedComplaints.length})
-                </h2>
-                <div className="divide-y divide-slate-200/80 border-t border-b border-slate-200/80">
-                  {relatedComplaints.map((rel) => (
-                    <Link
-                      key={rel.complaintId}
-                      to={`/staff/complaints/${rel.complaintId}`}
-                      className="py-2 flex items-center justify-between gap-2 hover:bg-slate-100/70 rounded-lg px-1.5 -mx-1.5 transition-colors"
-                    >
-                      <div className="min-w-0">
-                        <span className="text-xs font-mono font-bold text-gov-700 block">
-                          {rel.complaintId}
-                        </span>
-                        <span className="text-xs text-slate-500 font-mono">
-                          {rel.distanceMeters}m • {new Date(rel.createdAt).toLocaleDateString('en-IN')}
-                        </span>
+              <section className="bg-white rounded-xl border border-slate-200 shadow-gov-card p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-amber-600 shrink-0" />
+                    <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                      Repeat Issues Nearby
+                    </h2>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                    {relatedComplaints.length} within 500m
+                  </span>
+                </div>
+
+                <div className="divide-y divide-slate-100">
+                  {relatedComplaints.map((rel) => {
+                    const isAlreadyLinked = Array.isArray(complaint.linkedChildIds) && complaint.linkedChildIds.includes(rel.complaintId);
+                    const canQuickLink =
+                      !complaint.parentComplaintId &&
+                      !['Resolved', 'Closed'].includes(complaint.status) &&
+                      !['Resolved', 'Closed'].includes(rel.status) &&
+                      !isAlreadyLinked;
+
+                    return (
+                      <div
+                        key={rel.complaintId}
+                        className="py-2.5 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50/70 rounded-lg px-2 -mx-2 transition-colors"
+                      >
+                        <Link
+                          to={`/staff/complaints/${rel.complaintId}`}
+                          className="min-w-0 flex-1 group"
+                        >
+                          <span className="text-xs font-mono font-bold text-gov-700 group-hover:underline block">
+                            {rel.complaintId}
+                          </span>
+                          <span className="text-[11px] text-slate-500 font-mono">
+                            {rel.distanceMeters}m away • {new Date(rel.createdAt).toLocaleDateString('en-IN')}
+                          </span>
+                        </Link>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <StatusBadge status={rel.status} size="sm" />
+                          {isAlreadyLinked ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
+                                <Check className="w-3 h-3" /> Linked
+                              </span>
+                              {!['Resolved', 'Closed'].includes(complaint.status) && (
+                                <button
+                                  type="button"
+                                  disabled={linkingDuplicate}
+                                  onClick={() => handleUnlinkDuplicate(rel.complaintId)}
+                                  title={`Unlink ${rel.complaintId} from this case`}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[11px] font-semibold cursor-pointer transition-colors disabled:opacity-50"
+                                >
+                                  <X className="w-3 h-3" />
+                                  <span>Unlink</span>
+                                </button>
+                              )}
+                            </div>
+                          ) : canQuickLink && (
+                            <button
+                              type="button"
+                              disabled={linkingDuplicate}
+                              onClick={() => linkDuplicateById(rel.complaintId)}
+                              title={`Link ${rel.complaintId} as a duplicate of this case`}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] font-semibold cursor-pointer transition-colors disabled:opacity-50"
+                            >
+                              <Link2 className="w-3 h-3" />
+                              <span>Link</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <StatusBadge status={rel.status} size="sm" />
-                    </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* 4b. Linked Duplicate Cases (Parent-Child Merge) */}
+            <section className="bg-white rounded-xl border border-slate-200 shadow-gov-card p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2">
+                  <Link2 className="w-4 h-4 text-indigo-700 mt-0.5 shrink-0" />
+                  <div>
+                    <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                      Linked Duplicate Cases
+                    </h2>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Linked duplicates auto-resolve with this primary case when closed.
+                    </p>
+                  </div>
+                </div>
+                {Array.isArray(complaint.linkedChildIds) && complaint.linkedChildIds.length > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold shrink-0">
+                    {complaint.linkedChildIds.length} linked
+                  </span>
+                )}
+              </div>
+
+              {complaint.parentComplaintId && (
+                <div className="p-2.5 rounded-lg bg-indigo-50 border border-indigo-200 text-xs text-indigo-950 flex items-center justify-between gap-2">
+                  <span>
+                    Linked as duplicate of primary case{' '}
+                    <strong className="font-mono">{complaint.parentComplaintId}</strong>
+                  </span>
+                  <Link
+                    to={`/staff/complaints/${complaint.parentComplaintId}`}
+                    className="font-semibold text-indigo-700 hover:underline shrink-0"
+                  >
+                    Open Primary →
+                  </Link>
+                </div>
+              )}
+
+              {Array.isArray(complaint.linkedChildIds) && complaint.linkedChildIds.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {complaint.linkedChildIds.map((childId) => (
+                    <div
+                      key={childId}
+                      className="inline-flex items-center rounded-md bg-indigo-50/70 border border-indigo-200 overflow-hidden"
+                    >
+                      <Link
+                        to={`/staff/complaints/${childId}`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 hover:bg-indigo-100 font-mono text-[11px] font-semibold text-indigo-900 transition-colors"
+                      >
+                        <Link2 className="w-3 h-3 text-indigo-600" />
+                        <span>{childId}</span>
+                      </Link>
+                      {!['Resolved', 'Closed'].includes(complaint.status) && (
+                        <button
+                          type="button"
+                          disabled={linkingDuplicate}
+                          onClick={() => handleUnlinkDuplicate(childId)}
+                          title={`Unlink ${childId}`}
+                          aria-label={`Unlink ${childId}`}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-red-700 bg-red-50/60 hover:bg-red-100 border-l border-indigo-200 cursor-pointer transition-colors disabled:opacity-50"
+                        >
+                          <X className="w-3 h-3" />
+                          <span>Unlink</span>
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </div>
-              </div>
-            )}
+              )}
+
+              {!complaint.parentComplaintId && !['Resolved', 'Closed'].includes(complaint.status) && (
+                <form onSubmit={handleLinkDuplicate} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={linkDuplicateId}
+                    onChange={(e) => setLinkDuplicateId(e.target.value)}
+                    placeholder="Or enter another ID (e.g. JNS-2026-000012)"
+                    className="gov-input text-xs py-2 flex-1 font-mono"
+                  />
+                  <button
+                    type="submit"
+                    disabled={linkingDuplicate || !linkDuplicateId.trim()}
+                    className="gov-btn-primary bg-indigo-600 hover:bg-indigo-700 text-xs py-2 px-3.5 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    {linkingDuplicate ? 'Linking...' : 'Link Duplicate'}
+                  </button>
+                </form>
+              )}
+            </section>
 
             {/* 5. Activity Vertical Timeline */}
             <ActivityLog updates={complaint.progressUpdates} newEntryKeys={newEntryKeys} />
@@ -1844,6 +2149,12 @@ export default function StaffComplaintDetail() {
                 />
               </div>
 
+              {!isSuperAdmin && (
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                  Transfer requests require <strong>Super Admin approval</strong> before the case is reassigned to the target department.
+                </div>
+              )}
+
               <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
@@ -1857,7 +2168,11 @@ export default function StaffComplaintDetail() {
                   disabled={transferring || !transferDeptId || !transferReason.trim()}
                   className="gov-btn-primary bg-indigo-600 hover:bg-indigo-700 text-xs min-h-[36px] rounded-lg cursor-pointer disabled:opacity-50"
                 >
-                  {transferring ? 'Transferring...' : 'Confirm Transfer'}
+                  {transferring
+                    ? 'Submitting...'
+                    : isSuperAdmin
+                    ? 'Confirm Transfer'
+                    : 'Request Approval'}
                 </button>
               </div>
             </form>

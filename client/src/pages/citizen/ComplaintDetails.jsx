@@ -17,7 +17,8 @@ import {
   Share2,
   Printer,
   Star,
-  ArrowUpCircle
+  ArrowUpCircle,
+  RotateCcw
 } from 'lucide-react';
 import { citizenApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -67,6 +68,9 @@ export default function ComplaintDetails() {
   const [showDisputeModal, setShowDisputeModal] = useState(false);
   const [disputeReason, setDisputeReason] = useState('');
   const [disputeMedia, setDisputeMedia] = useState([]);
+  const [showReopenModal, setShowReopenModal] = useState(false);
+  const [reopenReason, setReopenReason] = useState('');
+  const [reopening, setReopening] = useState(false);
   const [disputing, setDisputing] = useState(false);
 
   // Pre-Accepted Edit & Delete States
@@ -151,7 +155,7 @@ export default function ComplaintDetails() {
   }, [loading, complaint, searchParams, setSearchParams]);
 
   // Lock background page scroll and support Escape key while any modal is open
-  const isAnyModalOpen = showEditModal || showDeleteModal || showVerifyModal || showDisputeModal;
+  const isAnyModalOpen = showEditModal || showDeleteModal || showVerifyModal || showDisputeModal || showReopenModal;
   useEffect(() => {
     if (!isAnyModalOpen) return;
 
@@ -277,6 +281,30 @@ export default function ComplaintDetails() {
       alert(err.response?.data?.message || 'Failed to submit dispute.');
     } finally {
       setDisputing(false);
+    }
+  };
+
+  const handleReopenComplaint = async (e) => {
+    e.preventDefault();
+    if (reopenReason.trim().length < 5) {
+      toast.warning('Please enter at least 5 characters explaining why you are reopening this case.');
+      return;
+    }
+    try {
+      setReopening(true);
+      const formData = new FormData();
+      formData.append('reason', reopenReason.trim());
+      const res = await citizenApi.reopenComplaint(id, formData);
+      if (res.data?.success) {
+        setComplaint(res.data.data);
+        setShowReopenModal(false);
+        setReopenReason('');
+        toast.success(res.data.message || 'Case reopened for department re-inspection.');
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to reopen case.');
+    } finally {
+      setReopening(false);
     }
   };
 
@@ -620,6 +648,29 @@ export default function ComplaintDetails() {
             </div>
           </div>
         )}
+
+        {/* Citizen 7-Day Reopen / Appeal Window when Closed */}
+        {isOwnerCitizen &&
+          complaint.status === 'Closed' &&
+          Date.now() - new Date(complaint.resolution?.resolvedAt || complaint.updatedAt || complaint.createdAt).getTime() <=
+            7 * 24 * 60 * 60 * 1000 && (
+            <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div>
+                <strong className="text-slate-900 block font-bold">Issue Returned? (7-Day Appeal Window)</strong>
+                <span className="text-slate-600">
+                  If the problem persists after closure, you can reopen this grievance with a reason.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReopenModal(true)}
+                className="gov-btn-secondary text-xs py-2 px-3.5 shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reopen / Appeal Case</span>
+              </button>
+            </div>
+          )}
 
         {/* Escalation Notice if Escalated */}
         {complaint.status === 'Escalated' && (
@@ -975,6 +1026,58 @@ export default function ComplaintDetails() {
                   className="gov-btn-success text-xs"
                 >
                   {verifying ? 'Submitting...' : 'Confirm & Close Grievance'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Reopen / Appeal Modal */}
+      {showReopenModal && (
+        <div
+          className="fixed inset-0 !mt-0 z-[100] overscroll-contain bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !reopening && setShowReopenModal(false)}
+        >
+          <div
+            className="bg-white rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 text-slate-900">
+              <RotateCcw className="w-5 h-5 text-amber-600" />
+              <h3 className="text-base font-bold">Reopen Closed Grievance</h3>
+            </div>
+            <p className="text-xs text-slate-600">
+              Explain why this issue needs further attention. The department will receive a 48-hour SLA to re-inspect.
+            </p>
+            <form onSubmit={handleReopenComplaint} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Reopen Reason <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={reopenReason}
+                  onChange={(e) => setReopenReason(e.target.value)}
+                  placeholder="E.g., The pipe started leaking again at the same joint after 2 days."
+                  className="gov-input text-xs"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowReopenModal(false)}
+                  className="gov-btn-secondary text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={reopening || reopenReason.trim().length < 5}
+                  className="gov-btn-primary text-xs disabled:opacity-50"
+                >
+                  {reopening ? 'Reopening...' : 'Submit Appeal & Reopen'}
                 </button>
               </div>
             </form>

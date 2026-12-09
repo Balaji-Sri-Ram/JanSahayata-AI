@@ -11,8 +11,10 @@ import {
   Clock,
   Copy,
   Trash2,
-  Sparkles
+  Sparkles,
+  BookmarkPlus
 } from 'lucide-react';
+import { staffApi } from '../../services/api';
 import ProofVerificationBadge from '../ProofVerificationBadge';
 import { AuthenticatedImage, AuthenticatedMediaLink } from '../AuthenticatedMedia';
 
@@ -84,6 +86,47 @@ export default function ActionPanel({
   const [snippetIdx, setSnippetIdx] = useState(0);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [copiedNote, setCopiedNote] = useState(false);
+  const [savedTemplates, setSavedTemplates] = useState([]);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+
+  useEffect(() => {
+    staffApi.getTemplates()
+      .then((res) => {
+        if (res.data?.success) setSavedTemplates(res.data.data || []);
+      })
+      .catch(() => {});
+  }, [complaint?.department?.id]);
+
+  const handleSaveAsTemplate = async () => {
+    const body = progressNote.trim();
+    if (body.length < 10) return;
+    const title = body.slice(0, 42) + (body.length > 42 ? '...' : '');
+    try {
+      setSavingTemplate(true);
+      const res = await staffApi.createTemplate({
+        title,
+        body,
+        tabType: activeTab
+      });
+      if (res.data?.success && res.data?.data) {
+        setSavedTemplates((prev) => [res.data.data, ...prev]);
+      }
+    } catch {
+      // silent
+    } finally {
+      setSavingTemplate(false);
+    }
+  };
+
+  const handleDeleteTemplate = async (templateId, e) => {
+    e.stopPropagation();
+    try {
+      await staffApi.deleteTemplate(templateId);
+      setSavedTemplates((prev) => prev.filter((t) => t._id !== templateId));
+    } catch {
+      // silent
+    }
+  };
 
   const noteRef = useRef(null);
   const snippetsMenuRef = useRef(null);
@@ -620,8 +663,8 @@ export default function ActionPanel({
               className="w-full bg-slate-50/80 rounded-lg border border-slate-200/80 hover:border-slate-300 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-100 p-2.5 text-[14.5px] leading-relaxed text-slate-900 placeholder:text-slate-400 resize-none overflow-y-auto focus:outline-none transition-colors duration-150"
             />
 
-            {/* Single-row Composer Toolbar: Snippets + Photo + Time | Copy + Clear */}
-            <div className="flex items-center justify-between gap-1.5 text-xs">
+            {/* Single-row Composer Toolbar: Snippets + Photo + Time | Save + Copy + Clear */}
+            <div className="flex items-center justify-between gap-1 text-[11px]">
               <div className="flex items-center gap-1 relative min-w-0" ref={snippetsMenuRef}>
                 <button
                   type="button"
@@ -632,7 +675,7 @@ export default function ActionPanel({
                     setSnippetsOpen((o) => !o);
                   }}
                   title="Insert a quick snippet (or type /)"
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-medium text-navy-900 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+                  className="inline-flex items-center gap-0.5 px-1.5 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-medium text-navy-900 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
                 >
                   <span>Snippets</span>
                   <ChevronDown className="w-3 h-3 text-slate-500" />
@@ -640,9 +683,9 @@ export default function ActionPanel({
 
                 <label
                   title="Attach photo"
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-medium text-slate-700 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+                  className="inline-flex items-center gap-1 px-1.5 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-medium text-slate-700 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
                 >
-                  <Paperclip className="w-3.5 h-3.5 text-gov-700" />
+                  <Paperclip className="w-3 h-3 text-gov-700" />
                   <span>Photo</span>
                   <input
                     type="file"
@@ -659,17 +702,52 @@ export default function ActionPanel({
                   type="button"
                   onClick={handleInsertTimestamp}
                   title="Insert current date & time"
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-medium text-slate-700 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+                  className="inline-flex items-center gap-1 px-1.5 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 font-medium text-slate-700 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
                 >
-                  <Clock className="w-3.5 h-3.5 text-slate-500" />
+                  <Clock className="w-3 h-3 text-slate-500" />
                   <span>Time</span>
                 </button>
 
                 {snippetsOpen && (
                   <div
                     role="menu"
-                    className="absolute left-0 bottom-8 w-72 bg-white rounded-lg border border-slate-200 shadow-lg py-1 z-30"
+                    className="absolute left-0 bottom-8 w-80 max-h-64 overflow-y-auto bg-white rounded-lg border border-slate-200 shadow-lg py-1 z-30"
                   >
+                    {savedTemplates.length > 0 && (
+                      <>
+                        <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-indigo-700 bg-indigo-50/70">
+                          Department Saved Templates
+                        </div>
+                        {savedTemplates.map((tpl) => (
+                          <div
+                            key={tpl._id}
+                            className="flex items-center justify-between gap-1 hover:bg-slate-50 pr-2"
+                          >
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => insertSnippetAtCursor(tpl.body)}
+                              className="flex-1 text-left px-3 py-2 text-xs text-slate-800 cursor-pointer truncate"
+                              title={tpl.body}
+                            >
+                              {tpl.title}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => handleDeleteTemplate(tpl._id, e)}
+                              aria-label="Delete saved template"
+                              className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
+                        <div className="border-t border-slate-100 my-1" />
+                      </>
+                    )}
+                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Standard Snippets
+                    </div>
                     {SNIPPETS.map((snip, idx) => (
                       <button
                         key={snip}
@@ -687,16 +765,29 @@ export default function ActionPanel({
                 )}
               </div>
 
-              <div className="flex items-center gap-1 shrink-0 text-xs text-slate-500">
+              <div className="flex items-center gap-1 shrink-0 text-[11px] text-slate-500">
+                {progressNote.trim().length >= 10 && (
+                  <button
+                    type="button"
+                    disabled={savingTemplate}
+                    onClick={handleSaveAsTemplate}
+                    title="Save current note as a reusable department template"
+                    aria-label="Save as template"
+                    className="inline-flex items-center gap-1 px-1.5 h-7 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-800 text-[11px] font-semibold cursor-pointer whitespace-nowrap disabled:opacity-50"
+                  >
+                    <BookmarkPlus className="w-3 h-3" />
+                    <span>{savingTemplate ? '...' : 'Save'}</span>
+                  </button>
+                )}
                 {progressNote.trim() && (
                   <button
                     type="button"
                     onClick={handleCopyNote}
                     title="Copy draft text"
                     aria-label="Copy draft text"
-                    className="inline-flex items-center justify-center w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+                    className="inline-flex items-center justify-center w-6 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
                   >
-                    {copiedNote ? <Check className="w-3.5 h-3.5 text-tiranga-green" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedNote ? <Check className="w-3 h-3 text-tiranga-green" /> : <Copy className="w-3 h-3" />}
                   </button>
                 )}
                 {(progressNote.length > 0 || progressMediaFiles.length > 0) && (
@@ -705,9 +796,9 @@ export default function ActionPanel({
                     onClick={handleClearComposer}
                     title="Clear note and attachments"
                     aria-label="Clear note and attachments"
-                    className="inline-flex items-center justify-center w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-600 hover:text-red-700 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
+                    className="inline-flex items-center justify-center w-6 h-7 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-600 hover:text-red-700 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gov-600"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-3 h-3" />
                   </button>
                 )}
                 {progressNote.length === 0 && progressMediaFiles.length === 0 && (

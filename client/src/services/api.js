@@ -139,8 +139,16 @@ export const citizenApi = {
   supportComplaint: (id) => {
     return api.post(`/complaints/${id}/support`);
   },
+  getNearbyPins: () => {
+    return api.get('/complaints/public/nearby-pins');
+  },
   disputeResolution: (id, formData) => {
     return api.post(`/complaints/${id}/dispute`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+  reopenComplaint: (id, formData) => {
+    return api.post(`/complaints/${id}/reopen`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
   },
@@ -192,6 +200,12 @@ export const staffApi = {
   translateComplaint: (id) => api.post(`/staff/complaints/${id}/translate`),
   generateAiDraft: (id, draftType = 'reply') => api.post(`/staff/complaints/${id}/ai-draft`, { draftType }),
   transferComplaint: (id, payload) => api.post(`/staff/complaints/${id}/transfer`, payload),
+  linkDuplicateComplaint: (id, childComplaintId) => api.post(`/staff/complaints/${id}/link-duplicate`, { childComplaintId }),
+  unlinkDuplicateComplaint: (id, childComplaintId) => api.post(`/staff/complaints/${id}/unlink-duplicate`, { childComplaintId }),
+  getTransferRequests: (params = {}) => api.get('/staff/transfer-requests', { params }),
+  getTemplates: () => api.get('/staff/templates'),
+  createTemplate: (payload) => api.post('/staff/templates', payload),
+  deleteTemplate: (templateId) => api.delete(`/staff/templates/${templateId}`),
   updateStatus: (id, payload) => api.patch(`/staff/complaints/${id}/status`, payload),
   addProgressUpdate: (id, formData) => {
     return api.post(`/staff/complaints/${id}/progress`, formData, {
@@ -224,10 +238,14 @@ export const adminApi = {
   reassignComplaint: (id, payload) => api.patch(`/admin/complaints/${id}/reassign`, payload),
   escalateComplaint: (id, payload) => api.post(`/admin/complaints/${id}/escalate`, payload),
   getAuditLogs: (params = {}) => api.get('/admin/audit-logs', { params }),
+  triggerSlaSweep: () => api.post('/admin/sla-sweep'),
   getDepartments: () => api.get('/admin/departments'),
   getEmailChangeRequests: (params = {}) => api.get('/admin/email-change-requests', { params }),
   approveEmailChangeRequest: (id, payload = {}) => api.patch(`/admin/email-change-requests/${id}/approve`, payload),
-  rejectEmailChangeRequest: (id, payload = {}) => api.patch(`/admin/email-change-requests/${id}/reject`, payload)
+  rejectEmailChangeRequest: (id, payload = {}) => api.patch(`/admin/email-change-requests/${id}/reject`, payload),
+  getTransferRequests: (params = {}) => api.get('/admin/transfer-requests', { params }),
+  approveTransferRequest: (id, payload = {}) => api.patch(`/admin/transfer-requests/${id}/approve`, payload),
+  rejectTransferRequest: (id, payload = {}) => api.patch(`/admin/transfer-requests/${id}/reject`, payload)
 };
 
 // ==========================================

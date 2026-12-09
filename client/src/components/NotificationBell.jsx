@@ -46,7 +46,7 @@ export default function NotificationBell() {
   const syncedReadIdsRef = useRef(new Set());
 
   const fetchNotifications = useCallback(async () => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || user?.role === 'SUPER_ADMIN') return;
     try {
       setLoading(true);
       const res = await citizenApi.getNotifications();
@@ -67,7 +67,7 @@ export default function NotificationBell() {
   }, [isAuthenticated]);
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || user?.role === 'SUPER_ADMIN') {
       setItems([]);
       syncedReadIdsRef.current.clear();
       return undefined;
@@ -80,7 +80,7 @@ export default function NotificationBell() {
       clearInterval(id);
       window.removeEventListener('focus', onFocus);
     };
-  }, [isAuthenticated, fetchNotifications]);
+  }, [isAuthenticated, user?.role, fetchNotifications]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -196,7 +196,7 @@ export default function NotificationBell() {
     };
   }, [open, items, scheduleRead]);
 
-  if (!isAuthenticated) return null;
+  if (!isAuthenticated || user?.role === 'SUPER_ADMIN') return null;
 
   const unreadCount = items.filter((n) => !n.isRead).length;
 

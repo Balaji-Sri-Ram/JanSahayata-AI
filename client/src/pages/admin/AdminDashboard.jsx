@@ -33,10 +33,12 @@ import {
   Lock,
   Briefcase,
   Edit2,
-  Key
+  Key,
+  ArrowRightLeft
 } from 'lucide-react';
 import { adminApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import StatusBadge from '../../components/StatusBadge';
 import UrgencyBadge from '../../components/UrgencyBadge';
 import AdminEmailRequestsTab from './AdminEmailRequestsTab';
@@ -50,6 +52,7 @@ const AdminHotspotMap = lazy(() => import('./AdminHotspotMap'));
 // ─── Main Admin Dashboard Component ──────────────────────────────────────────
 export default function AdminDashboard() {
   const { user } = useAuth();
+  const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const adminName = (user?.name && user.name !== 'Dr. Alok Verma, IAS') ? user.name : 'Phaniswar';
@@ -57,6 +60,8 @@ export default function AdminDashboard() {
   const [statsData, setStatsData] = useState(null);
   const [employees, setEmployees] = useState([]);
   const [citizens, setCitizens] = useState([]);
+  const [transferRequests, setTransferRequests] = useState([]);
+  const [actingTransferId, setActingTransferId] = useState(null);
   const [loadingCitizens, setLoadingCitizens] = useState(false);
   const [citizenSearch, setCitizenSearch] = useState('');
   const [citizenStatusFilter, setCitizenStatusFilter] = useState('All');
@@ -140,10 +145,11 @@ export default function AdminDashboard() {
         adminApi.getEmployees({ limit: 100 }),
         adminApi.getAuditLogs({ limit: 100 }),
         adminApi.getAllComplaints({}),
-        adminApi.getCitizens({})
+        adminApi.getCitizens({}),
+        adminApi.getTransferRequests({ status: 'PENDING' })
       ]);
 
-      const [statsRes, empsRes, logsRes, complaintsRes, citizensRes] = results;
+      const [statsRes, empsRes, logsRes, complaintsRes, citizensRes, transfersRes] = results;
 
       if (statsRes.status === 'fulfilled' && statsRes.value.data?.success) {
         setStatsData(statsRes.value.data.data);
@@ -159,6 +165,9 @@ export default function AdminDashboard() {
       }
       if (citizensRes.status === 'fulfilled' && citizensRes.value.data?.success) {
         setCitizens(citizensRes.value.data.data || []);
+      }
+      if (transfersRes.status === 'fulfilled' && transfersRes.value.data?.success) {
+        setTransferRequests(transfersRes.value.data.data || []);
       }
 
       const firstRejected = results.find((r) => r.status === 'rejected');
@@ -180,6 +189,25 @@ export default function AdminDashboard() {
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleTransferDecision = async (complaintId, decision) => {
+    try {
+      setActingTransferId(complaintId);
+      const res =
+        decision === 'approve'
+          ? await adminApi.approveTransferRequest(complaintId)
+          : await adminApi.rejectTransferRequest(complaintId);
+      if (res.data?.success) {
+        toast.success(res.data.message || `Transfer ${decision}d.`);
+        setTransferRequests((prev) => prev.filter((item) => item.complaintId !== complaintId));
+        fetchDashboardData();
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || `Failed to ${decision} transfer.`);
+    } finally {
+      setActingTransferId(null);
     }
   };
 
@@ -617,6 +645,24 @@ export default function AdminDashboard() {
             </div>
           )}
 
+          {/* Pending Department Transfer Requests Alert Banner */}
+          {transferRequests.length > 0 && (
+            <Link
+              to="/admin/transfers"
+              className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl p-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 transition-colors shadow-md"
+            >
+              <div className="flex items-center gap-2.5">
+                <ArrowRightLeft className="w-5 h-5 text-indigo-100 shrink-0" />
+                <span className="text-xs font-bold">
+                  Action Required: {transferRequests.length} Department Transfer Request{transferRequests.length > 1 ? 's' : ''} awaiting Super Admin approval.
+                </span>
+              </div>
+              <span className="text-xs font-black underline flex items-center gap-1 shrink-0">
+                Review &amp; Approve <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </Link>
+          )}
+
           {/* Complaints by Stage (Clicking any card goes to All Grievances filtered by that status!) */}
           <div className="gov-card p-5 space-y-3">
             <div className="border-b border-slate-200 pb-2">
@@ -731,11 +777,6 @@ export default function AdminDashboard() {
                         </span>
                         <StatusBadge status={c.status} size="sm" />
                         <UrgencyBadge urgency={c.urgency} size="sm" />
-                        {c.supportCount > 0 && (
-                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">
-                            ▲ {c.supportCount} {c.supportCount === 1 ? 'Upvote' : 'Upvotes'}
-                          </span>
-                        )}
                         {c.department?.name && (
                           <span className="text-[11px] px-2 py-0.5 bg-blue-50 text-blue-800 rounded font-medium border border-blue-200">
                             {c.department.name}
@@ -965,11 +1006,6 @@ export default function AdminDashboard() {
                         <td className="w-[9%] text-center whitespace-nowrap">
                           <div className="flex flex-col items-center gap-1">
                             <UrgencyBadge urgency={c.urgency} size="sm" />
-                            {c.supportCount > 0 && (
-                              <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">
-                                ▲ {c.supportCount}
-                              </span>
-                            )}
                           </div>
                         </td>
                         <td className="w-[13%] text-center whitespace-nowrap">
