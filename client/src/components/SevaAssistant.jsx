@@ -44,7 +44,7 @@ const INITIAL_HISTORY = [
 const BTN_SIZE = 56;
 const EDGE_PAD = 16;
 const SIDE_MARGIN = 24;
-const PEEK_INTERVAL_MS = 3 * 60 * 1000;
+const PEEK_INTERVAL_MS = 20 * 1000;
 const PEEK_DURATION_MS = 7500;
 const POS_STORAGE_KEY = 'seva_assistant_pos_v1';
 
@@ -164,7 +164,7 @@ export default function SevaAssistant() {
     };
   }, []);
 
-  // Every 3 minutes, if chat is closed, have the 3D boy peek from behind the circle
+  // Every 20 seconds, if chat is closed, have the 3D boy peek from behind the circle
   useEffect(() => {
     if (isOpen || isDragging) {
       setShowBoyPeek(false);
