@@ -9,6 +9,7 @@ process.env.GEMINI_API_KEY = '';
 process.env.OPENROUTER_API_KEY = '';
 process.env.GMAIL_USER = '';
 process.env.GMAIL_APP_PASSWORD = '';
+process.env.TURNSTILE_ENABLED = 'false';
 
 const { default: app } = await import('../app.js');
 const { User } = await import('../models/User.js');

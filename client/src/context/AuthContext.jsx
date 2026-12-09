@@ -76,8 +76,12 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   // Citizen Login
-  const login = async (email, password) => {
-    const res = await axios.post(`${API_BASE_URL}/auth/login`, { email, password });
+  const login = async (email, password, turnstileToken) => {
+    const res = await axios.post(`${API_BASE_URL}/auth/login`, {
+      email,
+      password,
+      ...(turnstileToken ? { turnstileToken } : {})
+    });
     if (res.data?.success) {
       const userData = res.data.user;
       if (userData?.role === 'SUPER_ADMIN') {
@@ -147,11 +151,12 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const staffLogin = async (email, password) => {
+  const staffLogin = async (email, password, turnstileToken) => {
     const twoFactorTrustTokens = getStoredTwoFactorTrustTokens();
     const res = await axios.post(`${API_BASE_URL}/auth/staff-login`, {
       email,
       password,
+      ...(turnstileToken ? { turnstileToken } : {}),
       ...(twoFactorTrustTokens.length > 0 ? { twoFactorTrustTokens } : {})
     });
     if (res.data?.success) {

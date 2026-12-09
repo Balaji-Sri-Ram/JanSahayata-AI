@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { authApi } from '../../services/api';
 import EmblemLogo from '../../components/EmblemLogo';
 import OtpInput from '../../components/OtpInput';
+import TurnstileWidget from '../../components/auth/TurnstileWidget';
 import { 
   User, 
   Mail, 
@@ -39,6 +40,8 @@ export default function CitizenRegister() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [successInfo, setSuccessInfo] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   // Step 2 OTP State
   const [otp, setOtp] = useState('');
@@ -144,7 +147,8 @@ export default function CitizenRegister() {
         email: email.trim().toLowerCase(),
         phone: phone.trim(),
         password,
-        confirmPassword
+        confirmPassword,
+        turnstileToken
       });
 
       if (res.data?.success) {
@@ -153,9 +157,13 @@ export default function CitizenRegister() {
         setResendCooldown(60);
         setSuccessInfo(res.data.message || `A 6-digit confirmation code was sent to ${email.trim()}.`);
       } else {
+        setTurnstileToken('');
+        setTurnstileResetKey((k) => k + 1);
         setError(res.data?.message || 'Failed to send verification code.');
       }
     } catch (err) {
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
       setError(err.response?.data?.message || err.message || 'Registration failed. Please check your details.');
     } finally {
       setLoading(false);
@@ -206,7 +214,8 @@ export default function CitizenRegister() {
         email: email.trim().toLowerCase(),
         phone: phone.trim(),
         password,
-        confirmPassword
+        confirmPassword,
+        turnstileToken
       });
       if (res.data?.success) {
         setResendCooldown(60);
@@ -427,16 +436,24 @@ export default function CitizenRegister() {
               )}
             </div>
 
+            <TurnstileWidget
+              theme="light"
+              resetKey={turnstileResetKey}
+              onTokenChange={setTurnstileToken}
+            />
+
             <button
               type="submit"
-              disabled={loading}
-              className="w-full gov-btn-primary py-2.5 text-xs font-semibold shadow-sm mt-3 flex items-center justify-center gap-2"
+              disabled={loading || !turnstileToken}
+              className="w-full gov-btn-primary py-2.5 text-xs font-semibold shadow-sm mt-3 flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
                   <span>Dispatching OTP...</span>
                 </>
+              ) : !turnstileToken ? (
+                <span>Verifying you are human...</span>
               ) : (
                 <>
                   <span>Send Verification Code</span>

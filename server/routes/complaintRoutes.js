@@ -23,6 +23,7 @@ import {
 import { complaintUpload, validateUploadedFiles } from '../middleware/upload.js';
 import { authenticateUser, optionalAuth } from '../middleware/auth.js';
 import { complaintCreateLimiter } from '../middleware/rateLimiters.js';
+import { verifyTurnstile } from '../middleware/verifyTurnstile.js';
 import {
   validateBody,
   validateParams,
@@ -48,7 +49,7 @@ router.post('/notifications/read', authenticateUser, markNotificationsRead);
 router.post('/notifications/clear', authenticateUser, clearNotifications);
 
 // Public emergency complaint filing (optionalAuth; ignores spoofed citizenId)
-router.post('/', optionalAuth, complaintCreateLimiter, complaintUpload, validateUploadedFiles, validateBody(createComplaintSchema), createComplaint);
+router.post('/', optionalAuth, verifyTurnstile({ skipIfAuthenticated: true }), complaintCreateLimiter, complaintUpload, validateUploadedFiles, validateBody(createComplaintSchema), createComplaint);
 router.get('/citizen/:citizenId', authenticateUser, validateParams(citizenIdParamSchema), getComplaintsByCitizen);
 router.get('/:id', authenticateUser, validateParams(complaintIdParamSchema), getComplaintById);
 router.put('/:id', authenticateUser, validateParams(complaintIdParamSchema), validateBody(updateComplaintSchema), updateComplaintByCitizen);

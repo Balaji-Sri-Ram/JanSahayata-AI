@@ -22,6 +22,9 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - run: npm ci
       - run: npm test
+        env:
+          TURNSTILE_ENABLED: 'true'
+          TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA'
 
   client-build:
     name: Client Vite Build
@@ -38,3 +41,5 @@ jobs:
           cache-dependency-path: client/package-lock.json
       - run: npm ci
       - run: npm run build
+        env:
+          VITE_TURNSTILE_SITE_KEY: '1x00000000000000000000AA'

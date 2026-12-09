@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { authApi } from '../services/api';
 import EmblemLogo from './EmblemLogo';
 import OtpInput from './OtpInput';
+import TurnstileWidget from './auth/TurnstileWidget';
 import { 
   Lock, 
   KeyRound, 
@@ -45,6 +46,8 @@ export default function ForgotPasswordModal({
   const [timerSeconds, setTimerSeconds] = useState(600); // 10 minutes
   const [timerActive, setTimerActive] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   // Initialize or reset when opened
   useEffect(() => {
@@ -61,6 +64,8 @@ export default function ForgotPasswordModal({
       setTimerSeconds(600);
       setTimerActive(false);
       setResendLoading(false);
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
     }
   }, [isOpen, defaultIdentifier]);
 
@@ -99,7 +104,8 @@ export default function ForgotPasswordModal({
       setError('');
 
       const res = await authApi.forgotPasswordSendOtp({
-        identifier: cleanId
+        identifier: cleanId,
+        turnstileToken
       });
 
       if (res.data?.success) {
@@ -109,9 +115,13 @@ export default function ForgotPasswordModal({
         setTimerSeconds(600);
         setTimerActive(true);
       } else {
+        setTurnstileToken('');
+        setTurnstileResetKey((k) => k + 1);
         setError(res.data?.message || 'Failed to dispatch password recovery code.');
       }
     } catch (err) {
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
       setError(err.response?.data?.message || 'Unable to connect to authentication server. Please verify identifier.');
     } finally {
       setLoading(false);
@@ -402,6 +412,12 @@ export default function ForgotPasswordModal({
             </p>
           </div>
 
+          <TurnstileWidget
+            theme="light"
+            resetKey={turnstileResetKey}
+            onTokenChange={setTurnstileToken}
+          />
+
           <div className="flex items-center justify-between gap-3 pt-2">
             <button
               type="button"
@@ -412,7 +428,7 @@ export default function ForgotPasswordModal({
             </button>
             <button
               type="submit"
-              disabled={loading || !identifier.trim()}
+              disabled={loading || !identifier.trim() || !turnstileToken}
               className="gov-btn-primary text-xs py-2.5 px-5 flex items-center gap-2 shadow-sm font-semibold flex-1 justify-center disabled:opacity-50"
             >
               {loading ? (
@@ -420,6 +436,8 @@ export default function ForgotPasswordModal({
                   <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
                   <span>Sending Code...</span>
                 </>
+              ) : !turnstileToken ? (
+                <span>Verifying you are human...</span>
               ) : (
                 <>
                   <span>Send Verification Code</span>

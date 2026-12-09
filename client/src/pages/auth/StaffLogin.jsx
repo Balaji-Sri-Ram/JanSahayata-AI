@@ -5,6 +5,7 @@ import { useToast } from '../../context/ToastContext';
 import EmblemLogo from '../../components/EmblemLogo';
 import ForgotPasswordModal from '../../components/ForgotPasswordModal';
 import OtpInput from '../../components/OtpInput';
+import TurnstileWidget from '../../components/auth/TurnstileWidget';
 import { generateQrMatrix } from '../../utils/qrCode';
 import {
   Building2,
@@ -140,6 +141,8 @@ export default function StaffLogin() {
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [successNotice, setSuccessNotice] = useState(null);
   const [showAllDemo, setShowAllDemo] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   // Mandatory TOTP 2FA State
   const [twoFactorStep, setTwoFactorStep] = useState(null); // null | 'setup' | 'verify'
@@ -193,7 +196,7 @@ export default function StaffLogin() {
       setLoading(true);
       setError(null);
       setRemainingAttempts(null);
-      const res = await staffLogin(cleanId, password);
+      const res = await staffLogin(cleanId, password, turnstileToken);
       setLockSecondsLeft(0);
 
       if (res.requiresTwoFactorSetup) {
@@ -223,6 +226,8 @@ export default function StaffLogin() {
         navigate('/citizen/dashboard', { replace: true });
       }
     } catch (err) {
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
       const data = err.response?.data;
       setError(data?.message || err.message || 'Staff authentication failed. Please verify credentials.');
       if (data?.lockedUntil) {
@@ -268,6 +273,8 @@ export default function StaffLogin() {
         navigate('/citizen/dashboard', { replace: true });
       }
     } catch (err) {
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
       const data = err.response?.data;
       setError(data?.message || err.message || 'Two-factor verification failed.');
       setOtpShakeKey((k) => k + 1);
@@ -604,16 +611,24 @@ export default function StaffLogin() {
               </div>
             </div>
 
+            <TurnstileWidget
+              theme="light"
+              resetKey={turnstileResetKey}
+              onTokenChange={setTurnstileToken}
+            />
+
             <button
               type="submit"
-              disabled={loading}
-              className="w-full gov-btn-primary bg-slate-900 hover:bg-slate-800 text-white py-2.5 text-xs font-semibold shadow-sm"
+              disabled={loading || !turnstileToken}
+              className="w-full gov-btn-primary bg-slate-900 hover:bg-slate-800 text-white py-2.5 text-xs font-semibold shadow-sm disabled:opacity-50"
             >
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
                   <span>Validating Official Role...</span>
                 </>
+              ) : !turnstileToken ? (
+                <span>Verifying you are human...</span>
               ) : (
                 <>
                   <span>Sign In to Official Workspace</span>

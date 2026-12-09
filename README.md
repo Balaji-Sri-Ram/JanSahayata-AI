@@ -235,6 +235,8 @@ JanSahayata-AI/
 | `SEED_CITIZEN_PASSWORD` | No | Random | Seeded demo citizen password (generated if omitted) |
 | `GMAIL_USER` | No | — | Gmail address for SMTP OTP and notification emails |
 | `GMAIL_APP_PASSWORD` | No | — | Gmail 16-character App Password |
+| `TURNSTILE_ENABLED` | No | `true` | Enable Cloudflare Turnstile verification (`false` is refused in `production`) |
+| `TURNSTILE_SECRET_KEY` | Yes (when enabled) | — | Cloudflare Turnstile secret key (server exits if missing when enabled) |
 
 ### Frontend (`client/.env`)
 
@@ -242,6 +244,22 @@ JanSahayata-AI/
 | --- | --- | --- | --- |
 | `VITE_API_URL` | No | `http://localhost:5001/api` | Backend API base URL |
 | `VITE_GOOGLE_MAPS_API_KEY` | No | — | Optional Google Maps JS API key (falls back to Leaflet) |
+| `VITE_TURNSTILE_SITE_KEY` | Yes | — | Cloudflare Turnstile site key for bot protection |
+
+### Cloudflare Turnstile Setup & Local Testing
+
+1. **Production Keys (Cloudflare Dashboard):**
+   - Sign in to the [Cloudflare Dashboard](https://dash.cloudflare.com/) → **Turnstile** → **Add Widget**.
+   - Add your production domain(s) (e.g., your portal domain) and choose **Managed** (or Non-interactive) mode.
+   - Copy the **Site Key** to `VITE_TURNSTILE_SITE_KEY` (`client/.env`) and the **Secret Key** to `TURNSTILE_SECRET_KEY` (`server/.env`).
+
+2. **Local Development & Testing (Dummy Keys):**
+   - **Always passes (default in `.env.example`):**
+     - `VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA`
+     - `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA`
+   - **Always fails (to test blocked submissions & widget reset):**
+     - `VITE_TURNSTILE_SITE_KEY=2x00000000000000000000AB` (widget fails) or `TURNSTILE_SECRET_KEY=2x0000000000000000000000000000000AA` (server `siteverify` fails)
+   - **WARNING:** Never use Cloudflare's dummy test keys in production.
 
 ---
 

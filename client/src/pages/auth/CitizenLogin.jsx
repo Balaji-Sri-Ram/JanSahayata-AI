@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import EmblemLogo from '../../components/EmblemLogo';
 import ForgotPasswordModal from '../../components/ForgotPasswordModal';
+import TurnstileWidget from '../../components/auth/TurnstileWidget';
 import { 
   User, 
   Lock, 
@@ -34,6 +35,8 @@ export default function CitizenLogin() {
   const [lockSecondsLeft, setLockSecondsLeft] = useState(0);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [successNotice, setSuccessNotice] = useState(null);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   useEffect(() => {
     if (lockSecondsLeft <= 0) return;
@@ -86,11 +89,13 @@ export default function CitizenLogin() {
       setLoading(true);
       setError(null);
       setRemainingAttempts(null);
-      const res = await login(cleanIdentifier, password);
+      const res = await login(cleanIdentifier, password, turnstileToken);
       setLockSecondsLeft(0);
       toast.login(`Logged in successfully. Welcome back, ${res.user?.name || 'Citizen'}!`);
       navigate(from, { replace: true });
     } catch (err) {
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
       const data = err.response?.data;
       setError(data?.message || err.message || 'Authentication failed. Please verify credentials.');
       if (data?.lockedUntil) {
@@ -276,16 +281,24 @@ export default function CitizenLogin() {
               </div>
             </div>
 
+            <TurnstileWidget
+              theme="light"
+              resetKey={turnstileResetKey}
+              onTokenChange={setTurnstileToken}
+            />
+
             <button
               type="submit"
-              disabled={loading}
-              className="w-full gov-btn-primary py-2.5 text-xs font-semibold shadow-sm cursor-pointer"
+              disabled={loading || !turnstileToken}
+              className="w-full gov-btn-primary py-2.5 text-xs font-semibold shadow-sm cursor-pointer disabled:opacity-50"
             >
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
                   <span>Verifying Credentials...</span>
                 </>
+              ) : !turnstileToken ? (
+                <span>Verifying you are human...</span>
               ) : (
                 <>
                   <span>Sign In to Citizen Account</span>

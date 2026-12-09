@@ -37,6 +37,7 @@ import GrievanceQrPass from '../../components/GrievanceQrPass';
 import AudioRecorder from '../../components/AudioRecorder';
 import ImageUploadPreview from '../../components/ImageUploadPreview';
 import UrgencyBadge from '../../components/UrgencyBadge';
+import TurnstileWidget from '../../components/auth/TurnstileWidget';
 
 const DEPARTMENTS_LIST = [
   { id: 'railway', name: 'Railway Department', code: 'RLY' },
@@ -200,6 +201,8 @@ export default function ReportProblem() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
   const [submittedComplaint, setSubmittedComplaint] = useState(null);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   // Success step state: Tracking ID Copy & Extra Email Dispatch
   const [copiedTrackingId, setCopiedTrackingId] = useState(false);
@@ -244,6 +247,8 @@ export default function ReportProblem() {
     lastAnalyzedDescRef.current = '';
     setDraftRestored(false);
     setCurrentStep(1);
+    setTurnstileToken('');
+    setTurnstileResetKey((k) => k + 1);
   };
 
   // Restore saved grievance draft for the active account (or guest)
@@ -778,7 +783,11 @@ export default function ReportProblem() {
         formData.append('audio', audioFile);
       }
 
-      const response = await citizenApi.createComplaint(formData);
+      if (!isAuthenticated && turnstileToken) {
+        formData.append('turnstileToken', turnstileToken);
+      }
+
+      const response = await citizenApi.createComplaint(formData, !isAuthenticated ? turnstileToken : '');
 
       if (response.data?.success) {
         try {
@@ -797,9 +806,17 @@ export default function ReportProblem() {
         setSubmittedComplaint(response.data.data);
         setCurrentStep(4);
       } else {
+        if (!isAuthenticated) {
+          setTurnstileToken('');
+          setTurnstileResetKey((k) => k + 1);
+        }
         setSubmitError(response.data?.message || 'Failed to submit complaint.');
       }
     } catch (err) {
+      if (!isAuthenticated) {
+        setTurnstileToken('');
+        setTurnstileResetKey((k) => k + 1);
+      }
       console.error('Submission error:', err);
       const dup = err.response?.data?.existingComplaint;
       if (err.response?.status === 409 && dup) {
@@ -1418,6 +1435,19 @@ export default function ReportProblem() {
                 </label>
               </div>
 
+              {!isAuthenticated && (
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
+                  <p className="text-[11px] font-semibold text-slate-700">
+                    Guest Submission Verification
+                  </p>
+                  <TurnstileWidget
+                    theme="light"
+                    resetKey={turnstileResetKey}
+                    onTokenChange={setTurnstileToken}
+                  />
+                </div>
+              )}
+
               {submitError && (
                 <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
@@ -1441,15 +1471,17 @@ export default function ReportProblem() {
 
             <button
               type="button"
-              disabled={submitting || !userConfirmedReview || aiPreviewLoading}
+              disabled={submitting || !userConfirmedReview || aiPreviewLoading || (!isAuthenticated && !turnstileToken)}
               onClick={handleSubmit}
-              className="gov-btn-primary px-6"
+              className="gov-btn-primary px-6 disabled:opacity-50"
             >
               {submitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
                   <span>Registering Grievance...</span>
                 </>
+              ) : !isAuthenticated && !turnstileToken ? (
+                <span>Verifying you are human...</span>
               ) : (
                 <>
                   <Send className="w-4 h-4" />
