@@ -772,6 +772,26 @@ span.skiptranslate {
   animation: ashokaRuleExpand 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.75s forwards;
 }
 
+@keyframes sevaBoyWave {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-16deg);
+  }
+  50% {
+    transform: rotate(10deg);
+  }
+  75% {
+    transform: rotate(-12deg);
+  }
+}
+
+.seva-boy-wave {
+  transform-origin: 48px 50px;
+  animation: sevaBoyWave 1.2s ease-in-out infinite;
+}
+
 
 
 

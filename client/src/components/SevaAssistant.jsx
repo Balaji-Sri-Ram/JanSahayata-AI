@@ -44,6 +44,8 @@ const INITIAL_HISTORY = [
 const BTN_SIZE = 56;
 const EDGE_PAD = 16;
 const SIDE_MARGIN = 24;
+const PEEK_INTERVAL_MS = 3 * 60 * 1000;
+const PEEK_DURATION_MS = 7500;
 const POS_STORAGE_KEY = 'seva_assistant_pos_v1';
 
 function clampPosition(x, y, vw, vh) {
@@ -91,6 +93,7 @@ export default function SevaAssistant() {
     typeof window !== 'undefined' ? loadSavedPosition() : null
   );
   const [isDragging, setIsDragging] = useState(false);
+  const [showBoyPeek, setShowBoyPeek] = useState(false);
   const [history, setHistory] = useState(INITIAL_HISTORY);
   const [activeCategoryId, setActiveCategoryId] = useState(null);
   const [isCustomMode, setIsCustomMode] = useState(false);
@@ -160,6 +163,28 @@ export default function SevaAssistant() {
       }
     };
   }, []);
+
+  // Every 3 minutes, if chat is closed, have the 3D boy peek from behind the circle
+  useEffect(() => {
+    if (isOpen || isDragging) {
+      setShowBoyPeek(false);
+      return undefined;
+    }
+
+    let hideId = null;
+    const intervalId = window.setInterval(() => {
+      setShowBoyPeek(true);
+      if (hideId) window.clearTimeout(hideId);
+      hideId = window.setTimeout(() => {
+        setShowBoyPeek(false);
+      }, PEEK_DURATION_MS);
+    }, PEEK_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(intervalId);
+      if (hideId) window.clearTimeout(hideId);
+    };
+  }, [isOpen, isDragging]);
 
   const pushWithDelay = (userEntry, sevaEntry) => {
     if (thinkingTimerRef.current) {
@@ -747,6 +772,164 @@ export default function SevaAssistant() {
           isDragging ? '' : 'transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]'
         }`}
       >
+        {/* 3D Boy Character peeking from behind the chat circle every 3 minutes */}
+        {(() => {
+          const peekBelow = effectiveBtnY < 86;
+          return (
+            <div
+              className={`absolute left-1/2 -translate-x-1/2 z-0 transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+                peekBelow ? 'top-full -mt-3' : 'bottom-full -mb-3'
+              } ${
+                showBoyPeek && !isOpen && !isDragging
+                  ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
+                  : peekBelow
+                  ? 'opacity-0 -translate-y-7 scale-75 pointer-events-none'
+                  : 'opacity-0 translate-y-7 scale-75 pointer-events-none'
+              }`}
+            >
+              <div className="relative flex items-center">
+                {/* Interactive Speech Bubble */}
+                <div
+                  onClick={() => {
+                    setShowBoyPeek(false);
+                    setIsOpen(true);
+                  }}
+                  role="button"
+                  tabIndex={showBoyPeek ? 0 : -1}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      setShowBoyPeek(false);
+                      setIsOpen(true);
+                    }
+                  }}
+                  className={`absolute ${
+                    isOnLeftHalf ? 'left-full ml-2.5' : 'right-full mr-2.5'
+                  } top-1 bg-white text-[#0b2545] border border-slate-200 rounded-xl px-3 py-2 shadow-xl whitespace-nowrap flex items-center gap-2 cursor-pointer hover:bg-slate-50 transition-colors`}
+                >
+                  <span className="w-2 h-2 rounded-full bg-[#046a38] animate-pulse shrink-0" />
+                  <span className="text-xs font-semibold">I&apos;m here to help you!</span>
+                  <button
+                    type="button"
+                    aria-label="Dismiss helper message"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowBoyPeek(false);
+                    }}
+                    className="ml-0.5 p-0.5 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                  {/* Speech bubble pointer tail */}
+                  <span
+                    aria-hidden="true"
+                    className={`absolute top-3 w-2.5 h-2.5 bg-white border-slate-200 rotate-45 ${
+                      isOnLeftHalf
+                        ? '-left-1.5 border-l border-b'
+                        : '-right-1.5 border-r border-t'
+                    }`}
+                  />
+                </div>
+
+                {/* 3D-Shaded Friendly Boy SVG emerging from backside of circle */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowBoyPeek(false);
+                    setIsOpen(true);
+                  }}
+                  aria-label="Ask Seva for help"
+                  className="w-14 h-14 flex items-end justify-center focus:outline-none cursor-pointer group"
+                >
+                  <svg
+                    viewBox="0 0 64 64"
+                    className="w-14 h-14 drop-shadow-md transition-transform duration-200 group-hover:-translate-y-0.5"
+                    aria-hidden="true"
+                  >
+                    <defs>
+                      <radialGradient id="sevaBoySkin" cx="42%" cy="35%" r="65%">
+                        <stop offset="0%" stopColor="#ffe0c4" />
+                        <stop offset="65%" stopColor="#f5bd93" />
+                        <stop offset="100%" stopColor="#d99668" />
+                      </radialGradient>
+                      <linearGradient id="sevaBoyHair" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#3b2f2f" />
+                        <stop offset="55%" stopColor="#1f1818" />
+                        <stop offset="100%" stopColor="#0f0c0c" />
+                      </linearGradient>
+                      <linearGradient id="sevaBoyShirt" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stopColor="#1e4078" />
+                        <stop offset="100%" stopColor="#0b2545" />
+                      </linearGradient>
+                    </defs>
+
+                    {/* Shoulders & Shirt peeking from behind circle */}
+                    <path
+                      d="M14 64 C14 50, 22 46, 32 46 C42 46, 50 50, 50 64 Z"
+                      fill="url(#sevaBoyShirt)"
+                    />
+                    {/* Crisp White Collar */}
+                    <path d="M25 46 L32 53 L39 46 L35 44 L32 48 L29 44 Z" fill="#ffffff" />
+
+                    {/* Waving Hand */}
+                    <g className="seva-boy-wave">
+                      <path
+                        d="M46 50 C51 45, 55 40, 56 35"
+                        stroke="#f5bd93"
+                        strokeWidth="5"
+                        strokeLinecap="round"
+                        fill="none"
+                      />
+                      <circle cx="56" cy="34" r="3.6" fill="url(#sevaBoySkin)" />
+                    </g>
+
+                    {/* Neck */}
+                    <rect x="28.5" y="40" width="7" height="7" rx="3" fill="#e5a67a" />
+
+                    {/* Ears */}
+                    <circle cx="16.5" cy="29" r="3.6" fill="#eba97e" />
+                    <circle cx="47.5" cy="29" r="3.6" fill="#eba97e" />
+
+                    {/* 3D Head */}
+                    <ellipse cx="32" cy="28" rx="15.5" ry="15" fill="url(#sevaBoySkin)" />
+
+                    {/* 3D Hair */}
+                    <path
+                      d="M16.5 27 C15.5 16, 23 10, 32 10 C42 10, 48.5 16, 47.5 27 C45 20, 40 18, 35 19 C29 20, 22 18, 16.5 27 Z"
+                      fill="url(#sevaBoyHair)"
+                    />
+                    <path
+                      d="M23 13.5 C27 11.5, 34 11.5, 39 14"
+                      stroke="#594949"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      fill="none"
+                    />
+
+                    {/* Eyes with glossy 3D highlight */}
+                    <ellipse cx="26.5" cy="28" rx="2.1" ry="2.5" fill="#111827" />
+                    <circle cx="25.8" cy="27.1" r="0.8" fill="#ffffff" />
+                    <ellipse cx="37.5" cy="28" rx="2.1" ry="2.5" fill="#111827" />
+                    <circle cx="36.8" cy="27.1" r="0.8" fill="#ffffff" />
+
+                    {/* Rosy 3D Cheeks */}
+                    <ellipse cx="22.5" cy="32.5" rx="2.6" ry="1.4" fill="#f48c8c" opacity="0.55" />
+                    <ellipse cx="41.5" cy="32.5" rx="2.6" ry="1.4" fill="#f48c8c" opacity="0.55" />
+
+                    {/* Friendly Smile */}
+                    <path
+                      d="M27.5 34.5 Q32 38.5 36.5 34.5"
+                      stroke="#8c4a32"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      fill="none"
+                    />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
         <button
           type="button"
           onPointerDown={handlePointerDown}
@@ -757,7 +940,7 @@ export default function SevaAssistant() {
           aria-label={isOpen ? 'Close Seva Assistant' : 'Open Seva Assistant (drag to move)'}
           aria-expanded={isOpen}
           title="Seva (Drag to move)"
-          className={`group relative flex items-center justify-center w-14 h-14 rounded-full bg-[#0b2545] hover:bg-[#13315c] text-white shadow-xl border border-white/15 focus:outline-none touch-none select-none ${
+          className={`group relative z-10 flex items-center justify-center w-14 h-14 rounded-full bg-[#0b2545] hover:bg-[#13315c] text-white shadow-xl border border-white/15 focus:outline-none touch-none select-none ${
             isDragging
               ? 'cursor-grabbing scale-105'
               : 'cursor-grab hover:scale-105 active:scale-95 transition-transform duration-300'
@@ -770,7 +953,7 @@ export default function SevaAssistant() {
           )}
 
           {/* Desktop Hover Tooltip (flips side automatically based on screen half) */}
-          {!isOpen && !isDragging && (
+          {!isOpen && !isDragging && !showBoyPeek && (
             <span
               className={`absolute ${
                 isOnLeftHalf ? 'left-full ml-3.5' : 'right-full mr-3.5'
