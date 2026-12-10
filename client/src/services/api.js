@@ -207,6 +207,8 @@ export const staffApi = {
   unlinkDuplicateComplaint: (id, childComplaintId) => api.post(`/staff/complaints/${id}/unlink-duplicate`, { childComplaintId }),
   getTransferRequests: (params = {}) => api.get('/staff/transfer-requests', { params }),
   sendReportEmail: (payload) => api.post('/staff/send-report-email', payload),
+  getReportSchedules: () => api.get('/staff/reports/schedules'),
+  cancelReportSchedule: (id) => api.delete(`/staff/reports/schedules/${id}`),
   getTemplates: () => api.get('/staff/templates'),
   createTemplate: (payload) => api.post('/staff/templates', payload),
   deleteTemplate: (templateId) => api.delete(`/staff/templates/${templateId}`),
@@ -250,7 +252,9 @@ export const adminApi = {
   getTransferRequests: (params = {}) => api.get('/admin/transfer-requests', { params }),
   approveTransferRequest: (id, payload = {}) => api.patch(`/admin/transfer-requests/${id}/approve`, payload),
   rejectTransferRequest: (id, payload = {}) => api.patch(`/admin/transfer-requests/${id}/reject`, payload),
-  sendReportEmail: (payload) => api.post('/admin/send-report-email', payload)
+  sendReportEmail: (payload) => api.post('/admin/send-report-email', payload),
+  getReportSchedules: () => api.get('/admin/reports/schedules'),
+  cancelReportSchedule: (id) => api.delete(`/admin/reports/schedules/${id}`)
 };
 
 // ==========================================

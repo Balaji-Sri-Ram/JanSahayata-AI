@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import {
   FileText,
   Download,
@@ -22,11 +22,13 @@ import {
   Mail,
   Send,
   Loader2,
-  Check
+  Check,
+  QrCode
 } from 'lucide-react';
 import { adminApi, staffApi } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import LocationQrPosterModal from './LocationQrPosterModal';
 import {
   filterComplaintsByPeriod,
   getPeriodLabel,
@@ -88,7 +90,48 @@ export default function ReportsExportCenter({
   );
   const [dispatchMode, setDispatchMode] = useState('now'); // 'now' | 'schedule'
   const [scheduledFor, setScheduledFor] = useState('');
+  const [recurrence, setRecurrence] = useState('daily'); // 'once' | 'daily' | 'weekly' | 'monthly'
+  const [sendTime, setSendTime] = useState('09:00');
+  const [dayOfWeek, setDayOfWeek] = useState(1);
+  const [dayOfMonth, setDayOfMonth] = useState(1);
+  const [scheduledReports, setScheduledReports] = useState([]);
+  const [loadingSchedules, setLoadingSchedules] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
+  const [showQrPosterModal, setShowQrPosterModal] = useState(false);
+
+  const loadScheduledReports = useCallback(async () => {
+    try {
+      setLoadingSchedules(true);
+      const fetchFn = isAdminHub ? adminApi.getReportSchedules : staffApi.getReportSchedules;
+      const res = await fetchFn();
+      if (res.data?.success) {
+        setScheduledReports(res.data.schedules || []);
+      }
+    } catch {
+      // Ignore load errors
+    } finally {
+      setLoadingSchedules(false);
+    }
+  }, [isAdminHub]);
+
+  useEffect(() => {
+    if (dataset === 'emailDispatch') {
+      loadScheduledReports();
+    }
+  }, [dataset, loadScheduledReports]);
+
+  const handleCancelSchedule = async (scheduleId) => {
+    try {
+      const cancelFn = isAdminHub ? adminApi.cancelReportSchedule : staffApi.cancelReportSchedule;
+      const res = await cancelFn(scheduleId);
+      if (res.data?.success) {
+        setScheduledReports((prev) => prev.filter((s) => s._id !== scheduleId));
+        if (toast?.login) toast.login('Scheduled report cancelled.');
+      }
+    } catch (err) {
+      setEmailError(err.response?.data?.message || 'Failed to cancel scheduled report.');
+    }
+  };
   const [emailError, setEmailError] = useState('');
   const [emailSuccess, setEmailSuccess] = useState('');
   const [mode, setMode] = useState('all');
@@ -400,7 +443,7 @@ export default function ReportsExportCenter({
       return;
     }
 
-    if (dispatchMode === 'schedule' && !scheduledFor) {
+    if (dispatchMode === 'schedule' && recurrence === 'once' && !scheduledFor) {
       setEmailError('Please pick a future date and time for automatic dispatch.');
       return;
     }
@@ -409,6 +452,13 @@ export default function ReportsExportCenter({
       setSendingEmail(true);
       const attachments = buildSelectedAttachments();
       const senderFn = isAdminHub ? adminApi.sendReportEmail : staffApi.sendReportEmail;
+
+      const schedulePayload =
+        dispatchMode === 'schedule'
+          ? recurrence === 'once'
+            ? { recurrence: 'once', scheduledFor: new Date(scheduledFor).toISOString() }
+            : { recurrence, sendTime, dayOfWeek, dayOfMonth }
+          : {};
 
       const res = await senderFn({
         recipientEmail: recipientList.join(', '),
@@ -419,13 +469,16 @@ export default function ReportsExportCenter({
         note: emailNote.trim(),
         summaryRows: activeReportMeta.summaryRows,
         attachments,
-        ...(dispatchMode === 'schedule' && scheduledFor ? { scheduledFor: new Date(scheduledFor).toISOString() } : {})
+        ...schedulePayload
       });
 
       if (res.data?.success) {
         const msg = res.data.message || `Report dispatched to ${recipientList.join(', ')}`;
         setEmailSuccess(msg);
         if (toast?.login) toast.login(msg);
+        if (dispatchMode === 'schedule') {
+          loadScheduledReports();
+        }
       } else {
         setEmailError(res.data?.message || 'Failed to send report email.');
       }
@@ -480,6 +533,15 @@ export default function ReportsExportCenter({
             }`}>
               {selectedFiles.length}
             </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowQrPosterModal(true)}
+            className="gov-btn-secondary bg-white/10 border-white/20 text-white hover:bg-white/20 text-xs py-2.5 px-3.5 flex items-center gap-1.5 font-bold transition-all cursor-pointer"
+            title="Generate printable Scan-to-Report Location QR Posters"
+          >
+            <QrCode className="w-3.5 h-3.5 text-amber-300" />
+            <span>QR Poster</span>
           </button>
           {onRefresh && (
             <button
@@ -641,7 +703,16 @@ export default function ReportsExportCenter({
                 title: deptFilter !== 'All' ? `${deptFilter} — Grievance Report` : reportTitle,
                 subtitle: reportSubtitle,
                 periodLabel,
-                complaints: filteredComplaints
+                complaints: filteredComplaints,
+                isAdminHub,
+                governanceStats: isAdminHub
+                  ? {
+                      citizensCount: citizens.length,
+                      employeesCount: employees.length,
+                      transfersCount: transferRequests.length,
+                      auditLogsCount: auditLogs.length
+                    }
+                  : null
               })}
               className="gov-card p-4 text-left hover:border-[#0b2545] hover:shadow-md transition-all cursor-pointer group"
             >
@@ -1357,68 +1428,209 @@ export default function ReportsExportCenter({
               />
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setDispatchMode('now')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+                      dispatchMode === 'now'
+                        ? 'bg-[#0b2545] text-white border-[#0b2545]'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    Send Immediately
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDispatchMode('schedule')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+                      dispatchMode === 'schedule'
+                        ? 'bg-[#0b2545] text-white border-[#0b2545]'
+                        : 'bg-white text-slate-700 border-slate-300'
+                    }`}
+                  >
+                    Schedule / Recurring Email
+                  </button>
+                </div>
+
                 <button
-                  type="button"
-                  onClick={() => setDispatchMode('now')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
-                    dispatchMode === 'now'
-                      ? 'bg-[#0b2545] text-white border-[#0b2545]'
-                      : 'bg-white text-slate-700 border-slate-300'
-                  }`}
+                  type="submit"
+                  disabled={sendingEmail || selectedFiles.length === 0}
+                  className="gov-btn-primary bg-[#0b2545] hover:bg-[#163b6b] text-white text-xs py-2.5 px-5 flex items-center justify-center gap-2 disabled:opacity-60"
                 >
-                  Send Immediately
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDispatchMode('schedule')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
-                    dispatchMode === 'schedule'
-                      ? 'bg-[#0b2545] text-white border-[#0b2545]'
-                      : 'bg-white text-slate-700 border-slate-300'
-                  }`}
-                >
-                  Schedule Date &amp; Time
+                  {sendingEmail ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>{dispatchMode === 'schedule' ? 'Scheduling...' : 'Sending...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4 text-amber-300" />
+                      <span>
+                        {dispatchMode === 'schedule'
+                          ? `Schedule (${selectedFiles.length} File${selectedFiles.length === 1 ? '' : 's'})`
+                          : `Send Email (${selectedFiles.length} File${selectedFiles.length === 1 ? '' : 's'})`}
+                      </span>
+                    </>
+                  )}
                 </button>
               </div>
 
               {dispatchMode === 'schedule' && (
-                <div className="flex items-center gap-2">
-                  <label className="text-[11px] font-bold text-slate-600 uppercase">Send At:</label>
-                  <input
-                    type="datetime-local"
-                    value={scheduledFor}
-                    onChange={(e) => setScheduledFor(e.target.value)}
-                    className="gov-input text-xs py-1.5 w-auto"
-                  />
+                <div className="pt-2 border-t border-slate-200 space-y-3">
+                  {/* Quick Presets */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-bold text-slate-500 uppercase mr-1">Quick Presets:</span>
+                    <button
+                      type="button"
+                      onClick={() => { setRecurrence('daily'); setSendTime('09:00'); }}
+                      className="px-2.5 py-1 rounded bg-white border border-slate-300 hover:border-[#0b2545] text-[11px] font-semibold text-slate-700 cursor-pointer"
+                    >
+                      Every Morning (9:00 AM)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setRecurrence('weekly'); setDayOfWeek(1); setSendTime('09:00'); }}
+                      className="px-2.5 py-1 rounded bg-white border border-slate-300 hover:border-[#0b2545] text-[11px] font-semibold text-slate-700 cursor-pointer"
+                    >
+                      Every Monday (9:00 AM)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setRecurrence('monthly'); setDayOfMonth(1); setSendTime('09:00'); }}
+                      className="px-2.5 py-1 rounded bg-white border border-slate-300 hover:border-[#0b2545] text-[11px] font-semibold text-slate-700 cursor-pointer"
+                    >
+                      1st of Every Month (9:00 AM)
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Frequency</label>
+                      <select
+                        value={recurrence}
+                        onChange={(e) => setRecurrence(e.target.value)}
+                        className="gov-select text-xs py-1.5 w-full"
+                      >
+                        <option value="daily">Daily (Every Day)</option>
+                        <option value="weekly">Weekly</option>
+                        <option value="monthly">Monthly</option>
+                        <option value="once">One-Time (Specific Date)</option>
+                      </select>
+                    </div>
+
+                    {recurrence === 'once' ? (
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Send Date &amp; Time</label>
+                        <input
+                          type="datetime-local"
+                          value={scheduledFor}
+                          onChange={(e) => setScheduledFor(e.target.value)}
+                          className="gov-input text-xs py-1.5 w-full"
+                        />
+                      </div>
+                    ) : (
+                      <>
+                        {recurrence === 'weekly' && (
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Day of Week</label>
+                            <select
+                              value={dayOfWeek}
+                              onChange={(e) => setDayOfWeek(Number(e.target.value))}
+                              className="gov-select text-xs py-1.5 w-full"
+                            >
+                              <option value={1}>Monday</option>
+                              <option value={2}>Tuesday</option>
+                              <option value={3}>Wednesday</option>
+                              <option value={4}>Thursday</option>
+                              <option value={5}>Friday</option>
+                              <option value={6}>Saturday</option>
+                              <option value={0}>Sunday</option>
+                            </select>
+                          </div>
+                        )}
+                        {recurrence === 'monthly' && (
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Day of Month (1–28)</label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={28}
+                              value={dayOfMonth}
+                              onChange={(e) => setDayOfMonth(Math.min(28, Math.max(1, Number(e.target.value) || 1)))}
+                              className="gov-input text-xs py-1.5 w-full"
+                            />
+                          </div>
+                        )}
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Time (24h)</label>
+                          <input
+                            type="time"
+                            value={sendTime}
+                            onChange={(e) => setSendTime(e.target.value)}
+                            className="gov-input text-xs py-1.5 w-full"
+                          />
+                        </div>
+                      </>
+                    )}
+                  </div>
                 </div>
               )}
-
-              <button
-                type="submit"
-                disabled={sendingEmail || selectedFiles.length === 0}
-                className="gov-btn-primary bg-[#0b2545] hover:bg-[#163b6b] text-white text-xs py-2.5 px-5 flex items-center justify-center gap-2 disabled:opacity-60"
-              >
-                {sendingEmail ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>{dispatchMode === 'schedule' ? 'Scheduling...' : 'Sending...'}</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-4 h-4 text-amber-300" />
-                    <span>
-                      {dispatchMode === 'schedule'
-                        ? `Schedule (${selectedFiles.length} File${selectedFiles.length === 1 ? '' : 's'})`
-                        : `Send Email (${selectedFiles.length} File${selectedFiles.length === 1 ? '' : 's'})`}
-                    </span>
-                  </>
-                )}
-              </button>
             </div>
+
+            {/* Active Scheduled Dispatches */}
+            {(loadingSchedules || scheduledReports.length > 0) && (
+              <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#0b2545] flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-amber-600" />
+                    Active Scheduled Email Dispatches ({scheduledReports.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={loadScheduledReports}
+                    className="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                  >
+                    Refresh
+                  </button>
+                </div>
+                {loadingSchedules ? (
+                  <p className="text-[11px] text-slate-500">Loading schedules...</p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {scheduledReports.map((sched) => (
+                      <div key={sched._id} className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <div>
+                          <p className="font-bold text-slate-800">
+                            {sched.reportTitle} <span className="uppercase text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 ml-1">{sched.recurrence}</span>
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            To: {sched.recipientEmail} • Next run: {new Date(sched.nextRunAt).toLocaleString('en-IN')}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCancelSchedule(sched._id)}
+                          className="self-start sm:self-center px-2.5 py-1 rounded border border-red-200 text-red-700 hover:bg-red-50 text-[11px] font-semibold cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </form>
+      )}
+      {showQrPosterModal && (
+        <LocationQrPosterModal
+          defaultDeptId={user?.department?.id || 'railway'}
+          onClose={() => setShowQrPosterModal(false)}
+        />
       )}
     </div>
   );

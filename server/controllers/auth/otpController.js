@@ -3,7 +3,8 @@ import { AuditLog } from "../../models/AuditLog.js";
 import {
   sendOtpVerificationEmail,
   sendPasswordChangedConfirmation,
-  sendAccountConfirmationOtpEmail
+  sendAccountConfirmationOtpEmail,
+  sendCitizenWelcomeEmail
 } from "../../services/emailService.js";
 import {
   MAX_OTP_ATTEMPTS,

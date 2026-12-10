@@ -14,6 +14,7 @@ const getSenderAddress = () => {
   return process.env.EMAIL_FROM || '"Government of India • JanSahayata" <no-reply@jansahayata.gov.in>';
 };
 
+
 const createTransporter = () => {
   const gmailUser = process.env.GMAIL_USER ? process.env.GMAIL_USER.trim() : null;
   const rawPass = process.env.GMAIL_APP_PASSWORD || '';

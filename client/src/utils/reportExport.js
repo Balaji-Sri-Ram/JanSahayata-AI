@@ -404,7 +404,9 @@ export function openMonthlyPdfReport({
   subtitle = 'Government of India • JanSahayata (CPGRAMS)',
   periodLabel = 'All Time',
   complaints = [],
-  summaryCounts = null
+  summaryCounts = null,
+  isAdminHub = false,
+  governanceStats = null
 }) {
   const analytics = computeReportAnalytics(complaints);
   const total = summaryCounts?.total ?? analytics.total;
@@ -412,6 +414,15 @@ export function openMonthlyPdfReport({
   const escalated = summaryCounts?.escalated ?? analytics.escalated;
   const active = Math.max(0, total - resolved);
   const resolutionRate = total > 0 ? Math.round((resolved / total) * 100) : 0;
+
+  const nowMs = Date.now();
+  const slaBreachedActive = complaints.filter(
+    (c) => !['Resolved', 'Closed'].includes(c.status) && c.slaDueAt && new Date(c.slaDueAt).getTime() < nowMs
+  ).length;
+  const highPriorityActive = complaints.filter(
+    (c) => !['Resolved', 'Closed'].includes(c.status) && ['Critical', 'High'].includes(c.urgency)
+  ).length;
+  const reopenedOrDisputed = complaints.filter((c) => ['Reopened', 'Disputed'].includes(c.status)).length;
 
   const statusBarsHtml = analytics.statusBreakdown
     .map(
@@ -531,11 +542,34 @@ export function openMonthlyPdfReport({
   <div class="tricolor"></div>
   <div class="masthead">
     <div>
+      <div style="font-size:9px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:#fbbf24;margin-bottom:4px;">
+        ${isAdminHub ? 'National Directorate • Super Admin Executive Report' : 'Departmental Operational Report'}
+      </div>
       <h1>${escapeHtml(title)}</h1>
       <p>${escapeHtml(subtitle)} • Generated ${new Date().toLocaleString('en-IN')}</p>
     </div>
     <div class="period-pill">Period: ${escapeHtml(periodLabel)}</div>
   </div>
+
+  ${isAdminHub && governanceStats ? `
+  <div class="section-title">Platform Governance Overview</div>
+  <div class="kpis" style="grid-template-columns:repeat(4,1fr);margin-bottom:14px;">
+    <div class="kpi"><div class="label">Registered Citizens</div><div class="val">${governanceStats.citizensCount ?? 0}</div></div>
+    <div class="kpi"><div class="label">Department Officers</div><div class="val">${governanceStats.employeesCount ?? 0}</div></div>
+    <div class="kpi"><div class="label">Transfer Requests</div><div class="val">${governanceStats.transfersCount ?? 0}</div></div>
+    <div class="kpi"><div class="label">Audit Log Events</div><div class="val">${governanceStats.auditLogsCount ?? 0}</div></div>
+  </div>
+  ` : ''}
+
+  ${!isAdminHub ? `
+  <div class="section-title">Department Operational Action Queue</div>
+  <div class="kpis" style="grid-template-columns:repeat(4,1fr);margin-bottom:14px;">
+    <div class="kpi"><div class="label">SLA Overdue (Active)</div><div class="val" style="color:${slaBreachedActive > 0 ? '#dc2626' : '#047857'};">${slaBreachedActive}</div></div>
+    <div class="kpi"><div class="label">Critical / High Active</div><div class="val" style="color:#d97706;">${highPriorityActive}</div></div>
+    <div class="kpi"><div class="label">Reopened / Disputed</div><div class="val" style="color:#7c3aed;">${reopenedOrDisputed}</div></div>
+    <div class="kpi"><div class="label">Escalated Cases</div><div class="val" style="color:#dc2626;">${escalated}</div></div>
+  </div>
+  ` : ''}
 
   <div class="kpis">
     <div class="kpi"><div class="label">Total Filed</div><div class="val">${total}</div></div>
@@ -577,7 +611,7 @@ export function openMonthlyPdfReport({
     </div>
   </div>
 
-  ${deptRowsHtml ? `<div class="section-title">Department Performance Matrix</div><table><thead><tr><th>Department</th><th>Total</th><th>Active</th><th>Resolved</th><th>Escalated</th><th>Resolution %</th><th>Avg Time</th></tr></thead><tbody>${deptRowsHtml}</tbody></table>` : ''}
+  ${isAdminHub && deptRowsHtml ? `<div class="section-title">Department Performance Matrix</div><table><thead><tr><th>Department</th><th>Total</th><th>Active</th><th>Resolved</th><th>Escalated</th><th>Resolution %</th><th>Avg Time</th></tr></thead><tbody>${deptRowsHtml}</tbody></table>` : ''}
 
   <div class="section-title">Detailed Grievance Register (${Math.min(complaints.length, 300)} of ${complaints.length} Records)</div>
   <table>

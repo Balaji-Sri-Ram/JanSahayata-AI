@@ -3,8 +3,10 @@ import { User } from '../models/User.js';
 import { Complaint } from '../models/Complaint.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { EmailChangeRequest } from '../models/EmailChangeRequest.js';
+import { ScheduledReport } from '../models/ScheduledReport.js';
 import { DEPARTMENTS, getDepartmentById, getAllDepartmentsList } from '../config/departments.js';
 import { runSlaSweep } from '../services/slaMonitorService.js';
+import { computeNextRunAt } from '../services/reportSchedulerService.js';
 import { 
   sendOfficerWelcomeEmail,
   sendEmailChangeOldAddressNotice,
@@ -1452,7 +1454,11 @@ export const sendReportEmail = async (req, res) => {
       csvContent,
       csvFilename,
       attachments,
-      scheduledFor
+      scheduledFor,
+      recurrence = 'once',
+      sendTime = '09:00',
+      dayOfWeek = 1,
+      dayOfMonth = 1
     } = req.body || {};
 
     const recipientList = String(recipientEmail || '')
@@ -1494,43 +1500,78 @@ export const sendReportEmail = async (req, res) => {
       attachments: sanitizedAttachments
     };
 
-    if (scheduledFor) {
-      const targetMs = new Date(scheduledFor).getTime();
-      const delayMs = targetMs - Date.now();
-      if (!Number.isFinite(targetMs) || delayMs <= 5000) {
-        return res.status(400).json({
-          success: false,
-          message: 'Scheduled date and time must be in the future.'
-        });
-      }
-      if (delayMs > 7 * 24 * 60 * 60 * 1000) {
-        return res.status(400).json({
-          success: false,
-          message: 'Scheduled dispatch cannot exceed 7 days in advance.'
+    const validRecurrences = ['once', 'daily', 'weekly', 'monthly'];
+    const normalizedRecurrence = validRecurrences.includes(recurrence) ? recurrence : 'once';
+
+    if (normalizedRecurrence !== 'once' || scheduledFor) {
+      let nextRunAt;
+      if (normalizedRecurrence === 'once') {
+        const targetMs = new Date(scheduledFor).getTime();
+        const delayMs = targetMs - Date.now();
+        if (!Number.isFinite(targetMs) || delayMs <= 5000) {
+          return res.status(400).json({
+            success: false,
+            message: 'Scheduled date and time must be in the future.'
+          });
+        }
+        nextRunAt = new Date(targetMs);
+      } else {
+        nextRunAt = computeNextRunAt({
+          recurrence: normalizedRecurrence,
+          sendTime,
+          dayOfWeek,
+          dayOfMonth
         });
       }
 
-      const timer = setTimeout(() => {
-        sendReportDispatchEmail(dispatchPayload).catch((err) => {
-          console.error('[Scheduled Report Email Error]', err?.message || err);
-        });
-      }, delayMs);
-      if (typeof timer.unref === 'function') timer.unref();
+      const scheduleDoc = await ScheduledReport.create({
+        createdBy: req.user._id,
+        senderName: dispatchPayload.senderName,
+        senderRole: dispatchPayload.senderRole,
+        departmentId: req.user?.department?.id || '',
+        recipientEmail: dispatchPayload.recipientEmail,
+        subject: dispatchPayload.subject,
+        reportTitle: dispatchPayload.reportTitle,
+        periodLabel: dispatchPayload.periodLabel,
+        recordCount: dispatchPayload.recordCount,
+        note: dispatchPayload.note,
+        summaryRows: dispatchPayload.summaryRows,
+        attachments: dispatchPayload.attachments,
+        recurrence: normalizedRecurrence,
+        sendTime: String(sendTime || '09:00'),
+        dayOfWeek: Math.min(6, Math.max(0, Number(dayOfWeek) || 0)),
+        dayOfMonth: Math.min(28, Math.max(1, Number(dayOfMonth) || 1)),
+        nextRunAt,
+        active: true
+      });
 
       await AuditLog.logAction({
         action: 'REPORT_EMAIL_SCHEDULED',
         performedBy: req.user,
         targetType: 'Report',
         targetId: dispatchPayload.recipientEmail,
-        details: `Scheduled "${dispatchPayload.reportTitle}" (${sanitizedAttachments.length || 1} file(s)) for ${new Date(targetMs).toLocaleString('en-IN')}`,
+        details: `Scheduled (${normalizedRecurrence}) "${dispatchPayload.reportTitle}" (${sanitizedAttachments.length || 1} file(s)) — next run ${nextRunAt.toLocaleString('en-IN')}`,
         ipAddress: req.ip
       });
 
       return res.status(200).json({
         success: true,
         scheduled: true,
-        scheduledFor: new Date(targetMs).toISOString(),
-        message: `Report scheduled for automatic dispatch on ${new Date(targetMs).toLocaleString('en-IN')}.`
+        schedule: {
+          _id: scheduleDoc._id,
+          recurrence: scheduleDoc.recurrence,
+          sendTime: scheduleDoc.sendTime,
+          dayOfWeek: scheduleDoc.dayOfWeek,
+          dayOfMonth: scheduleDoc.dayOfMonth,
+          nextRunAt: scheduleDoc.nextRunAt,
+          recipientEmail: scheduleDoc.recipientEmail,
+          reportTitle: scheduleDoc.reportTitle
+        },
+        scheduledFor: nextRunAt.toISOString(),
+        message:
+          normalizedRecurrence === 'once'
+            ? `Report scheduled for automatic dispatch on ${nextRunAt.toLocaleString('en-IN')}.`
+            : `Recurring (${normalizedRecurrence}) report scheduled! Next dispatch: ${nextRunAt.toLocaleString('en-IN')}.`
       });
     }
 
@@ -1564,6 +1605,71 @@ export const sendReportEmail = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Failed to send report email.'
+    });
+  }
+};
+
+/**
+ * GET /api/admin/reports/schedules & /api/staff/reports/schedules
+ */
+export const getScheduledReports = async (req, res) => {
+  try {
+    const query = { active: true };
+    if (req.user?.role !== 'SUPER_ADMIN') {
+      query.createdBy = req.user._id;
+    }
+
+    const schedules = await ScheduledReport.find(query)
+      .select('recipientEmail reportTitle recurrence sendTime dayOfWeek dayOfMonth nextRunAt lastRunAt createdAt senderName')
+      .sort({ nextRunAt: 1 })
+      .limit(50)
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      schedules
+    });
+  } catch (error) {
+    console.error('[getScheduledReports Error]', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to load scheduled reports.'
+    });
+  }
+};
+
+/**
+ * DELETE /api/admin/reports/schedules/:id & /api/staff/reports/schedules/:id
+ */
+export const cancelScheduledReport = async (req, res) => {
+  try {
+    const schedule = await ScheduledReport.findById(req.params.id);
+    if (!schedule || !schedule.active) {
+      return res.status(404).json({
+        success: false,
+        message: 'Scheduled report not found.'
+      });
+    }
+
+    if (req.user?.role !== 'SUPER_ADMIN' && String(schedule.createdBy) !== String(req.user._id)) {
+      return res.status(403).json({
+        success: false,
+        message: 'You are not authorized to cancel this schedule.'
+      });
+    }
+
+    schedule.active = false;
+    await schedule.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Scheduled report cancelled.'
+    });
+  } catch (error) {
+    console.error('[cancelScheduledReport Error]', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to cancel scheduled report.'
     });
   }
 };

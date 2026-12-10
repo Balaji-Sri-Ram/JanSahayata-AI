@@ -19,6 +19,17 @@ export default function EditOfficerModal({ officer, onClose, onUpdated }) {
   const [successMsg, setSuccessMsg] = useState(null);
 
   useEffect(() => {
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, []);
+
+  useEffect(() => {
     adminApi.getDepartments().then(res => {
       if (res.data?.success) {
         const deptList = Object.values(res.data.departments || res.data.data || {});
@@ -289,7 +300,7 @@ export default function EditOfficerModal({ officer, onClose, onUpdated }) {
                   </>
                 ) : (
                   <>
-                    <CheckCircle className="w-3.5 h-3.5 text-amber-400" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" />
                     <span>Save Officer Profile</span>
                   </>
                 )}

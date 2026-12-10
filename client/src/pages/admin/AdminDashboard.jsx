@@ -50,6 +50,19 @@ import AdminSatisfactionCard from "./components/AdminSatisfactionCard";
 import ReportsExportCenter from "../../components/ReportsExportCenter";
 const AdminHotspotMap = lazy(() => import('./AdminHotspotMap'));
 
+const DEPARTMENT_OPTIONS = [
+  { id: 'railway', name: 'Railway Department' },
+  { id: 'water_supply', name: 'Water Supply & Sewerage Board' },
+  { id: 'municipality', name: 'Municipal Corporation' },
+  { id: 'roads_infra', name: 'Roads & Infrastructure (PWD)' },
+  { id: 'electricity', name: 'Electricity Board (DISCOM)' },
+  { id: 'health_sanitation', name: 'Public Health & Sanitation' },
+  { id: 'education', name: 'Department of Education' },
+  { id: 'public_transport', name: 'State Public Transport (RTC / Metro)' },
+  { id: 'police', name: 'Police Department' },
+  { id: 'other_services', name: 'Other Government Services' },
+];
+
 // ─── Main Admin Dashboard Component ──────────────────────────────────────────
 export default function AdminDashboard() {
   const { user } = useAuth();
@@ -415,11 +428,21 @@ export default function AdminDashboard() {
 
   const handleStatusFilterChange = (status) => {
     setStatusFilter(status);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', 'complaints');
+    if (status && status !== 'All') nextParams.set('status', status);
+    else nextParams.delete('status');
+    setSearchParams(nextParams);
     fetchComplaints({ status });
   };
 
   const handleDeptFilterChange = (dept) => {
     setDeptFilter(dept);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', 'complaints');
+    if (dept && dept !== 'All') nextParams.set('department', dept);
+    else nextParams.delete('department');
+    setSearchParams(nextParams);
     fetchComplaints({ department: dept });
   };
 
@@ -929,12 +952,9 @@ export default function AdminDashboard() {
                   className="gov-select text-xs py-2"
                 >
                   <option value="All">All Departments</option>
-                  <option value="railway">Indian Railways</option>
-                  <option value="water_supply">Water Supply & Drainage</option>
-                  <option value="municipality">Municipal Corporation</option>
-                  <option value="roads_infra">Roads & Bridges (PWD)</option>
-                  <option value="electricity">Electricity Board (DISCOM)</option>
-                  <option value="health_sanitation">Public Health & Sanitation</option>
+                  {DEPARTMENT_OPTIONS.map((dept) => (
+                    <option key={dept.id} value={dept.id}>{dept.name}</option>
+                  ))}
                 </select>
               </div>
 
@@ -1346,12 +1366,9 @@ export default function AdminDashboard() {
                 className="gov-select text-xs py-2 w-full"
               >
                 <option value="All">All Departments</option>
-                <option value="railway">Indian Railways</option>
-                <option value="water_supply">Water Supply & Sewerage Board</option>
-                <option value="municipality">Municipal Corporation</option>
-                <option value="roads_infra">Roads & Bridges (PWD)</option>
-                <option value="electricity">Electricity Board (DISCOM)</option>
-                <option value="health_sanitation">Public Health & Sanitation</option>
+                {DEPARTMENT_OPTIONS.map((dept) => (
+                  <option key={dept.id} value={dept.id}>{dept.name}</option>
+                ))}
               </select>
             </div>
             {(empSearch || empDeptFilter !== 'All') && (

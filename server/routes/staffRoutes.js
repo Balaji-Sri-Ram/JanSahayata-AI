@@ -25,7 +25,7 @@ import {
 import { authenticateUser, requireRole } from '../middleware/auth.js';
 import { complaintUpload, validateUploadedFiles } from '../middleware/upload.js';
 import { aiUserLimiter } from '../middleware/rateLimiters.js';
-import { sendReportEmail } from '../controllers/adminController.js';
+import { sendReportEmail, getScheduledReports, cancelScheduledReport } from '../controllers/adminController.js';
 
 const router = express.Router();
 
@@ -56,5 +56,7 @@ router.post('/complaints/:id/request-info', requestMoreInfo);
 router.post('/email-change-request', submitEmailChangeRequest);
 router.get('/email-change-request/status', getEmailChangeRequestStatus);
 router.post('/send-report-email', sendReportEmail);
+router.get('/reports/schedules', getScheduledReports);
+router.delete('/reports/schedules/:id', cancelScheduledReport);
 
 export default router;

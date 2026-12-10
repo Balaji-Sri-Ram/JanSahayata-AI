@@ -150,17 +150,28 @@ export default function ReportProblem() {
   // Wizard Steps: 1: Describe, 2: Location & Context, 3: AI Review, 4: Success
   const [currentStep, setCurrentStep] = useState(1);
 
+  const paramDept = searchParams.get('dept');
+  const validParamDept = DEPARTMENTS_LIST.some((d) => d.id === paramDept) ? paramDept : '';
+  const initialDept = validParamDept || 'railway';
+  const paramCategory = searchParams.get('category') || '';
+  const validParamCategory = (CATEGORIES_BY_DEPT[initialDept] || []).includes(paramCategory) ? paramCategory : '';
+  const paramAddress = searchParams.get('address') || '';
+  const paramLandmark = searchParams.get('landmark') || '';
+  const rawLat = parseFloat(searchParams.get('lat'));
+  const rawLng = parseFloat(searchParams.get('lng'));
+  const hasParamCoords = Number.isFinite(rawLat) && Number.isFinite(rawLng);
+
   // Form Fields
   const [description, setDescription] = useState('');
-  const [departmentId, setDepartmentId] = useState(searchParams.get('dept') || 'railway');
-  const [category, setCategory] = useState('Pothole / Road Damage');
+  const [departmentId, setDepartmentId] = useState(initialDept);
+  const [category, setCategory] = useState(validParamCategory || 'Pothole / Road Damage');
   const [urgency, setUrgency] = useState('Medium');
-  const [address, setAddress] = useState('');
-  const [landmark, setLandmark] = useState('');
-  const [latitude, setLatitude] = useState(null);
-  const [longitude, setLongitude] = useState(null);
+  const [address, setAddress] = useState(paramAddress);
+  const [landmark, setLandmark] = useState(paramLandmark);
+  const [latitude, setLatitude] = useState(hasParamCoords ? rawLat : null);
+  const [longitude, setLongitude] = useState(hasParamCoords ? rawLng : null);
   const [locating, setLocating] = useState(false);
-  const [locationSuccess, setLocationSuccess] = useState(false);
+  const [locationSuccess, setLocationSuccess] = useState(hasParamCoords);
   const [showMapPicker, setShowMapPicker] = useState(false);
   const [ownDuplicate, setOwnDuplicate] = useState(null);
 
@@ -220,14 +231,14 @@ export default function ReportProblem() {
 
   const resetDraftFields = () => {
     setDescription('');
-    setDepartmentId(searchParams.get('dept') || 'railway');
-    setCategory('Pothole / Road Damage');
+    setDepartmentId(initialDept);
+    setCategory(validParamCategory || 'Pothole / Road Damage');
     setUrgency('Medium');
-    setAddress('');
-    setLandmark('');
-    setLatitude(null);
-    setLongitude(null);
-    setLocationSuccess(false);
+    setAddress(paramAddress);
+    setLandmark(paramLandmark);
+    setLatitude(hasParamCoords ? rawLat : null);
+    setLongitude(hasParamCoords ? rawLng : null);
+    setLocationSuccess(hasParamCoords);
     setCitizenName(user?.name || '');
     setCitizenPhone(user?.phone || '');
     setCitizenEmail(user?.email || '');
@@ -240,8 +251,8 @@ export default function ReportProblem() {
     setAiPredictedDepartmentId(null);
     setAiPredictedCategory(null);
     setUrgencyModifiedByUser(false);
-    setDepartmentModifiedByUser(Boolean(searchParams.get('dept')));
-    setCategoryModifiedByUser(false);
+    setDepartmentModifiedByUser(Boolean(validParamDept));
+    setCategoryModifiedByUser(Boolean(validParamCategory));
     setIsEditingAiText(false);
     setUserConfirmedReview(false);
     lastAnalyzedDescRef.current = '';

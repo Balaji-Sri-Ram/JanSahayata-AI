@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { authApi } from '../../services/api';
 import EmblemLogo from '../../components/EmblemLogo';
 import OtpInput from '../../components/OtpInput';
@@ -13,6 +14,7 @@ import {
   ArrowRight, 
   ArrowLeft, 
   AlertCircle, 
+  AlertTriangle,
   Loader2, 
   CheckCircle2, 
   KeyRound, 
@@ -25,6 +27,7 @@ import {
 export default function CitizenRegister() {
   const navigate = useNavigate();
   const { setAuthData } = useAuth();
+  const toast = useToast();
 
   // Step 1: Registration Form Details; Step 2: Email Confirmation OTP
   const [step, setStep] = useState(1);
@@ -39,6 +42,7 @@ export default function CitizenRegister() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [duplicateEmailWarning, setDuplicateEmailWarning] = useState(false);
   const [successInfo, setSuccessInfo] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
@@ -133,6 +137,7 @@ export default function CitizenRegister() {
   const handleInitiateRegistration = async (e) => {
     e.preventDefault();
     setError(null);
+    setDuplicateEmailWarning(false);
     setSuccessInfo('');
 
     if (!validateAll()) {
@@ -164,7 +169,21 @@ export default function CitizenRegister() {
     } catch (err) {
       setTurnstileToken('');
       setTurnstileResetKey((k) => k + 1);
-      setError(err.response?.data?.message || err.message || 'Registration failed. Please check your details.');
+      const status = err.response?.status;
+      const msg = err.response?.data?.message || err.message || 'Registration failed. Please check your details.';
+      const isDuplicateEmail = status === 409 || /already exists|already registered/i.test(msg);
+
+      if (isDuplicateEmail) {
+        const warningMsg = 'This email address is already registered. Please sign in to your existing account.';
+        setDuplicateEmailWarning(true);
+        setError(warningMsg);
+        setFieldErrors((prev) => ({ ...prev, email: warningMsg }));
+        toast.warning(warningMsg);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        setDuplicateEmailWarning(false);
+        setError(msg);
+      }
     } finally {
       setLoading(false);
     }
@@ -287,11 +306,26 @@ export default function CitizenRegister() {
           </div>
         )}
 
-        {/* Error Banner (hidden on step 2 where OTP box displays inline error) */}
+        {/* Warning / Error Banner (hidden on step 2 where OTP box displays inline error) */}
         {error && step !== 2 && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{error}</span>
+          <div className={`p-3 rounded-lg text-xs flex items-start gap-2 border ${
+            duplicateEmailWarning
+              ? 'bg-amber-50 border-amber-300 text-amber-900'
+              : 'bg-red-50 border-red-200 text-red-700'
+          }`}>
+            {duplicateEmailWarning ? (
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            )}
+            <div className="space-y-1">
+              <span className="block font-medium">{error}</span>
+              {duplicateEmailWarning && (
+                <Link to="/login" className="inline-block font-bold text-[#0b2545] underline hover:text-blue-700">
+                  Go to Citizen Sign In →
+                </Link>
+              )}
+            </div>
           </div>
         )}
 
@@ -335,6 +369,10 @@ export default function CitizenRegister() {
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
+                    if (duplicateEmailWarning) {
+                      setDuplicateEmailWarning(false);
+                      setError(null);
+                    }
                     validateField('email', e.target.value);
                   }}
                   placeholder="citizen@gmail.com"
