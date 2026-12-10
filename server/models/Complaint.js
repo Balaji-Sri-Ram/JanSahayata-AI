@@ -248,6 +248,13 @@ const ComplaintSchema = new mongoose.Schema({
     feedback: { type: String, default: '' },
     rating: { type: Number, min: 1, max: 5, default: null }
   },
+  followUpCheck: {
+    sentAt: { type: Date, default: null },
+    tokenHash: { type: String, default: null },
+    tokenExpiresAt: { type: Date, default: null },
+    response: { type: String, enum: [null, 'still_fixed', 'came_back'], default: null },
+    respondedAt: { type: Date, default: null }
+  },
   supportCount: {
     type: Number,
     default: 0

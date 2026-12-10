@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
-  Building2, UserPlus, CheckCircle2, AlertTriangle, RefreshCw, X, User, Lock, Mail, Phone, Briefcase, Edit2, Key
+  Building2, UserPlus, CheckCircle2, AlertCircle, AlertTriangle, RefreshCw, X, User, Lock, Mail, Phone, Briefcase, Edit2, Key, ShieldCheck
 } from "lucide-react";
 import { adminApi } from "../../../services/api";
 
@@ -17,6 +17,17 @@ export default function CreateEmployeeModal({ onClose, onCreated }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [createdOfficer, setCreatedOfficer] = useState(null);
+
+  useEffect(() => {
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, []);
 
   useEffect(() => {
     adminApi.getDepartments().then(res => {
@@ -122,7 +133,7 @@ export default function CreateEmployeeModal({ onClose, onCreated }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto overscroll-contain">
       <div className="bg-white w-full max-w-2xl rounded-2xl border border-slate-200 shadow-2xl overflow-hidden transition-all duration-200 animate-in fade-in zoom-in-95 my-auto">
         
         {/* Tricolor National Accent Strip */}

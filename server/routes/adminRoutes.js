@@ -20,7 +20,9 @@ import {
   approveTransferRequest,
   rejectTransferRequest,
   resetEmployeeTwoFactor,
-  sendReportEmail
+  sendReportEmail,
+  getScheduledReports,
+  cancelScheduledReport
 } from '../controllers/adminController.js';
 import { authenticateUser, requireRole } from '../middleware/auth.js';
 
@@ -46,6 +48,8 @@ router.post('/complaints/:id/escalate', adminEscalateComplaint);
 router.get('/audit-logs', getAuditLogs);
 router.post('/sla-sweep', triggerSlaSweep);
 router.post('/send-report-email', sendReportEmail);
+router.get('/reports/schedules', getScheduledReports);
+router.delete('/reports/schedules/:id', cancelScheduledReport);
 router.get('/departments', getDepartmentsDirectory);
 
 // Officer Email Change Requests

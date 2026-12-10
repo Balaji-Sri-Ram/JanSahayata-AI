@@ -575,10 +575,13 @@ export default function StaffComplaintDetail() {
       showShortcutsModal || showEscalateModal || showRequestInfoModal || lightboxSrc || pendingNav
     );
     if (!isAnyModalOpen) return undefined;
-    const prevOverflow = document.body.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
     return () => {
-      document.body.style.overflow = prevOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
     };
   }, [showShortcutsModal, showEscalateModal, showRequestInfoModal, lightboxSrc, pendingNav]);
 

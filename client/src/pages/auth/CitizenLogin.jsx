@@ -14,7 +14,7 @@ import {
   Clock,
   Loader2, 
   ShieldCheck, 
-  KeyRound, 
+  KeyRound,
   HelpCircle,
   Eye,
   EyeOff
@@ -308,24 +308,24 @@ export default function CitizenLogin() {
             </button>
           </form>
 
-          {/* Quick Demo Citizen Credentials Panel */}
+          {/* Quick Fill Citizen Credentials Panel */}
           <div className="pt-4 border-t border-slate-200">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-2">
               <KeyRound className="w-3.5 h-3.5 text-blue-700" />
-              <span>Demo Citizen Account (Click to Fill):</span>
+              <span>Quick Fill Citizen Account (Click to Fill):</span>
             </div>
 
             <button
               type="button"
-              onClick={() => fillQuickDemo('citizen@gmail.com', 'Citizen@2026!')}
+              onClick={() => fillQuickDemo('ramuparasa02@gmail.com', 'Ramu@123')}
               className="w-full p-2.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-left text-blue-950 transition-colors flex items-center justify-between gap-2 cursor-pointer"
             >
               <div>
                 <strong className="block text-xs font-bold text-[#0b2545]">
-                  Ravi Teja Sharma
+                  Ramu Parasa
                 </strong>
                 <span className="text-[11px] text-blue-800 font-mono">
-                  citizen@gmail.com
+                  ramuparasa02@gmail.com
                 </span>
               </div>
               <div className="text-right shrink-0">
@@ -333,7 +333,7 @@ export default function CitizenLogin() {
                   Password
                 </span>
                 <span className="text-[11px] font-bold font-mono text-blue-950">
-                  Citizen@2026!
+                  ••••••••
                 </span>
               </div>
             </button>
